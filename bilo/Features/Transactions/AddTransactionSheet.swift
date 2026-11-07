@@ -313,15 +313,6 @@ struct AddTransactionSheet: View {
             HStack {
                 roundButton("chevron.left", label: "Back") { showingDetails = false }
                 Spacer()
-                if kind != "Transfer" {
-                    Button { isRecurring.toggle() } label: {
-                        Label(isRecurring ? "Recurring" : "Make recurring", systemImage: "arrow.triangle.2.circlepath")
-                            .font(.cabin(size: 13, weight: .medium)).foregroundStyle(Palette.ink)
-                            .padding(.horizontal, 13).padding(.vertical, 10)
-                            .background(Palette.card, in: Capsule())
-                    }
-                }
-                Spacer()
                 Color.clear.frame(width: 46, height: 46)
             }
             .padding(.horizontal, 16).padding(.top, 14)
@@ -331,19 +322,21 @@ struct AddTransactionSheet: View {
                 .tracking(-0.8).padding(.top, 20).padding(.bottom, 17)
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 19) {
+                VStack(alignment: .leading, spacing: 20) {
                     if kind == "Transfer" {
                         transferAccountsCard
                         dateField
                     } else if kind == "Income" {
-                        depositAccountCard
-                        labeledField("From where", icon: "arrow.down.left.circle", placeholder: "e.g. Salary, Client, Freelance", text: $title)
                         categoryPicker
+                        labeledField("From where", icon: "arrow.down.left.circle", placeholder: "e.g. Salary, Client, Freelance", text: $title)
+                        depositAccountCard
                         dateField
+                        recurringField
                     } else {
                         categoryPicker
                         labeledField("Title", icon: "building.2", placeholder: "Optional", text: $title)
                         dateField
+                        recurringField
                     }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 18)
@@ -364,35 +357,31 @@ struct AddTransactionSheet: View {
     // MARK: - Income Deposit Account Card
 
     private var depositAccountCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             Text("Deposit into")
-                .font(.cabin(size: 17, weight: .semibold))
+                .font(.cabin(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.muted)
             Menu {
                 ForEach(scopedAccounts.map(\.name), id: \.self) { value in
                     Button(value) { account = value }
                 }
             } label: {
                 let tint = accountTint(for: account)
-                HStack(spacing: 12) {
-                    ZStack {
-                        Circle()
-                            .fill(tint.opacity(0.18))
-                            .overlay(Circle().stroke(tint.opacity(0.35), lineWidth: 1))
-                            .frame(width: 40, height: 40)
-                        Image(systemName: accountIcon(for: account))
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(tint)
-                    }
-                    Text(account)
-                        .font(.cabin(size: 16, weight: .medium))
+                HStack(spacing: 10) {
+                    Image(systemName: accountIcon(for: account))
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(tint)
+                    Text(account.isEmpty ? "Select account" : account)
+                        .font(.cabin(size: 15, weight: .medium))
                         .foregroundStyle(Palette.ink)
                     Spacer()
                     Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(Palette.muted)
                 }
-                .padding(.horizontal, 14).padding(.vertical, 12)
-                .biloCard(cornerRadius: 15)
+                .padding(.horizontal, 14)
+                .frame(height: 48)
+                .biloCard(cornerRadius: 14)
             }
         }
     }
@@ -400,99 +389,111 @@ struct AddTransactionSheet: View {
     // MARK: - Transfer Accounts Card
 
     private var transferAccountsCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Accounts")
-                .font(.cabin(size: 17, weight: .semibold))
-
-            HStack(spacing: 12) {
-                // From account
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("From")
-                        .font(.cabin(size: 12, weight: .medium))
-                        .foregroundStyle(Palette.muted)
-                    Menu {
-                        ForEach(scopedAccounts.map(\.name), id: \.self) { acc in
-                            Button(acc) {
-                                account = acc
-                                if targetAccount == acc {
-                                    targetAccount = scopedAccounts.first(where: { $0.name != acc })?.name ?? ""
-                                }
+        VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("From account")
+                    .font(.cabin(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.muted)
+                Menu {
+                    ForEach(scopedAccounts.map(\.name), id: \.self) { acc in
+                        Button(acc) {
+                            account = acc
+                            if targetAccount == acc {
+                                targetAccount = scopedAccounts.first(where: { $0.name != acc })?.name ?? ""
                             }
                         }
-                    } label: {
-                        HStack {
-                            Text(account)
-                                .font(.cabin(size: 15, weight: .semibold))
-                                .foregroundStyle(Palette.ink)
-                                .lineLimit(1)
-                            Spacer()
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Palette.muted)
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 10)
-                        .background(Palette.cardElevated, in: RoundedRectangle(cornerRadius: 12))
                     }
-                }
-                .frame(maxWidth: .infinity)
-
-                Image(systemName: "arrow.right")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Color(red: 0.40, green: 0.72, blue: 0.90))
-                    .padding(.top, 18)
-
-                // To account
-                VStack(alignment: .leading, spacing: 6) {
-                    Text("To")
-                        .font(.cabin(size: 12, weight: .medium))
-                        .foregroundStyle(Palette.muted)
-                    Menu {
-                        ForEach(scopedAccounts.filter { $0.name != account }.map(\.name), id: \.self) { acc in
-                            Button(acc) { targetAccount = acc }
-                        }
-                    } label: {
-                        HStack {
-                            Text(targetAccount.isEmpty ? "Select" : targetAccount)
-                                .font(.cabin(size: 15, weight: .semibold))
-                                .foregroundStyle(targetAccount.isEmpty ? Palette.muted : Palette.ink)
-                                .lineLimit(1)
-                            Spacer()
-                            Image(systemName: "chevron.down")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Palette.muted)
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 10)
-                        .background(Palette.cardElevated, in: RoundedRectangle(cornerRadius: 12))
+                } label: {
+                    let tint = accountTint(for: account)
+                    HStack(spacing: 10) {
+                        Image(systemName: accountIcon(for: account))
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(tint)
+                        Text(account.isEmpty ? "Select account" : account)
+                            .font(.cabin(size: 15, weight: .medium))
+                            .foregroundStyle(Palette.ink)
+                        Spacer()
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
                     }
+                    .padding(.horizontal, 14)
+                    .frame(height: 48)
+                    .biloCard(cornerRadius: 14)
                 }
-                .frame(maxWidth: .infinity)
             }
-            .padding(14)
-            .biloCard(cornerRadius: 16)
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("To account")
+                    .font(.cabin(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.muted)
+                Menu {
+                    ForEach(scopedAccounts.filter { $0.name != account }.map(\.name), id: \.self) { acc in
+                        Button(acc) { targetAccount = acc }
+                    }
+                } label: {
+                    let tint = targetAccount.isEmpty ? Palette.muted : accountTint(for: targetAccount)
+                    HStack(spacing: 10) {
+                        Image(systemName: targetAccount.isEmpty ? "creditcard.fill" : accountIcon(for: targetAccount))
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(tint)
+                        Text(targetAccount.isEmpty ? "Select destination" : targetAccount)
+                            .font(.cabin(size: 15, weight: .medium))
+                            .foregroundStyle(targetAccount.isEmpty ? Palette.muted : Palette.ink)
+                        Spacer()
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 48)
+                    .biloCard(cornerRadius: 14)
+                }
+            }
         }
     }
 
     // MARK: - Date Field
 
     private var dateField: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Date").font(.cabin(size: 17, weight: .semibold))
-            HStack(spacing: 11) {
-                Image(systemName: "calendar").font(.system(size: 17)).foregroundStyle(Palette.muted)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Date")
+                .font(.cabin(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+            HStack(spacing: 10) {
+                Image(systemName: "calendar")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Palette.accent)
                 DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
-                    .labelsHidden().datePickerStyle(.compact).tint(Palette.accent)
+                    .labelsHidden()
+                    .datePickerStyle(.compact)
+                    .tint(Palette.accent)
+                Spacer()
             }
-            .padding(.horizontal, 14).padding(.vertical, 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .biloCard(cornerRadius: 14)
         }
+    }
+
+    // MARK: - Recurring Field
+
+    private var recurringField: some View {
+        Toggle("Recurring monthly", isOn: $isRecurring)
+            .font(.cabin(size: 15, weight: .medium))
+            .tint(Palette.accent)
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .biloCard(cornerRadius: 14)
     }
 
     // MARK: - Category Picker
 
     private var categoryPicker: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Select category").font(.cabin(size: 17, weight: .semibold))
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Select category")
+                .font(.cabin(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.muted)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 6) {
                     ForEach(categories.indices, id: \.self) { index in categoryButton(categories[index]) }
@@ -669,14 +670,21 @@ struct AddTransactionSheet: View {
     }
 
     private func labeledField(_ title: String, icon: String, placeholder: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.cabin(size: 17, weight: .semibold))
-            HStack(spacing: 12) {
-                Image(systemName: icon).font(.system(size: 17)).foregroundStyle(Palette.muted)
-                TextField(placeholder, text: text).font(.cabin(size: 16)).tint(Palette.accent)
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.cabin(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Palette.muted)
+                TextField(placeholder, text: text)
+                    .font(.cabin(size: 15, weight: .medium))
+                    .tint(Palette.accent)
             }
-            .padding(.horizontal, 14).padding(.vertical, 15)
-            .biloCard(cornerRadius: 15)
+            .padding(.horizontal, 14)
+            .frame(height: 48)
+            .biloCard(cornerRadius: 14)
         }
     }
 }

@@ -149,8 +149,11 @@ final class BiloUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Select category"].waitForExistence(timeout: 3))
 
         // Toggle Recurring
+        let recurringSwitch = app.switches.matching(NSPredicate(format: "label CONTAINS[c] 'recurring'")).firstMatch
         let recurringButton = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'recurring'")).firstMatch
-        if recurringButton.exists {
+        if recurringSwitch.exists {
+            recurringSwitch.switches.firstMatch.tap()
+        } else if recurringButton.exists {
             recurringButton.tap()
         }
 

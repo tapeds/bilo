@@ -97,6 +97,27 @@ struct TransactionEditorSheet: View {
         Double(amountText.filter { $0.isNumber || $0 == "." }) ?? 0
     }
 
+    private func accountTint(for accountName: String) -> Color {
+        guard let acc = scopedAccounts.first(where: { $0.name == accountName }) else { return Palette.system }
+        if let colorName = acc.colorName { return CategoryStyle.color(named: colorName) }
+        switch acc.kind {
+        case "Cash": return Palette.lime
+        case "E-wallet": return Palette.coral
+        case "Savings": return Palette.green
+        default: return Palette.system
+        }
+    }
+
+    private func accountIcon(for accountName: String) -> String {
+        guard let acc = scopedAccounts.first(where: { $0.name == accountName }) else { return "creditcard.fill" }
+        switch acc.kind {
+        case "Cash": return "banknote.fill"
+        case "E-wallet": return "wallet.pass.fill"
+        case "Savings": return "building.columns.fill"
+        default: return "creditcard.fill"
+        }
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
@@ -114,7 +135,7 @@ struct TransactionEditorSheet: View {
                                     .foregroundStyle(Palette.muted)
                                 let amtVal = Int(Double(amountText) ?? 0)
                                 Text(amtVal.formatted(.number.locale(Locale(identifier: "id_ID"))))
-                                    .font(.cabin(size: 20, weight: .semibold))
+                                    .font(.cabin(size: 16, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
                                 Spacer()
                                 Image(systemName: "chevron.right")
@@ -122,10 +143,20 @@ struct TransactionEditorSheet: View {
                                     .foregroundStyle(Palette.muted)
                             }
                             .padding(.horizontal, 14)
-                            .frame(height: 50)
+                            .frame(height: 48)
                             .biloCard(cornerRadius: 14)
                         }
                         .buttonStyle(.plain)
+                    }
+
+                    if kind != "Transfer" {
+                        categoryPickerSection
+                        labeledField(
+                            kind == "Income" ? "From where" : "Title",
+                            icon: kind == "Income" ? "arrow.down.left.circle" : "building.2",
+                            placeholder: kind == "Income" ? "e.g. Salary, Client, Freelance" : "e.g. Groceries, Coffee",
+                            text: $title
+                        )
                     }
 
                     if kind == "Transfer" {
@@ -134,18 +165,14 @@ struct TransactionEditorSheet: View {
                         accountPickerSection
                     }
 
-                    if kind != "Transfer" {
-                        categoryPickerSection
-                        labeledField("Title", icon: "building.2", placeholder: "e.g. Groceries, Coffee", text: $title)
-                    }
-
                     dateSection
 
                     if kind != "Transfer" {
                         Toggle("Recurring monthly", isOn: $isRecurring)
                             .font(.cabin(size: 15, weight: .medium))
                             .tint(Palette.accent)
-                            .padding(14)
+                            .padding(.horizontal, 14)
+                            .frame(height: 48)
                             .biloCard(cornerRadius: 14)
                     }
 
@@ -208,26 +235,49 @@ struct TransactionEditorSheet: View {
     }
 
     private var typePicker: some View {
-        HStack(spacing: 8) {
-            ForEach(["Expense", "Income", "Transfer"], id: \.self) { opt in
-                Button {
-                    kind = opt
-                    if opt == "Income" && category == "Food & dining" {
-                        category = "Salary"
-                    } else if opt == "Expense" && category == "Salary" {
-                        category = scopedFinanceCategories.first?.name ?? "Food & dining"
-                    }
-                } label: {
-                    Text(opt)
-                        .font(.cabin(size: 14, weight: .semibold))
-                        .foregroundStyle(kind == opt ? Palette.paper : Palette.ink)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 40)
-                        .background(kind == opt ? Palette.system : Palette.card, in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
+        HStack(spacing: 6) {
+            typeTabButton("Expense", icon: "arrow.up.right", tint: Palette.coral)
+            typeTabButton("Income", icon: "arrow.down.left", tint: Palette.green)
+            typeTabButton("Transfer", icon: "arrow.left.arrow.right", tint: Color(red: 0.40, green: 0.72, blue: 0.90))
         }
+        .padding(5)
+        .background(Palette.card, in: Capsule())
+        .overlay(Capsule().stroke(Palette.line.opacity(0.45), lineWidth: 1))
+    }
+
+    private func typeTabButton(_ opt: String, icon: String, tint: Color) -> some View {
+        Button {
+            withAnimation(.snappy(duration: 0.25)) {
+                kind = opt
+                if opt == "Income" && (category == "Food & dining" || category == "Transfer") {
+                    category = "Salary"
+                } else if opt == "Expense" && (category == "Salary" || category == "Transfer") {
+                    category = scopedFinanceCategories.first?.name ?? "Food & dining"
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(opt)
+                    .font(.cabin(size: 14, weight: .semibold))
+            }
+            .foregroundStyle(kind == opt ? .white : Palette.muted)
+            .frame(maxWidth: .infinity)
+            .frame(height: 38)
+            .background(
+                Group {
+                    if kind == opt {
+                        Capsule()
+                            .fill(tint.opacity(0.24))
+                            .overlay(Capsule().stroke(tint.opacity(0.7), lineWidth: 1.2))
+                    } else {
+                        Color.clear
+                    }
+                }
+            )
+        }
+        .buttonStyle(.plain)
     }
 
     private var accountPickerSection: some View {
@@ -241,12 +291,14 @@ struct TransactionEditorSheet: View {
                     Button(accName) { account = accName }
                 }
             } label: {
-                HStack {
-                    Image(systemName: "creditcard")
-                        .foregroundStyle(Palette.accent)
+                let tint = account.isEmpty ? Palette.muted : accountTint(for: account)
+                HStack(spacing: 10) {
+                    Image(systemName: account.isEmpty ? "creditcard.fill" : accountIcon(for: account))
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(tint)
                     Text(account.isEmpty ? "Select account" : account)
                         .font(.cabin(size: 15, weight: .medium))
-                        .foregroundStyle(Palette.ink)
+                        .foregroundStyle(account.isEmpty ? Palette.muted : Palette.ink)
                     Spacer()
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: 12, weight: .semibold))
@@ -260,26 +312,37 @@ struct TransactionEditorSheet: View {
     }
 
     private var transferAccountsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("From account")
                     .font(.cabin(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.muted)
                 Menu {
                     ForEach(scopedAccounts.map(\.name), id: \.self) { accName in
-                        Button(accName) { account = accName }
+                        Button(accName) {
+                            account = accName
+                            if targetAccount == accName {
+                                targetAccount = scopedAccounts.first(where: { $0.name != accName })?.name ?? ""
+                            }
+                        }
                     }
                 } label: {
-                    HStack {
-                        Image(systemName: "arrow.up.right.circle")
-                            .foregroundStyle(Palette.coral)
-                        Text(account)
+                    let tint = account.isEmpty ? Palette.muted : accountTint(for: account)
+                    HStack(spacing: 10) {
+                        Image(systemName: account.isEmpty ? "creditcard.fill" : accountIcon(for: account))
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(tint)
+                        Text(account.isEmpty ? "Select account" : account)
                             .font(.cabin(size: 15, weight: .medium))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(account.isEmpty ? Palette.muted : Palette.ink)
                         Spacer()
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 12)).foregroundStyle(Palette.muted)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
                     }
-                    .padding(.horizontal, 14).frame(height: 48).biloCard(cornerRadius: 14)
+                    .padding(.horizontal, 14)
+                    .frame(height: 48)
+                    .biloCard(cornerRadius: 14)
                 }
             }
 
@@ -292,16 +355,22 @@ struct TransactionEditorSheet: View {
                         Button(accName) { targetAccount = accName }
                     }
                 } label: {
-                    HStack {
-                        Image(systemName: "arrow.down.left.circle")
-                            .foregroundStyle(Palette.green)
+                    let tint = targetAccount.isEmpty ? Palette.muted : accountTint(for: targetAccount)
+                    HStack(spacing: 10) {
+                        Image(systemName: targetAccount.isEmpty ? "creditcard.fill" : accountIcon(for: targetAccount))
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(tint)
                         Text(targetAccount.isEmpty ? "Select destination" : targetAccount)
                             .font(.cabin(size: 15, weight: .medium))
-                            .foregroundStyle(Palette.ink)
+                            .foregroundStyle(targetAccount.isEmpty ? Palette.muted : Palette.ink)
                         Spacer()
-                        Image(systemName: "chevron.up.chevron.down").font(.system(size: 12)).foregroundStyle(Palette.muted)
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
                     }
-                    .padding(.horizontal, 14).frame(height: 48).biloCard(cornerRadius: 14)
+                    .padding(.horizontal, 14)
+                    .frame(height: 48)
+                    .biloCard(cornerRadius: 14)
                 }
             }
         }
@@ -309,37 +378,69 @@ struct TransactionEditorSheet: View {
 
     private var categoryPickerSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Category")
+            Text("Select category")
                 .font(.cabin(size: 13, weight: .semibold))
                 .foregroundStyle(Palette.muted)
 
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(categories, id: \.name) { cat in
-                        let isSelected = category == cat.name
-                        Button {
-                            category = cat.name
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: cat.icon)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(isSelected ? Palette.paper : cat.color)
-                                Text(cat.name)
-                                    .font(.cabin(size: 13, weight: .semibold))
-                                    .foregroundStyle(isSelected ? Palette.paper : Palette.ink)
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(
-                                isSelected ? Palette.system : Palette.card,
-                                in: Capsule()
-                            )
-                        }
-                        .buttonStyle(.plain)
+                HStack(alignment: .top, spacing: 6) {
+                    ForEach(categories.indices, id: \.self) { index in
+                        categoryButton(categories[index])
                     }
                 }
             }
         }
+    }
+
+    private func categoryButton(_ item: (name: String, icon: String, color: Color)) -> some View {
+        let isSelected = category == item.name
+        return Button {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                category = item.name
+            }
+        } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            isSelected
+                                ? AnyShapeStyle(
+                                    LinearGradient(
+                                        colors: [item.color, item.color.opacity(0.88)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                : AnyShapeStyle(
+                                    LinearGradient(
+                                        colors: [item.color.opacity(0.24), item.color.opacity(0.12)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                        )
+                        .overlay(
+                            Circle()
+                                .strokeBorder(
+                                    isSelected ? Color.clear : item.color.opacity(0.25),
+                                    lineWidth: 1
+                                )
+                        )
+                        .frame(width: 52, height: 52)
+
+                    Image(systemName: item.icon)
+                        .font(.system(size: 20, weight: isSelected ? .bold : .semibold))
+                        .foregroundStyle(isSelected ? .white : item.color)
+                }
+
+                Text(item.name)
+                    .font(.cabin(size: 12, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? Palette.ink : Palette.muted)
+                    .lineLimit(1)
+                    .frame(width: 64)
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     private var dateSection: some View {
@@ -348,11 +449,13 @@ struct TransactionEditorSheet: View {
                 .font(.cabin(size: 13, weight: .semibold))
                 .foregroundStyle(Palette.muted)
 
-            HStack {
+            HStack(spacing: 10) {
                 Image(systemName: "calendar")
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(Palette.accent)
                 DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
                     .labelsHidden()
+                    .datePickerStyle(.compact)
                     .tint(Palette.accent)
                 Spacer()
             }
@@ -369,6 +472,7 @@ struct TransactionEditorSheet: View {
                 .foregroundStyle(Palette.muted)
             HStack(spacing: 10) {
                 Image(systemName: icon)
+                    .font(.system(size: 16, weight: .medium))
                     .foregroundStyle(Palette.muted)
                 TextField(placeholder, text: text)
                     .font(.cabin(size: 15, weight: .medium))

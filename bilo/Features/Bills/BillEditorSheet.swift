@@ -67,23 +67,53 @@ struct BillEditorSheet: View {
 
     private let frequencyOptions = ["Weekly", "Monthly", "Yearly"]
 
+    private let fallbackExpenseCategories: [(name: String, icon: String, color: Color)] = [
+        ("Food & dining", "fork.knife", Color(red: 0.91, green: 0.39, blue: 0.39)),
+        ("Transport", "car.fill", Color(red: 0.23, green: 0.70, blue: 0.65)),
+        ("Shopping", "bag.fill", Color(red: 0.22, green: 0.65, blue: 0.72)),
+        ("Bills & Utilities", "bolt.fill", Color(red: 0.79, green: 0.67, blue: 0.32)),
+        ("Subscriptions", "arrow.triangle.2.circlepath", Color(red: 0.67, green: 0.49, blue: 0.75)),
+        ("Rent", "house.fill", Color(red: 0.35, green: 0.58, blue: 0.78)),
+        ("Others", "ellipsis", Palette.muted)
+    ]
+
+    private var categoryItems: [(name: String, icon: String, color: Color)] {
+        if scopedCategories.isEmpty { return fallbackExpenseCategories }
+        return scopedCategories.map { item in
+            (item.name, item.icon, CategoryStyle.color(named: item.colorName, categoryName: item.name))
+        }
+    }
+
+    private func accountTint(for accountName: String) -> Color {
+        guard let acc = scopedAccounts.first(where: { $0.name == accountName }) else { return Palette.system }
+        if let colorName = acc.colorName { return CategoryStyle.color(named: colorName) }
+        switch acc.kind {
+        case "Cash": return Palette.lime
+        case "E-wallet": return Palette.coral
+        case "Savings": return Palette.green
+        default: return Palette.system
+        }
+    }
+
+    private func accountIcon(for accountName: String) -> String {
+        guard let acc = scopedAccounts.first(where: { $0.name == accountName }) else { return "creditcard.fill" }
+        switch acc.kind {
+        case "Cash": return "banknote.fill"
+        case "E-wallet": return "wallet.pass.fill"
+        case "Savings": return "building.columns.fill"
+        default: return "creditcard.fill"
+        }
+    }
+
+    private var effectiveAccountName: String {
+        if !selectedAccount.isEmpty { return selectedAccount }
+        return scopedAccounts.first?.name ?? ""
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
-                    // Title Input
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Bill Title")
-                            .font(.cabin(size: 13, weight: .semibold))
-                            .foregroundStyle(Palette.muted)
-                        TextField("e.g. Internet, Gym membership", text: $title)
-                            .font(.cabin(size: 16, weight: .medium))
-                            .tint(Palette.accent)
-                            .padding(.horizontal, 14)
-                            .frame(height: 48)
-                            .biloCard(cornerRadius: 14)
-                    }
-
                     // Amount Input
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Amount")
@@ -110,13 +140,79 @@ struct BillEditorSheet: View {
                         .buttonStyle(.plain)
                     }
 
+                    // Category Selector
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Select category")
+                            .font(.cabin(size: 13, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
+
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(alignment: .top, spacing: 6) {
+                                ForEach(categoryItems.indices, id: \.self) { index in
+                                    categoryButton(categoryItems[index])
+                                }
+                            }
+                        }
+                    }
+
+                    // Title Input
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Bill Title")
+                            .font(.cabin(size: 13, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
+                        HStack(spacing: 10) {
+                            Image(systemName: "building.2")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(Palette.muted)
+                            TextField("e.g. Internet, Gym membership", text: $title)
+                                .font(.cabin(size: 15, weight: .medium))
+                                .tint(Palette.accent)
+                        }
+                        .padding(.horizontal, 14)
+                        .frame(height: 48)
+                        .biloCard(cornerRadius: 14)
+                    }
+
+                    // Account Selector
+                    if !scopedAccounts.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Paid from")
+                                .font(.cabin(size: 13, weight: .semibold))
+                                .foregroundStyle(Palette.muted)
+
+                            Menu {
+                                ForEach(scopedAccounts.map(\.name), id: \.self) { accName in
+                                    Button(accName) { selectedAccount = accName }
+                                }
+                            } label: {
+                                let currentAcc = effectiveAccountName
+                                let tint = currentAcc.isEmpty ? Palette.muted : accountTint(for: currentAcc)
+                                HStack(spacing: 10) {
+                                    Image(systemName: currentAcc.isEmpty ? "creditcard.fill" : accountIcon(for: currentAcc))
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(tint)
+                                    Text(currentAcc.isEmpty ? "Select account" : currentAcc)
+                                        .font(.cabin(size: 15, weight: .medium))
+                                        .foregroundStyle(currentAcc.isEmpty ? Palette.muted : Palette.ink)
+                                    Spacer()
+                                    Image(systemName: "chevron.up.chevron.down")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(Palette.muted)
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(height: 48)
+                                .biloCard(cornerRadius: 14)
+                            }
+                        }
+                    }
+
                     // Next Due Date
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Next Due Date")
                             .font(.cabin(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.muted)
 
-                        HStack {
+                        HStack(spacing: 10) {
                             Image(systemName: "calendar")
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundStyle(Palette.accent)
@@ -136,112 +232,41 @@ struct BillEditorSheet: View {
                     }
 
                     // Frequency
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 6) {
                         Text("Frequency")
                             .font(.cabin(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.muted)
 
-                        HStack(spacing: 8) {
+                        HStack(spacing: 6) {
                             ForEach(frequencyOptions, id: \.self) { opt in
                                 Button {
-                                    frequency = opt
+                                    withAnimation(.snappy(duration: 0.25)) {
+                                        frequency = opt
+                                    }
                                 } label: {
                                     Text(opt)
                                         .font(.cabin(size: 14, weight: .semibold))
-                                        .foregroundStyle(frequency == opt ? Palette.paper : Palette.ink)
+                                        .foregroundStyle(frequency == opt ? .white : Palette.muted)
                                         .frame(maxWidth: .infinity)
-                                        .frame(height: 42)
-                                        .background(frequency == opt ? Palette.system : Palette.cardElevated, in: Capsule())
-                                }
-                                .buttonStyle(.biloSpring(scale: 0.94))
-                            }
-                        }
-                    }
-
-                    // Category Selector
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Category")
-                            .font(.cabin(size: 13, weight: .semibold))
-                            .foregroundStyle(Palette.muted)
-
-                        if scopedCategories.isEmpty {
-                            Text("No categories yet. Create categories in Settings.")
-                                .font(.cabin(size: 13, weight: .medium))
-                                .foregroundStyle(Palette.muted)
-                                .padding(12)
-                                .biloCard(cornerRadius: 14)
-                        } else {
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 10) {
-                                    ForEach(scopedCategories) { cat in
-                                        let isSelected = selectedCategory == cat.name
-                                        let tint = CategoryStyle.color(named: cat.colorName, categoryName: cat.name)
-
-                                        Button {
-                                            selectedCategory = cat.name
-                                        } label: {
-                                            HStack(spacing: 7) {
-                                                Image(systemName: cat.icon)
-                                                    .font(.system(size: 13, weight: .semibold))
-                                                    .foregroundStyle(isSelected ? Palette.paper : tint)
-                                                Text(cat.name)
-                                                    .font(.cabin(size: 13, weight: .medium))
-                                                    .foregroundStyle(isSelected ? Palette.paper : Palette.ink)
+                                        .frame(height: 38)
+                                        .background(
+                                            Group {
+                                                if frequency == opt {
+                                                    Capsule()
+                                                        .fill(Palette.accent.opacity(0.24))
+                                                        .overlay(Capsule().stroke(Palette.accent.opacity(0.7), lineWidth: 1.2))
+                                                } else {
+                                                    Color.clear
+                                                }
                                             }
-                                            .padding(.horizontal, 13)
-                                            .frame(height: 38)
-                                            .background(
-                                                isSelected ? tint : Palette.cardElevated,
-                                                in: Capsule()
-                                            )
-                                            .overlay(
-                                                Capsule().strokeBorder(tint.opacity(isSelected ? 0 : 0.25), lineWidth: 1)
-                                            )
-                                        }
-                                        .buttonStyle(.biloSpring(scale: 0.94))
-                                    }
+                                        )
                                 }
-                                .padding(.vertical, 2)
+                                .buttonStyle(.plain)
                             }
                         }
-                    }
-
-                    // Account Selector
-                    if !scopedAccounts.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Account")
-                                .font(.cabin(size: 13, weight: .semibold))
-                                .foregroundStyle(Palette.muted)
-
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 10) {
-                                    ForEach(scopedAccounts) { acc in
-                                        let isSelected = selectedAccount == acc.name || (selectedAccount.isEmpty && scopedAccounts.first?.id == acc.id)
-
-                                        Button {
-                                            selectedAccount = acc.name
-                                        } label: {
-                                            HStack(spacing: 7) {
-                                                Image(systemName: "creditcard.fill")
-                                                    .font(.system(size: 12, weight: .semibold))
-                                                    .foregroundStyle(isSelected ? Palette.paper : Palette.muted)
-                                                Text(acc.name)
-                                                    .font(.cabin(size: 13, weight: .medium))
-                                                    .foregroundStyle(isSelected ? Palette.paper : Palette.ink)
-                                            }
-                                            .padding(.horizontal, 13)
-                                            .frame(height: 38)
-                                            .background(
-                                                isSelected ? Palette.system : Palette.cardElevated,
-                                                in: Capsule()
-                                            )
-                                        }
-                                        .buttonStyle(.biloSpring(scale: 0.94))
-                                    }
-                                }
-                                .padding(.vertical, 2)
-                            }
-                        }
+                        .padding(5)
+                        .background(Palette.card, in: Capsule())
+                        .overlay(Capsule().stroke(Palette.line.opacity(0.45), lineWidth: 1))
                     }
 
                     Spacer(minLength: 10)
@@ -303,6 +328,57 @@ struct BillEditorSheet: View {
                 buttonTitle: "Set amount"
             )
         }
+    }
+
+    private func categoryButton(_ item: (name: String, icon: String, color: Color)) -> some View {
+        let isSelected = selectedCategory == item.name
+        return Button {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                selectedCategory = item.name
+            }
+        } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            isSelected
+                                ? AnyShapeStyle(
+                                    LinearGradient(
+                                        colors: [item.color, item.color.opacity(0.88)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                : AnyShapeStyle(
+                                    LinearGradient(
+                                        colors: [item.color.opacity(0.24), item.color.opacity(0.12)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                        )
+                        .overlay(
+                            Circle()
+                                .strokeBorder(
+                                    isSelected ? Color.clear : item.color.opacity(0.25),
+                                    lineWidth: 1
+                                )
+                        )
+                        .frame(width: 52, height: 52)
+
+                    Image(systemName: item.icon)
+                        .font(.system(size: 20, weight: isSelected ? .bold : .semibold))
+                        .foregroundStyle(isSelected ? .white : item.color)
+                }
+
+                Text(item.name)
+                    .font(.cabin(size: 12, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? Palette.ink : Palette.muted)
+                    .lineLimit(1)
+                    .frame(width: 64)
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     private func saveChanges() {
