@@ -14,17 +14,41 @@ private func formatCurrency(_ amount: Int, code: String) -> String {
     return amount.formatted(.currency(code: code).locale(locale).precision(.fractionLength(0)))
 }
 
-private func formatCompact(_ amount: Int, code: String) -> String {
-    if code == "IDR" {
-        if abs(amount) >= 1_000_000 {
-            let formatted = String(format: "%.1f", Double(amount) / 1_000_000.0).replacingOccurrences(of: ".0", with: "")
-            return "Rp \(formatted) jt"
-        } else if abs(amount) >= 1_000 {
-            return "Rp \(amount / 1_000) rb"
-        }
-        return "Rp \(amount)"
+private func currencySymbol(for code: String) -> String {
+    switch code {
+    case "IDR": return "Rp"
+    case "JPY": return "¥"
+    case "EUR": return "€"
+    case "GBP": return "£"
+    default: return "$"
     }
-    return amount.formatted(.currency(code: code).precision(.fractionLength(0)))
+}
+
+private func formatCompactNumber(_ value: Int) -> String {
+    let absVal = abs(value)
+    let sign = value < 0 ? "−" : ""
+    if absVal >= 1_000_000_000 {
+        let formatted = String(format: absVal < 10_000_000_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000_000_000.0)
+            .replacingOccurrences(of: ".0", with: "")
+        return "\(sign)\(formatted)b"
+    } else if absVal >= 1_000_000 {
+        let formatted = String(format: absVal < 10_000_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000_000.0)
+            .replacingOccurrences(of: ".0", with: "")
+        return "\(sign)\(formatted)m"
+    } else if absVal >= 1_000 {
+        let formatted = String(format: absVal < 100_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000.0)
+            .replacingOccurrences(of: ".0", with: "")
+        return "\(sign)\(formatted)k"
+    } else {
+        return "\(sign)\(absVal)"
+    }
+}
+
+private func formatCompact(_ amount: Int, code: String) -> String {
+    let symbol = currencySymbol(for: code)
+    let sign = amount < 0 ? "−" : ""
+    let absFormatted = formatCompactNumber(abs(amount))
+    return "\(sign)\(symbol) \(absFormatted)"
 }
 
 // MARK: - Safe To Spend Compact Tile
@@ -33,6 +57,7 @@ struct SafeToSpendBentoCard: View {
     let safePerDay: Int
     let dailyAverage: Int
     let currencyCode: String
+    var totalBudget: Int = 0
 
     private var hasHeadroom: Bool {
         safePerDay >= dailyAverage
@@ -42,8 +67,14 @@ struct SafeToSpendBentoCard: View {
         abs(safePerDay - dailyAverage)
     }
 
+    private var isOutOfBudget: Bool {
+        totalBudget > 0 && safePerDay == 0
+    }
+
     private var paceColor: Color {
-        if safePerDay == 0 {
+        if totalBudget == 0 || paceDifference == 0 {
+            return Palette.muted
+        } else if isOutOfBudget {
             return Palette.coral
         } else if hasHeadroom {
             return Palette.green
@@ -52,12 +83,35 @@ struct SafeToSpendBentoCard: View {
         }
     }
 
+    private var statusIcon: String {
+        if totalBudget == 0 || paceDifference == 0 {
+            return "minus"
+        } else if isOutOfBudget {
+            return "exclamationmark.circle"
+        } else if hasHeadroom {
+            return "arrow.up.right"
+        } else {
+            return "arrow.down.right"
+        }
+    }
+
+    private var statusText: String {
+        if totalBudget == 0 {
+            return "No budget set"
+        } else if isOutOfBudget {
+            return "Budget exhausted"
+        } else if paceDifference == 0 {
+            return "On pace"
+        } else if hasHeadroom {
+            return "\(formatCompact(paceDifference, code: currencyCode)) headroom"
+        } else {
+            return "\(formatCompact(paceDifference, code: currencyCode)) over avg"
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 5) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(paceColor)
                 Text("Safe to spend")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.muted)
@@ -76,9 +130,9 @@ struct SafeToSpendBentoCard: View {
                 }
 
                 HStack(spacing: 4) {
-                    Image(systemName: hasHeadroom ? "arrow.up.right" : "arrow.down.right")
+                    Image(systemName: statusIcon)
                         .font(.system(size: 10, weight: .bold))
-                    Text(hasHeadroom ? "\(formatCompact(paceDifference, code: currencyCode)) headroom" : "\(formatCompact(paceDifference, code: currencyCode)) over avg")
+                    Text(statusText)
                         .font(.system(size: 11, weight: .medium))
                         .lineLimit(1)
                 }
@@ -119,9 +173,6 @@ struct UpcomingBillsBentoCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 HStack(spacing: 5) {
-                    Image(systemName: "calendar.badge.clock")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(Palette.accent)
                     Text("Upcoming")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Palette.muted)
@@ -172,11 +223,30 @@ struct CashFlowBentoCard: View {
     let expenses: Int
     let currencyCode: String
 
-    private var isPositive: Bool { netAmount >= 0 }
+    private var hasActivity: Bool { income > 0 || expenses > 0 }
+    private var isPositive: Bool { netAmount > 0 }
 
     private var savingsRate: Int {
         guard income > 0 else { return 0 }
         return Int(round(Double(netAmount) / Double(income) * 100))
+    }
+
+    private var netAmountText: String {
+        guard hasActivity && netAmount != 0 else {
+            return formatCurrency(0, code: currencyCode)
+        }
+        if netAmount > 0 {
+            return "+\(formatCurrency(netAmount, code: currencyCode))"
+        } else {
+            return formatCurrency(netAmount, code: currencyCode)
+        }
+    }
+
+    private var netAmountColor: Color {
+        guard hasActivity && netAmount != 0 else {
+            return Palette.muted
+        }
+        return netAmount > 0 ? Palette.green : Palette.coral
     }
 
     var body: some View {
@@ -188,18 +258,18 @@ struct CashFlowBentoCard: View {
                 Spacer()
                 if income > 0 {
                     HStack(spacing: 3) {
-                        Image(systemName: isPositive ? "arrow.up.right" : "arrow.down.right")
+                        Image(systemName: isPositive ? "arrow.up.right" : (netAmount < 0 ? "arrow.down.right" : "minus"))
                             .font(.system(size: 9, weight: .bold))
                         Text("\(savingsRate)% saved")
                             .font(.system(size: 11, weight: .semibold, design: .rounded))
                     }
-                    .foregroundStyle(isPositive ? Palette.green : Palette.coral)
+                    .foregroundStyle(isPositive ? Palette.green : (netAmount < 0 ? Palette.coral : Palette.muted))
                 }
             }
 
-            Text("\(isPositive ? "+" : "")\(formatCurrency(netAmount, code: currencyCode))")
+            Text(netAmountText)
                 .font(.system(size: 20, weight: .bold, design: .rounded))
-                .foregroundStyle(isPositive ? Palette.green : Palette.coral)
+                .foregroundStyle(netAmountColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.68)
 
@@ -209,12 +279,12 @@ struct CashFlowBentoCard: View {
             HStack {
                 Text("In \(formatCompact(income, code: currencyCode))")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Palette.green)
+                    .foregroundStyle(income > 0 ? Palette.green : Palette.muted)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Text("Out \(formatCompact(expenses, code: currencyCode))")
                     .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(Palette.coral)
+                    .foregroundStyle(expenses > 0 ? Palette.coral : Palette.muted)
                     .lineLimit(1)
             }
         }
@@ -228,17 +298,22 @@ private struct CashFlowRatioBar: View {
     let income: Int
     let expenses: Int
 
-    private var total: Double {
-        Double(max(income + expenses, 1))
-    }
+    private var hasIncome: Bool { income > 0 }
+    private var hasExpenses: Bool { expenses > 0 }
+
     private var inFraction: Double {
-        min(max(Double(income) / total, 0.08), 0.92)
+        guard hasIncome && hasExpenses else { return hasIncome ? 1.0 : 0.0 }
+        let total = Double(income + expenses)
+        return min(max(Double(income) / total, 0.05), 0.95)
     }
 
     var body: some View {
         GeometryReader { proxy in
-            HStack(spacing: 2) {
-                // Inflow segment (green)
+            if !hasIncome && !hasExpenses {
+                Capsule()
+                    .fill(Palette.line.opacity(0.40))
+                    .frame(width: proxy.size.width)
+            } else if hasIncome && !hasExpenses {
                 Capsule()
                     .fill(
                         LinearGradient(
@@ -247,9 +322,8 @@ private struct CashFlowRatioBar: View {
                             endPoint: .trailing
                         )
                     )
-                    .frame(width: proxy.size.width * inFraction)
-
-                // Outflow segment (coral)
+                    .frame(width: proxy.size.width)
+            } else if !hasIncome && hasExpenses {
                 Capsule()
                     .fill(
                         LinearGradient(
@@ -258,6 +332,36 @@ private struct CashFlowRatioBar: View {
                             endPoint: .trailing
                         )
                     )
+                    .frame(width: proxy.size.width)
+            } else {
+                let spacing: CGFloat = 2
+                let availableWidth = max(proxy.size.width - spacing, 0)
+                let greenWidth = availableWidth * inFraction
+                let redWidth = max(availableWidth - greenWidth, 0)
+
+                HStack(spacing: spacing) {
+                    // Inflow segment (green)
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [Palette.green, Palette.green.opacity(0.75)],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: greenWidth)
+
+                    // Outflow segment (coral)
+                    Capsule()
+                        .fill(
+                            LinearGradient(
+                                colors: [Palette.coral.opacity(0.75), Palette.coral],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .frame(width: redWidth)
+                }
             }
         }
         .frame(height: 5)
@@ -270,6 +374,7 @@ struct NetWorthBentoCard: View {
     let totalAssets: Int
     let accountCount: Int
     let currencyCode: String
+    var history: [Int] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -289,7 +394,7 @@ struct NetWorthBentoCard: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.68)
 
-            SparklineWave(tint: Palette.accent)
+            SparklineWave(history: history)
                 .padding(.top, 4)
         }
         .padding(15)
@@ -299,43 +404,103 @@ struct NetWorthBentoCard: View {
 }
 
 private struct SparklineWave: View {
-    let tint: Color
+    let history: [Int]
+
+    private var trend: NetWorthTrend {
+        NetWorthHistoryCalculator.trend(for: history)
+    }
+
+    private var trendColor: Color {
+        switch trend {
+        case .up:
+            return Palette.accent
+        case .down:
+            return Palette.coral
+        case .flat:
+            return Palette.muted
+        }
+    }
 
     var body: some View {
         GeometryReader { proxy in
             let w = proxy.size.width
             let h = proxy.size.height
+            let tint = trendColor
+            let points = normalizedPoints(width: w, height: h)
 
-            Path { path in
-                path.move(to: CGPoint(x: 0, y: h * 0.75))
-                path.addCurve(
-                    to: CGPoint(x: w * 0.45, y: h * 0.45),
-                    control1: CGPoint(x: w * 0.18, y: h * 0.85),
-                    control2: CGPoint(x: w * 0.32, y: h * 0.30)
+            if points.count >= 2 && trend != .flat {
+                Path { path in
+                    path.move(to: points[0])
+                    for i in 0..<(points.count - 1) {
+                        let p0 = points[i]
+                        let p1 = points[i + 1]
+                        let dx = p1.x - p0.x
+                        path.addCurve(
+                            to: p1,
+                            control1: CGPoint(x: p0.x + dx * 0.5, y: p0.y),
+                            control2: CGPoint(x: p1.x - dx * 0.5, y: p1.y)
+                        )
+                    }
+                }
+                .stroke(
+                    LinearGradient(
+                        colors: [tint.opacity(0.35), tint],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    ),
+                    style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
                 )
-                path.addCurve(
-                    to: CGPoint(x: w, y: h * 0.20),
-                    control1: CGPoint(x: w * 0.65, y: h * 0.60),
-                    control2: CGPoint(x: w * 0.82, y: h * 0.15)
-                )
+
+                if let lastPoint = points.last {
+                    Circle()
+                        .fill(tint)
+                        .frame(width: 6, height: 6)
+                        .shadow(color: tint == Palette.muted ? Color.clear : tint.opacity(0.8), radius: 4)
+                        .position(lastPoint)
+                }
+            } else {
+                // Flat or zero baseline
+                Path { path in
+                    path.move(to: CGPoint(x: 0, y: h * 0.55))
+                    path.addLine(to: CGPoint(x: max(w - 2, 0), y: h * 0.55))
+                }
+                .stroke(Palette.muted.opacity(0.55), style: StrokeStyle(lineWidth: 2, lineCap: .round))
+
+                Circle()
+                    .fill(Palette.muted)
+                    .frame(width: 5, height: 5)
+                    .position(x: max(w - 2, 0), y: h * 0.55)
             }
-            .stroke(
-                LinearGradient(
-                    colors: [tint.opacity(0.35), tint],
-                    startPoint: .leading,
-                    endPoint: .trailing
-                ),
-                style: StrokeStyle(lineWidth: 2.2, lineCap: .round)
-            )
-
-            // Endpoint glow dot
-            Circle()
-                .fill(tint)
-                .frame(width: 6, height: 6)
-                .shadow(color: tint.opacity(0.8), radius: 4)
-                .position(x: max(w - 2, 0), y: h * 0.20)
         }
         .frame(height: 26)
+    }
+
+    private func normalizedPoints(width: CGFloat, height: CGFloat) -> [CGPoint] {
+        guard !history.isEmpty else { return [] }
+
+        let minVal = history.min() ?? 0
+        let maxVal = history.max() ?? 0
+        let range = maxVal - minVal
+
+        let topPadding: CGFloat = 4
+        let bottomPadding: CGFloat = 4
+        let usableHeight = max(height - topPadding - bottomPadding, 1)
+        let usableWidth = max(width - 4, 1)
+
+        guard range > 0, history.count > 1 else {
+            return [
+                CGPoint(x: 0, y: height * 0.55),
+                CGPoint(x: usableWidth, y: height * 0.55)
+            ]
+        }
+
+        let count = history.count
+        return history.enumerated().map { index, val in
+            let x = (CGFloat(index) / CGFloat(count - 1)) * usableWidth
+            let normalized = CGFloat(val - minVal) / CGFloat(range)
+            let y = height - bottomPadding - (normalized * usableHeight)
+            return CGPoint(x: x, y: y)
+        }
     }
 }
 

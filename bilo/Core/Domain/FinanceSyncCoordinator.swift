@@ -172,3 +172,60 @@ struct FinanceSyncCoordinator {
         }
     }
 }
+
+enum NetWorthTrend {
+    case flat
+    case up
+    case down
+}
+
+struct NetWorthHistoryCalculator {
+    static func calculateDailyNetWorth(
+        currentTotalAssets: Int,
+        cycleStart: Date,
+        transactions: [FinanceTransaction],
+        asOf: Date = .now,
+        calendar: Calendar = .current
+    ) -> [Int] {
+        let start = calendar.startOfDay(for: cycleStart)
+        let end = calendar.startOfDay(for: asOf)
+        let dayCount = max(calendar.dateComponents([.day], from: start, to: end).day ?? 0, 0) + 1
+
+        var dailyDelta = Array(repeating: 0, count: dayCount)
+        for tx in transactions {
+            let txDay = calendar.startOfDay(for: tx.date)
+            let offset = calendar.dateComponents([.day], from: start, to: txDay).day ?? 0
+            if offset >= 0 && offset < dayCount {
+                let amount = Int(tx.amount.rounded())
+                if tx.type == "Income" {
+                    dailyDelta[offset] += amount
+                } else if tx.type == "Expense" {
+                    dailyDelta[offset] -= amount
+                }
+            }
+        }
+
+        let totalCycleDelta = dailyDelta.reduce(0, +)
+        let startingNetWorth = currentTotalAssets - totalCycleDelta
+
+        var running = startingNetWorth
+        var history: [Int] = []
+        history.reserveCapacity(dayCount)
+        for delta in dailyDelta {
+            running += delta
+            history.append(running)
+        }
+        return history
+    }
+
+    static func trend(for history: [Int]) -> NetWorthTrend {
+        guard let first = history.first, let last = history.last else { return .flat }
+        if last > first {
+            return .up
+        } else if last < first {
+            return .down
+        } else {
+            return .flat
+        }
+    }
+}

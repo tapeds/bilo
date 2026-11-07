@@ -83,7 +83,11 @@ struct MainTabView: View {
         .background(
             ZStack {
                 Palette.paper.ignoresSafeArea()
-                AmbientGlowView(tab: selectedTab, colorName: activeWorkspace?.colorName)
+                AmbientGlowView(
+                    tab: selectedTab,
+                    workspaceId: activeWorkspace?.id,
+                    colorName: activeWorkspace?.colorName
+                )
             }
         )
         .tint(Palette.accent)
@@ -157,7 +161,9 @@ struct MainTabView: View {
             transactions: workspaceTransactions,
             categories: workspaceCategories,
             preferences: preferences.first,
-            currencyOverride: currencyCode
+            currencyOverride: currencyCode,
+            workspaceColorName: activeWorkspace?.colorName,
+            workspaceId: activeWorkspace?.id
         )
     }
 
@@ -255,7 +261,8 @@ struct MainTabView: View {
             SafeToSpendBentoCard(
                 safePerDay: safeToSpendPerDay,
                 dailyAverage: dailyAverage,
-                currencyCode: currencyCode
+                currencyCode: currencyCode,
+                totalBudget: totalBudget
             )
 
             Button {
@@ -284,7 +291,8 @@ struct MainTabView: View {
             NetWorthBentoCard(
                 totalAssets: totalAssets,
                 accountCount: workspaceAccounts.count,
-                currencyCode: currencyCode
+                currencyCode: currencyCode,
+                history: netWorthHistory
             )
         }
     }
@@ -367,6 +375,14 @@ struct MainTabView: View {
         FinanceMonthCycle.start(containing: .now, startDay: preferences.first?.cycleStartDay ?? 1)
     }
 
+    private var netWorthHistory: [Int] {
+        NetWorthHistoryCalculator.calculateDailyNetWorth(
+            currentTotalAssets: totalAssets,
+            cycleStart: cycleStart,
+            transactions: cycleTransactions
+        )
+    }
+
     private var cycleTransactions: [FinanceTransaction] {
         workspaceTransactions.filter {
             FinanceMonthCycle.contains($0.date, cycleStarting: cycleStart, startDay: preferences.first?.cycleStartDay ?? 1)
@@ -402,8 +418,12 @@ struct MainTabView: View {
         cycleExpenses / max(elapsedDays, 1)
     }
 
+    private var totalBudget: Int {
+        workspaceCategories.reduce(0) { $0 + $1.budget }
+    }
+
     private var safeToSpendPerDay: Int {
-        return max(workspaceCategories.reduce(0) { $0 + $1.budget } - cycleExpenses, 0) / daysRemaining
+        return max(totalBudget - cycleExpenses, 0) / daysRemaining
     }
 
     private var next30DaysBills: [FinanceBill] {

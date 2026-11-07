@@ -3,12 +3,24 @@ import SwiftUI
 struct BalanceEntrySheet: View {
     @Binding var balanceText: String
     let currencySymbol: String
+    var title: String = "Set balance"
+    var subtitle: String = "Current balance"
+    var buttonTitle: String = "Set balance"
     @Environment(\.dismiss) private var dismiss
     @State private var amount: String
 
-    init(balanceText: Binding<String>, currencySymbol: String) {
+    init(
+        balanceText: Binding<String>,
+        currencySymbol: String,
+        title: String = "Set balance",
+        subtitle: String = "Current balance",
+        buttonTitle: String = "Set balance"
+    ) {
         _balanceText = balanceText
         self.currencySymbol = currencySymbol
+        self.title = title
+        self.subtitle = subtitle
+        self.buttonTitle = buttonTitle
         _amount = State(initialValue: balanceText.wrappedValue.isEmpty ? "0" : balanceText.wrappedValue)
     }
 
@@ -21,7 +33,7 @@ struct BalanceEntrySheet: View {
             HStack {
                 roundButton("xmark", label: "Cancel") { dismiss() }
                 Spacer()
-                Text("Set balance")
+                Text(title)
                     .font(.system(size: 19, weight: .semibold))
                 Spacer()
                 Color.clear.frame(width: 46, height: 46)
@@ -30,7 +42,7 @@ struct BalanceEntrySheet: View {
             .padding(.top, 14)
 
             Spacer(minLength: 18)
-            Text("Current balance")
+            Text(subtitle)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(Palette.muted)
             Text("\(currencySymbol) \(formattedAmount)")
@@ -48,7 +60,7 @@ struct BalanceEntrySheet: View {
                 balanceText = amount
                 dismiss()
             } label: {
-                Text("Set balance")
+                Text(buttonTitle)
                     .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(Palette.paper)
                     .frame(maxWidth: .infinity).frame(height: 56)
@@ -111,3 +123,5 @@ struct BalanceEntrySheet: View {
         .buttonStyle(.plain).accessibilityLabel(label)
     }
 }
+
+typealias MoneyEntrySheet = BalanceEntrySheet

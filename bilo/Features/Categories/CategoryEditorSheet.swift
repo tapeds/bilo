@@ -16,6 +16,7 @@ struct CategoryEditorSheet: View {
     @State private var selectedColorName: String
     @State private var selectedIcon: String
     @State private var showingDeleteAlert = false
+    @State private var showingBudgetEntry = false
 
     init(category: FinanceCategory? = nil, workspaceId: UUID? = nil) {
         self.category = category
@@ -117,18 +118,25 @@ struct CategoryEditorSheet: View {
                             Text("Monthly Budget (Optional)")
                                 .font(.system(size: 13, weight: .semibold))
                                 .foregroundStyle(Palette.muted)
-                            HStack(spacing: 8) {
-                                Text(currencySymbol)
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .foregroundStyle(Palette.muted)
-                                TextField("0 (no limit)", text: $budgetText)
-                                    .keyboardType(.numberPad)
-                                    .font(.system(size: 16, weight: .medium))
-                                    .tint(Palette.accent)
+                            Button { showingBudgetEntry = true } label: {
+                                HStack(spacing: 10) {
+                                    Text(currencySymbol)
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(Palette.muted)
+                                    let budgetVal = Int(budgetText) ?? 0
+                                    Text(budgetVal > 0 ? budgetVal.formatted(.number.locale(Locale(identifier: "id_ID"))) : "No limit")
+                                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                                        .foregroundStyle(budgetVal > 0 ? Palette.ink : Palette.muted)
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(Palette.muted)
+                                }
+                                .padding(.horizontal, 14)
+                                .frame(height: 48)
+                                .biloCard(cornerRadius: 14)
                             }
-                            .padding(.horizontal, 14)
-                            .frame(height: 48)
-                            .biloCard(cornerRadius: 14)
+                            .buttonStyle(.plain)
                         }
                     }
 
@@ -258,6 +266,15 @@ struct CategoryEditorSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .sheet(isPresented: $showingBudgetEntry) {
+            BalanceEntrySheet(
+                balanceText: $budgetText,
+                currencySymbol: currencySymbol,
+                title: "Set budget",
+                subtitle: "Monthly budget",
+                buttonTitle: "Set budget"
+            )
+        }
     }
 
     private func saveCategory() {

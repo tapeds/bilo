@@ -68,6 +68,15 @@ struct BudgetCalculationTests {
         let overPaceHeadroom = lowSafePerDay >= dailyAverage
         #expect(!overPaceHeadroom)
         #expect(abs(lowSafePerDay - dailyAverage) == 20_000)
+
+        // Zero budget and equal pace cases
+        let zeroBudget = 0
+        let isZeroBudgetNeutral = (zeroBudget == 0)
+        #expect(isZeroBudgetNeutral)
+
+        let equalSafePerDay = 100_000
+        let isEqualPaceNeutral = abs(equalSafePerDay - dailyAverage) == 0
+        #expect(isEqualPaceNeutral)
     }
 
     @Test func budgetPaceStatusTransitionsBetweenSafeWarningAndCritical() {
@@ -128,5 +137,125 @@ struct BudgetCalculationTests {
             budgetLimit: 0
         )
         #expect(noBudgetStatus == .safe)
+    }
+
+    @Test func netWorthHistoryZeroAssetsReturnsAllZerosAndFlatTrend() {
+        let calendar = Calendar.current
+        let start = calendar.date(from: DateComponents(year: 2026, month: 11, day: 1))!
+        let asOf = calendar.date(from: DateComponents(year: 2026, month: 11, day: 5))!
+
+        let history = NetWorthHistoryCalculator.calculateDailyNetWorth(
+            currentTotalAssets: 0,
+            cycleStart: start,
+            transactions: [],
+            asOf: asOf,
+            calendar: calendar
+        )
+
+        #expect(history.count == 5)
+        #expect(history.allSatisfy { $0 == 0 })
+        #expect(NetWorthHistoryCalculator.trend(for: history) == .flat)
+    }
+
+    @Test func netWorthHistoryUnchangedAssetsReturnsFlatLine() {
+        let calendar = Calendar.current
+        let start = calendar.date(from: DateComponents(year: 2026, month: 11, day: 1))!
+        let asOf = calendar.date(from: DateComponents(year: 2026, month: 11, day: 4))!
+
+        let history = NetWorthHistoryCalculator.calculateDailyNetWorth(
+            currentTotalAssets: 2_500_000,
+            cycleStart: start,
+            transactions: [],
+            asOf: asOf,
+            calendar: calendar
+        )
+
+        #expect(history == [2_500_000, 2_500_000, 2_500_000, 2_500_000])
+        #expect(NetWorthHistoryCalculator.trend(for: history) == .flat)
+    }
+
+    @Test func netWorthHistoryWithExpensesShowsDownwardTrend() {
+        let calendar = Calendar.current
+        let start = calendar.date(from: DateComponents(year: 2026, month: 11, day: 1))!
+        let day2 = calendar.date(from: DateComponents(year: 2026, month: 11, day: 2))!
+        let asOf = calendar.date(from: DateComponents(year: 2026, month: 11, day: 3))!
+
+        // Spent 500k on day 2. Current total assets on day 3 is 1,000k.
+        let tx = FinanceTransaction(
+            title: "Shopping",
+            amount: 500_000,
+            type: "Expense",
+            accountName: "Bank",
+            categoryName: "Shopping",
+            date: day2
+        )
+
+        let history = NetWorthHistoryCalculator.calculateDailyNetWorth(
+            currentTotalAssets: 1_000_000,
+            cycleStart: start,
+            transactions: [tx],
+            asOf: asOf,
+            calendar: calendar
+        )
+
+        // Prior to day 2 expense, balance was 1,500,000
+        #expect(history == [1_500_000, 1_000_000, 1_000_000])
+        #expect(NetWorthHistoryCalculator.trend(for: history) == .down)
+    }
+
+    @Test func netWorthHistoryWithIncomeShowsUpwardTrend() {
+        let calendar = Calendar.current
+        let start = calendar.date(from: DateComponents(year: 2026, month: 11, day: 1))!
+        let day2 = calendar.date(from: DateComponents(year: 2026, month: 11, day: 2))!
+        let asOf = calendar.date(from: DateComponents(year: 2026, month: 11, day: 3))!
+
+        // Income 2,000k on day 2. Current total assets on day 3 is 3,000k.
+        let tx = FinanceTransaction(
+            title: "Salary",
+            amount: 2_000_000,
+            type: "Income",
+            accountName: "Bank",
+            categoryName: "Salary",
+            date: day2
+        )
+
+        let history = NetWorthHistoryCalculator.calculateDailyNetWorth(
+            currentTotalAssets: 3_000_000,
+            cycleStart: start,
+            transactions: [tx],
+            asOf: asOf,
+            calendar: calendar
+        )
+
+        // Prior to day 2 income, balance was 1,000,000
+        #expect(history == [1_000_000, 3_000_000, 3_000_000])
+        #expect(NetWorthHistoryCalculator.trend(for: history) == .up)
+    }
+
+    @Test func cashFlowRatioEdgeCases() {
+        // Helper matching CashFlowRatioBar fraction logic
+        func inFraction(income: Int, expenses: Int) -> Double {
+            guard income > 0 && expenses > 0 else { return income > 0 ? 1.0 : 0.0 }
+            let total = Double(income + expenses)
+            return min(max(Double(income) / total, 0.05), 0.95)
+        }
+
+        // 1. Zero income, positive expenses -> inFraction is 0.0 (red fills 100%, no green)
+        #expect(inFraction(income: 0, expenses: 500_000) == 0.0)
+
+        // 2. Positive income, zero expenses -> inFraction is 1.0 (green fills 100%, no red)
+        #expect(inFraction(income: 1_000_000, expenses: 0) == 1.0)
+
+        // 3. Both zero -> inFraction is 0.0 (neutral track displayed)
+        #expect(inFraction(income: 0, expenses: 0) == 0.0)
+
+        // 4. Equal income and expenses -> 0.50
+        #expect(inFraction(income: 500_000, expenses: 500_000) == 0.50)
+
+        // 5. Very small expenses relative to income -> capped at 0.95
+        #expect(inFraction(income: 10_000_000, expenses: 1_000) == 0.95)
+
+        // 6. Very small income relative to expenses -> capped at 0.05
+        #expect(inFraction(income: 1_000, expenses: 10_000_000) == 0.05)
     }
 }

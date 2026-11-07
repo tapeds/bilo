@@ -271,7 +271,7 @@ struct ActivityView: View {
         HStack(spacing: 0) {
             ActivityTotal(title: "Spent", amount: spent, symbol: "arrow.up.right", color: Palette.coral, currencyCode: currencyCode)
             Rectangle().fill(Palette.line).frame(width: 1, height: 37).padding(.horizontal, 14)
-            ActivityTotal(title: "Received", amount: received, symbol: "arrow.down.left", color: Palette.lime, currencyCode: currencyCode)
+            ActivityTotal(title: "Received", amount: received, symbol: "arrow.down.left", color: Palette.green, currencyCode: currencyCode)
         }
         .padding(17)
         .biloCard(cornerRadius: 18)

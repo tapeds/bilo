@@ -2,11 +2,12 @@ import SwiftUI
 
 struct AmbientGlowView: View {
     let tab: AppTab
+    var workspaceId: UUID? = nil
     var workspace: String? = nil
     var colorName: String? = nil
 
     private var colors: Palette.AmbientColors {
-        Palette.ambientColors(for: tab, workspace: workspace, colorName: colorName)
+        Palette.ambientColors(for: tab, workspace: workspace, colorName: colorName, workspaceId: workspaceId)
     }
 
     var body: some View {
@@ -29,6 +30,7 @@ struct AmbientGlowView: View {
                     .opacity(0.16)
             }
             .animation(.easeInOut(duration: 0.45), value: tab)
+            .animation(.easeInOut(duration: 0.45), value: workspaceId)
             .animation(.easeInOut(duration: 0.45), value: workspace)
             .animation(.easeInOut(duration: 0.45), value: colorName)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

@@ -28,86 +28,103 @@ enum Palette {
         )
     }
 
-    static func ambientColors(for tab: AppTab, workspace: String? = nil, colorName: String? = nil) -> AmbientColors {
+    static func ambientColors(
+        for tab: AppTab,
+        workspace: String? = nil,
+        colorName: String? = nil,
+        workspaceId: UUID? = nil
+    ) -> AmbientColors {
+        let baseHue: Double
         if let colorName {
-            switch colorName.lowercased() {
-            case "mint":
-                return AmbientColors(
-                    primary: Color(red: 0.52, green: 0.88, blue: 0.78),
-                    secondary: Color(red: 0.45, green: 0.75, blue: 0.95)
-                )
-            case "coral":
-                return AmbientColors(
-                    primary: Color(red: 0.95, green: 0.55, blue: 0.50),
-                    secondary: Color(red: 0.95, green: 0.75, blue: 0.50)
-                )
-            case "rose":
-                return AmbientColors(
-                    primary: Color(red: 0.95, green: 0.62, blue: 0.76),
-                    secondary: Color(red: 0.78, green: 0.66, blue: 0.95)
-                )
-            case "violet", "lavender":
-                return AmbientColors(
-                    primary: Color(red: 0.75, green: 0.60, blue: 0.95),
-                    secondary: Color(red: 0.95, green: 0.55, blue: 0.70)
-                )
-            case "sky", "blue":
-                return AmbientColors(
-                    primary: Color(red: 0.40, green: 0.75, blue: 0.95),
-                    secondary: Color(red: 0.50, green: 0.88, blue: 0.80)
-                )
-            case "lime":
-                return AmbientColors(
-                    primary: Color(red: 0.75, green: 0.95, blue: 0.40),
-                    secondary: Color(red: 0.45, green: 0.85, blue: 0.75)
-                )
-            case "amber", "orange":
-                return AmbientColors(
-                    primary: Color(red: 0.95, green: 0.80, blue: 0.55),
-                    secondary: Color(red: 0.95, green: 0.60, blue: 0.45)
-                )
-            case "teal":
-                return AmbientColors(
-                    primary: Color(red: 0.35, green: 0.85, blue: 0.80),
-                    secondary: Color(red: 0.45, green: 0.75, blue: 0.95)
-                )
-            case "indigo":
-                return AmbientColors(
-                    primary: Color(red: 0.60, green: 0.55, blue: 0.95),
-                    secondary: Color(red: 0.78, green: 0.65, blue: 0.95)
-                )
-            default:
-                break
-            }
+            let anchor = anchorHue(for: colorName)
+            let jitter = uuidJitter(from: workspaceId)
+            baseHue = wrapHue(anchor + jitter)
+        } else if let workspaceId {
+            baseHue = pureUuidHue(from: workspaceId)
+        } else if let workspace, workspace.contains("Japan") {
+            baseHue = anchorHue(for: "rose")
+        } else {
+            baseHue = anchorHue(for: "mint")
         }
-        if let workspace, workspace.contains("Japan") {
-            return AmbientColors(
-                primary: Color(red: 0.95, green: 0.62, blue: 0.76), // cherry blossom rose
-                secondary: Color(red: 0.78, green: 0.66, blue: 0.95) // light wisteria violet
-            )
-        }
+
+        // 90° Quadrant Spacing across the 4 tabs
+        let tabStep: Double
         switch tab {
         case .overview:
-            return AmbientColors(
-                primary: Color(red: 0.52, green: 0.88, blue: 0.78), // soft mint
-                secondary: Color(red: 0.45, green: 0.75, blue: 0.95) // ice sky
-            )
+            tabStep = 0.0     // 0° (Base)
         case .activity:
-            return AmbientColors(
-                primary: Color(red: 0.75, green: 0.60, blue: 0.95), // lavender
-                secondary: Color(red: 0.95, green: 0.55, blue: 0.70) // blush rose
-            )
+            tabStep = 0.25    // +90°
         case .bills:
-            return AmbientColors(
-                primary: Color(red: 0.40, green: 0.82, blue: 0.88), // ice cyan
-                secondary: Color(red: 0.65, green: 0.65, blue: 0.95) // soft periwinkle
-            )
+            tabStep = 0.50    // +180°
         case .accounts:
-            return AmbientColors(
-                primary: Color(red: 0.95, green: 0.80, blue: 0.55), // champagne gold
-                secondary: Color(red: 0.95, green: 0.60, blue: 0.45) // soft amber peach
-            )
+            tabStep = 0.75    // +270°
         }
+
+        let primaryHue = wrapHue(baseHue + tabStep)
+        // Secondary orb shifted by ~29° (0.08) for a lush analogous dual-tone
+        let secondaryHue = wrapHue(primaryHue + 0.08)
+
+        let isGrey = (colorName?.lowercased() == "grey" || colorName?.lowercased() == "slate")
+        let primarySat = isGrey ? 0.22 : 0.48
+        let primaryBri = isGrey ? 0.85 : 0.92
+        let secondarySat = isGrey ? 0.26 : 0.52
+        let secondaryBri = isGrey ? 0.88 : 0.94
+
+        return AmbientColors(
+            primary: Color(hue: primaryHue, saturation: primarySat, brightness: primaryBri),
+            secondary: Color(hue: secondaryHue, saturation: secondarySat, brightness: secondaryBri)
+        )
+    }
+
+    private static func anchorHue(for colorName: String?) -> Double {
+        guard let name = colorName?.lowercased() else { return 0.458 }
+        switch name {
+        case "coral":
+            return 0.033 // ~12°
+        case "orange":
+            return 0.069 // ~25°
+        case "amber":
+            return 0.106 // ~38°
+        case "lime":
+            return 0.236 // ~85°
+        case "mint":
+            return 0.458 // ~165°
+        case "teal":
+            return 0.489 // ~176°
+        case "sky":
+            return 0.550 // ~198°
+        case "blue":
+            return 0.597 // ~215°
+        case "indigo":
+            return 0.661 // ~238°
+        case "violet", "lavender":
+            return 0.744 // ~268°
+        case "rose":
+            return 0.931 // ~335°
+        case "grey", "slate":
+            return 0.580 // ~209°
+        default:
+            return 0.458
+        }
+    }
+
+    private static func uuidJitter(from uuid: UUID?) -> Double {
+        guard let uuid else { return 0 }
+        let u = uuid.uuid
+        let hash = (UInt32(u.0) << 24) | (UInt32(u.1) << 16) | (UInt32(u.2) << 8) | UInt32(u.3)
+        let normalized = Double(hash % 1000) / 1000.0
+        return (normalized - 0.5) * 0.10 // ±0.05 (approx ±18°)
+    }
+
+    private static func pureUuidHue(from uuid: UUID) -> Double {
+        let u = uuid.uuid
+        let hash = (UInt32(u.4) << 24) | (UInt32(u.5) << 16) | (UInt32(u.6) << 8) | UInt32(u.7)
+        return Double(hash % 1000) / 1000.0
+    }
+
+    private static func wrapHue(_ h: Double) -> Double {
+        let rem = h.truncatingRemainder(dividingBy: 1.0)
+        return rem < 0 ? rem + 1.0 : rem
     }
 
     static func fluidWash(primary: Color = Palette.accent, secondary: Color = Color.white, cornerRadius: CGFloat = 22) -> some View {

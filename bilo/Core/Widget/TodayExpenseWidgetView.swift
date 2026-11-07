@@ -19,8 +19,23 @@ public struct TodayExpenseWidgetView: View {
         snapshot.spentToday <= 0
     }
 
+    private var ambientColors: Palette.AmbientColors {
+        if isOverPace {
+            return Palette.AmbientColors(
+                primary: Palette.coral,
+                secondary: Color(red: 0.95, green: 0.55, blue: 0.70)
+            )
+        } else {
+            return Palette.ambientColors(
+                for: .overview,
+                colorName: snapshot.workspaceColorName,
+                workspaceId: snapshot.workspaceId
+            )
+        }
+    }
+
     private var tint: Color {
-        isOverPace ? Palette.coral : Palette.accent
+        isOverPace ? Palette.coral : ambientColors.primary
     }
 
     private var progress: Double {
@@ -64,22 +79,22 @@ public struct TodayExpenseWidgetView: View {
             HStack(alignment: .center, spacing: 8) {
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
-                        // Track
+                        // Translucent Track
                         Capsule()
-                            .fill(Palette.line.opacity(0.55))
+                            .fill(Palette.line.opacity(0.38))
 
                         // Progress Fill
                         Capsule()
                             .fill(
                                 LinearGradient(
-                                    colors: [tint, tint.opacity(0.78)],
+                                    colors: [tint, tint.opacity(0.72)],
                                     startPoint: .leading,
                                     endPoint: .trailing
                                 )
                             )
                             .frame(width: max(proxy.size.width * progress, progress > 0 ? 6 : 0))
                             .shadow(
-                                color: isOverPace ? Palette.coral.opacity(0.45) : Palette.accent.opacity(0.25),
+                                color: isOverPace ? Palette.coral.opacity(0.35) : tint.opacity(0.20),
                                 radius: 4,
                                 x: 0,
                                 y: 1
@@ -105,53 +120,64 @@ public struct TodayExpenseWidgetView: View {
     @ViewBuilder
     private var widgetCardBackground: some View {
         ZStack {
-            // Dark paper canvas base
-            Palette.paper
+            // Translucent dark canvas base (allows subtle wallpaper light through)
+            Palette.paper.opacity(0.68)
 
-            // Atmospheric ambient glow like Bilo app pages
+            // Lighter, soft atmospheric ambient glow
             GeometryReader { proxy in
                 let w = proxy.size.width
                 let h = proxy.size.height
 
                 ZStack {
-                    // Primary soft glow orb (Mint on track, Coral over pace)
+                    // Primary soft glow orb (Lighter & more diffused)
                     Circle()
-                        .fill(ambientPrimary)
+                        .fill(ambientColors.primary)
                         .frame(width: w * 0.95, height: w * 0.95)
                         .offset(x: -w * 0.22, y: -h * 0.28)
-                        .blur(radius: 28)
-                        .opacity(0.38)
+                        .blur(radius: 42)
+                        .opacity(0.22)
 
-                    // Secondary soft glow orb (Ice sky)
+                    // Secondary soft glow orb (Lighter & airy)
                     Circle()
-                        .fill(ambientSecondary)
+                        .fill(ambientColors.secondary)
                         .frame(width: w * 0.88, height: w * 0.88)
                         .offset(x: w * 0.26, y: -h * 0.12)
-                        .blur(radius: 34)
-                        .opacity(0.30)
+                        .blur(radius: 48)
+                        .opacity(0.18)
                 }
             }
 
-            // Translucent card tint to preserve contrast and legibility
-            Palette.card.opacity(0.42)
+            // Light glass wash
+            Color.white.opacity(0.03)
 
-            // Diagonal ambient wash
+            // Lighter diagonal ambient wash
             LinearGradient(
                 colors: [
-                    ambientPrimary.opacity(0.12),
-                    ambientSecondary.opacity(0.05),
+                    ambientColors.primary.opacity(0.14),
+                    ambientColors.secondary.opacity(0.06),
                     Color.clear
                 ],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             )
 
-            // Specular border
+            // Soft top specular light
+            LinearGradient(
+                stops: [
+                    .init(color: Color.white.opacity(0.10), location: 0.0),
+                    .init(color: Color.white.opacity(0.02), location: 0.35),
+                    .init(color: Color.clear, location: 0.70)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            // Translucent glass border
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .strokeBorder(
                     LinearGradient(
                         stops: [
-                            .init(color: Color.white.opacity(0.22), location: 0.0),
+                            .init(color: Color.white.opacity(0.24), location: 0.0),
                             .init(color: Color.white.opacity(0.08), location: 0.40),
                             .init(color: Color.white.opacity(0.02), location: 1.0)
                         ],
@@ -160,22 +186,6 @@ public struct TodayExpenseWidgetView: View {
                     ),
                     lineWidth: 1
                 )
-        }
-    }
-
-    private var ambientPrimary: Color {
-        if isOverPace {
-            return Palette.coral
-        } else {
-            return Color(red: 0.52, green: 0.88, blue: 0.78) // Overview page soft mint
-        }
-    }
-
-    private var ambientSecondary: Color {
-        if isOverPace {
-            return Color(red: 0.95, green: 0.55, blue: 0.70) // Warm blush
-        } else {
-            return Color(red: 0.45, green: 0.75, blue: 0.95) // Overview page ice sky
         }
     }
 }

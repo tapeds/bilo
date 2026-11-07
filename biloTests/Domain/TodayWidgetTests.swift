@@ -16,11 +16,14 @@ struct TodayWidgetTests {
     }
 
     @Test func snapshotCodableRoundtrip() throws {
+        let wsId = UUID()
         let original = TodayWidgetSnapshot(
             spentToday: 240_000,
             safePerDay: 400_000,
             currencyCode: "IDR",
-            date: Date(timeIntervalSince1970: 1700000000)
+            date: Date(timeIntervalSince1970: 1700000000),
+            workspaceColorName: "rose",
+            workspaceId: wsId
         )
 
         let data = try JSONEncoder().encode(original)
@@ -30,6 +33,8 @@ struct TodayWidgetTests {
         #expect(decoded.safePerDay == original.safePerDay)
         #expect(decoded.currencyCode == original.currencyCode)
         #expect(decoded.date == original.date)
+        #expect(decoded.workspaceColorName == original.workspaceColorName)
+        #expect(decoded.workspaceId == original.workspaceId)
     }
 
     @Test func formatterFormatsCurrencyAndNumbers() {

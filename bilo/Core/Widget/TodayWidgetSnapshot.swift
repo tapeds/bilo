@@ -6,17 +6,23 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
     public var safePerDay: Double
     public var currencyCode: String
     public var date: Date
+    public var workspaceColorName: String?
+    public var workspaceId: UUID?
 
     public init(
         spentToday: Double = 0,
         safePerDay: Double = 0,
         currencyCode: String = "IDR",
-        date: Date = .now
+        date: Date = .now,
+        workspaceColorName: String? = nil,
+        workspaceId: UUID? = nil
     ) {
         self.spentToday = spentToday
         self.safePerDay = safePerDay
         self.currencyCode = currencyCode
         self.date = date
+        self.workspaceColorName = workspaceColorName
+        self.workspaceId = workspaceId
     }
 
     public static let placeholder = TodayWidgetSnapshot(

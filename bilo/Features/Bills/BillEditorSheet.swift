@@ -19,6 +19,7 @@ struct BillEditorSheet: View {
     @State private var selectedCategory: String
     @State private var selectedAccount: String
     @State private var showingDeleteAlert = false
+    @State private var showingAmountEntry = false
 
     init(bill: FinanceBill) {
         self.bill = bill
@@ -88,18 +89,25 @@ struct BillEditorSheet: View {
                         Text("Amount")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.muted)
-                        HStack(spacing: 8) {
-                            Text(currencySymbol)
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Palette.muted)
-                            TextField("0", text: $amountText)
-                                .keyboardType(.numberPad)
-                                .font(.system(size: 16, weight: .medium))
-                                .tint(Palette.accent)
+                        Button { showingAmountEntry = true } label: {
+                            HStack(spacing: 10) {
+                                Text(currencySymbol)
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(Palette.muted)
+                                let amtVal = Int(amountText) ?? 0
+                                Text(amtVal.formatted(.number.locale(Locale(identifier: "id_ID"))))
+                                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(Palette.ink)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Palette.muted)
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(height: 48)
+                            .biloCard(cornerRadius: 14)
                         }
-                        .padding(.horizontal, 14)
-                        .frame(height: 48)
-                        .biloCard(cornerRadius: 14)
+                        .buttonStyle(.plain)
                     }
 
                     // Next Due Date
@@ -302,6 +310,15 @@ struct BillEditorSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .sheet(isPresented: $showingAmountEntry) {
+            BalanceEntrySheet(
+                balanceText: $amountText,
+                currencySymbol: currencySymbol,
+                title: "Set amount",
+                subtitle: "Bill amount",
+                buttonTitle: "Set amount"
+            )
+        }
     }
 
     private func saveChanges() {

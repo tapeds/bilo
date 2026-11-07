@@ -23,6 +23,7 @@ struct TransactionEditorSheet: View {
     @State private var date: Date
     @State private var isRecurring: Bool
     @State private var showingDeleteAlert = false
+    @State private var showingAmountEntry = false
 
     init(transaction: FinanceTransaction) {
         self.transaction = transaction
@@ -108,18 +109,25 @@ struct TransactionEditorSheet: View {
                         Text("Amount")
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.muted)
-                        HStack(spacing: 8) {
-                            Text(currencySymbol)
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Palette.muted)
-                            TextField("0", text: $amountText)
-                                .keyboardType(.decimalPad)
-                                .font(.system(size: 20, weight: .semibold, design: .rounded))
-                                .tint(Palette.accent)
+                        Button { showingAmountEntry = true } label: {
+                            HStack(spacing: 10) {
+                                Text(currencySymbol)
+                                    .font(.system(size: 16, weight: .semibold))
+                                    .foregroundStyle(Palette.muted)
+                                let amtVal = Int(Double(amountText) ?? 0)
+                                Text(amtVal.formatted(.number.locale(Locale(identifier: "id_ID"))))
+                                    .font(.system(size: 20, weight: .semibold, design: .rounded))
+                                    .foregroundStyle(Palette.ink)
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(Palette.muted)
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(height: 50)
+                            .biloCard(cornerRadius: 14)
                         }
-                        .padding(.horizontal, 14)
-                        .frame(height: 50)
-                        .biloCard(cornerRadius: 14)
+                        .buttonStyle(.plain)
                     }
 
                     if kind == "Transfer" {
@@ -198,6 +206,15 @@ struct TransactionEditorSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .sheet(isPresented: $showingAmountEntry) {
+            BalanceEntrySheet(
+                balanceText: $amountText,
+                currencySymbol: currencySymbol,
+                title: "Set amount",
+                subtitle: "Transaction amount",
+                buttonTitle: "Set amount"
+            )
+        }
     }
 
     private var typePicker: some View {

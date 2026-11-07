@@ -6,7 +6,9 @@ extension TodayWidgetDataManager {
         transactions: [FinanceTransaction],
         categories: [FinanceCategory],
         preferences: FinancePreferences?,
-        currencyOverride: String? = nil
+        currencyOverride: String? = nil,
+        workspaceColorName: String? = nil,
+        workspaceId: UUID? = nil
     ) {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
@@ -34,7 +36,9 @@ extension TodayWidgetDataManager {
             spentToday: todayExpenses,
             safePerDay: safePerDay,
             currencyCode: currencyCode,
-            date: .now
+            date: .now,
+            workspaceColorName: workspaceColorName,
+            workspaceId: workspaceId
         )
         saveSnapshot(snapshot)
     }
@@ -70,7 +74,9 @@ extension TodayWidgetDataManager {
             transactions: transactions,
             categories: categories,
             preferences: preferences,
-            currencyOverride: activeWs?.currencyCode
+            currencyOverride: activeWs?.currencyCode,
+            workspaceColorName: activeWs?.colorName,
+            workspaceId: activeWs?.id
         )
     }
 }
