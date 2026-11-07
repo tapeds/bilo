@@ -31,12 +31,21 @@ struct BiloApp: App {
            let bundleIdentifier = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: bundleIdentifier)
         }
+        WorkspaceManager.ensureDefaultWorkspace(in: sharedModelContainer.mainContext)
+        TodayWidgetDataManager.shared.update(from: sharedModelContainer.mainContext)
     }
+
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             MainTabView()
         }
         .modelContainer(sharedModelContainer)
+        .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active || newPhase == .background {
+                TodayWidgetDataManager.shared.update(from: sharedModelContainer.mainContext)
+            }
+        }
     }
 }

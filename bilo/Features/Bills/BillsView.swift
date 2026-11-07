@@ -1,22 +1,35 @@
 import SwiftUI
 import SwiftData
 
-private struct ScheduledBill: Identifiable {
-    let id = UUID()
-    let title: String
-    let category: String
-    let account: String
-    let amount: Int
-    let dueDate: Date
-    let symbol: String
-    let tint: Color
-}
-
 struct BillsView: View {
+    @Environment(\.modelContext) private var modelContext
     @State private var displayedCycleDate = Date.now
     @State private var selectedDate: Date?
+    @State private var editingBill: FinanceBill?
+
     @Query private var preferences: [FinancePreferences]
+    @Query(sort: \FinanceBill.dueDate) private var savedBills: [FinanceBill]
+    @Query private var savedCategories: [FinanceCategory]
+    @Query private var workspaces: [FinanceWorkspace]
+    @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
+
+    private var activeWorkspace: FinanceWorkspace? {
+        WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
+    }
+
+    private var scopedBills: [FinanceBill] {
+        savedBills.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
+    }
+
+    private var scopedCategories: [FinanceCategory] {
+        savedCategories.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
+    }
+
     private var monthStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
+    private var currencyCode: String {
+        activeWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+    }
+    private var currencyLocale: Locale { currencyCode == "IDR" ? Locale(identifier: "id_ID") : .current }
 
     private var mondayCalendar: Calendar {
         var calendar = Calendar.current
@@ -28,29 +41,40 @@ struct BillsView: View {
         FinanceMonthCycle.start(containing: displayedCycleDate, startDay: monthStartDay, calendar: mondayCalendar)
     }
 
-    private var bills: [ScheduledBill] {
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: .now)
-        func dueDate(in days: Int) -> Date {
-            calendar.date(byAdding: .day, value: days, to: today) ?? today
+    private func symbolFor(category: String) -> String {
+        if let matched = scopedCategories.first(where: { $0.name.lowercased() == category.lowercased() }) {
+            return matched.icon
         }
-
-        return [
-            ScheduledBill(title: "Internet", category: "Utilities", account: "", amount: 350_000, dueDate: dueDate(in: 3), symbol: "wifi", tint: Palette.system),
-            ScheduledBill(title: "Streaming", category: "Subscriptions", account: "", amount: 159_000, dueDate: dueDate(in: 10), symbol: "play.rectangle", tint: Palette.system),
-            ScheduledBill(title: "Electricity", category: "Utilities", account: "", amount: 725_000, dueDate: dueDate(in: 18), symbol: "bolt", tint: Palette.system)
-        ]
+        switch category.lowercased() {
+        case "food & dining", "food": return "fork.knife"
+        case "transport", "transportation": return "car.fill"
+        case "shopping": return "bag.fill"
+        case "bills & utilities", "utilities": return "bolt.fill"
+        case "subscriptions": return "arrow.triangle.2.circlepath"
+        case "rent": return "house.fill"
+        case "salary": return "banknote.fill"
+        case "freelance": return "laptopcomputer"
+        case "investments": return "chart.line.uptrend.xyaxis"
+        default: return "calendar.badge.clock"
+        }
     }
 
-    private var next30Days: [ScheduledBill] {
-        let start = Calendar.current.startOfDay(for: .now)
-        let end = Calendar.current.date(byAdding: .day, value: 30, to: start) ?? start
-        return bills.filter { $0.dueDate >= start && $0.dueDate < end }.sorted { $0.dueDate < $1.dueDate }
+    private var next30DaysBills: [FinanceBill] {
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: .now)
+        let end = calendar.date(byAdding: .day, value: 35, to: start) ?? start
+        return scopedBills.filter { bill in
+            let due = calendar.startOfDay(for: bill.dueDate)
+            return due >= start && due <= end
+        }.sorted { $0.dueDate < $1.dueDate }
     }
 
-    private var selectedDayBills: [ScheduledBill] {
+    private var selectedDayBills: [FinanceBill] {
         guard let selectedDate else { return [] }
-        return next30Days.filter { Calendar.current.isDate($0.dueDate, inSameDayAs: selectedDate) }
+        let calendar = Calendar.current
+        return scopedBills.filter { bill in
+            calendar.isDate(bill.dueDate, inSameDayAs: selectedDate)
+        }
     }
 
     private var calendarDays: [Date?] {
@@ -72,6 +96,12 @@ struct BillsView: View {
             nextDueSummary
             timeline
         }
+        .onAppear {
+            BillSyncService.syncDueBills(modelContext: modelContext)
+        }
+        .sheet(item: $editingBill) { bill in
+            BillEditorSheet(bill: bill)
+        }
     }
 
     private var calendarCard: some View {
@@ -85,18 +115,18 @@ struct BillsView: View {
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Palette.ink)
                         .frame(width: 44, height: 44)
-                        .background(Palette.paper, in: Circle())
+                        .biloCard(cornerRadius: 22, strokeOpacity: 0.18)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.biloSpring(scale: 0.92))
                 .accessibilityLabel("Previous bills month")
                 Button { shiftCalendarMonth(1) } label: {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Palette.ink)
                         .frame(width: 44, height: 44)
-                        .background(Palette.paper, in: Circle())
+                        .biloCard(cornerRadius: 22, strokeOpacity: 0.18)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.biloSpring(scale: 0.92))
                 .accessibilityLabel("Next bills month")
             }
             .padding(.horizontal, 2)
@@ -117,16 +147,22 @@ struct BillsView: View {
             }
         }
         .padding(14)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .biloCard(cornerRadius: 22)
     }
 
     private func calendarDay(_ date: Date) -> some View {
         let isSelected = selectedDate.map { Calendar.current.isDate(date, inSameDayAs: $0) } ?? false
         let isToday = Calendar.current.isDateInToday(date)
-        let billCount = bills.filter { Calendar.current.isDate($0.dueDate, inSameDayAs: date) }.count
+        let billCount = scopedBills.filter { Calendar.current.isDate($0.dueDate, inSameDayAs: date) }.count
         let hasBill = billCount > 0
-        let ringColor: Color = isSelected || isToday ? Palette.accent : .clear
-        return Button { selectedDate = Calendar.current.startOfDay(for: date) } label: {
+        let ringColor: Color = isSelected ? Palette.system : (isToday ? Palette.accent : .clear)
+        return Button {
+            if selectedDate.map({ Calendar.current.isDate(date, inSameDayAs: $0) }) == true {
+                selectedDate = nil
+            } else {
+                selectedDate = Calendar.current.startOfDay(for: date)
+            }
+        } label: {
             Text(date.formatted(.dateTime.day()))
                 .font(.system(size: 16, weight: isSelected || hasBill ? .semibold : .regular))
                 .foregroundStyle(isSelected ? Palette.paper : Palette.ink)
@@ -152,14 +188,14 @@ struct BillsView: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Next 30 days").font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text("\(next30Days.count) bills due").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.muted)
+                Text("\(next30DaysBills.count) bills due").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.muted)
             }
             Spacer()
-            Text(next30Days.reduce(0) { $0 + $1.amount }, format: .currency(code: "IDR").precision(.fractionLength(0)))
+            Text(next30DaysBills.reduce(0) { $0 + $1.amount }, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
                 .font(.system(size: 17, weight: .semibold, design: .rounded)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
         }
-        .padding(.horizontal, 14).padding(.vertical, 11)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .biloCard(cornerRadius: 18)
     }
 
     private var timeline: some View {
@@ -172,20 +208,27 @@ struct BillsView: View {
                 Text(selectedDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                     .font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
             }
-            let visibleBills = selectedDate == nil ? next30Days : selectedDayBills
+            let visibleBills = selectedDate == nil ? next30DaysBills : selectedDayBills
             Group {
                 if visibleBills.isEmpty {
-                    VStack(spacing: 9) {
-                        Image(systemName: "calendar").font(.system(size: 25, weight: .medium)).foregroundStyle(Palette.muted)
-                        Text(selectedDate == nil ? "No bills coming up" : "No bills on this day")
-                            .font(.system(size: 20, weight: .semibold)).foregroundStyle(Palette.ink)
-                    }
-                    .frame(maxWidth: .infinity).padding(.vertical, 25).padding(.horizontal, 16)
-                    .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    EmptyStateCard(
+                        icon: "calendar",
+                        message: selectedDate == nil ? "No bills coming up" : "No bills on this day"
+                    )
                 } else {
                     VStack(spacing: 10) {
                         ForEach(visibleBills) { bill in
-                            TimelineBillRow(bill: bill)
+                            Button {
+                                editingBill = bill
+                            } label: {
+                                TimelineBillRow(
+                                    bill: bill,
+                                    currencyCode: currencyCode,
+                                    currencyLocale: currencyLocale,
+                                    symbol: symbolFor(category: bill.categoryName)
+                                )
+                            }
+                            .buttonStyle(.biloSpring(scale: 0.98))
                         }
                     }
                 }
@@ -199,7 +242,10 @@ struct BillsView: View {
 }
 
 private struct TimelineBillRow: View {
-    let bill: ScheduledBill
+    let bill: FinanceBill
+    let currencyCode: String
+    let currencyLocale: Locale
+    let symbol: String
 
     var body: some View {
         HStack(spacing: 12) {
@@ -210,13 +256,27 @@ private struct TimelineBillRow: View {
                     .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(Palette.ink)
             }
             .frame(width: 36)
-            Text(bill.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(bill.title)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                Text("Recurring")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+            }
+
             Spacer(minLength: 6)
-            Text(bill.amount, format: .currency(code: "IDR").precision(.fractionLength(0)))
-                .font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.75)
+
+            Text(bill.amount, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
+                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
         }
         .padding(14)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .biloCard(cornerRadius: 18)
     }
 }
 

@@ -5,22 +5,38 @@ struct AccountEditorSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Query private var preferences: [FinancePreferences]
+    @Query private var workspaces: [FinanceWorkspace]
+    @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
+
     private let account: FinanceAccount?
+    var workspaceId: UUID? = nil
+
     @State private var name: String
     @State private var kind: String
     @State private var balanceText: String
     @State private var colorName: String
     @State private var showingBalanceEntry = false
+    @State private var showingDeleteAlert = false
 
-    init(account: FinanceAccount? = nil) {
+    init(account: FinanceAccount? = nil, workspaceId: UUID? = nil) {
         self.account = account
+        self.workspaceId = workspaceId ?? account?.workspaceId
         _name = State(initialValue: account?.name ?? "")
         _kind = State(initialValue: account?.kind ?? "Bank")
         _balanceText = State(initialValue: String(account?.balance ?? 0))
         _colorName = State(initialValue: account?.colorName ?? CategoryStyle.colors[0].name)
     }
 
-    private var currencyCode: String { preferences.first?.currencyCode ?? "IDR" }
+    private var targetWorkspace: FinanceWorkspace? {
+        if let wid = workspaceId ?? account?.workspaceId {
+            return workspaces.first { $0.id == wid }
+        }
+        return WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
+    }
+
+    private var currencyCode: String {
+        targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+    }
     private var currencySymbol: String {
         switch currencyCode {
         case "IDR": "Rp"
@@ -40,8 +56,9 @@ struct AccountEditorSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 22) {
-                VStack(alignment: .leading, spacing: 8) {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 22) {
+                    VStack(alignment: .leading, spacing: 8) {
                     Text("Type")
                         .font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.muted)
                     HStack(spacing: 8) {
@@ -111,13 +128,18 @@ struct AccountEditorSheet: View {
 
                 Button {
                     if let account {
+                        let oldName = account.name
                         account.name = trimmedName
                         account.kind = kind
                         account.balance = Int(balanceText) ?? 0
                         account.colorName = colorName
+                        if oldName != trimmedName {
+                            FinanceSyncCoordinator.cascadeAccountRename(from: oldName, to: trimmedName, in: modelContext)
+                        }
                     } else {
-                        modelContext.insert(FinanceAccount(name: trimmedName, kind: kind, balance: Int(balanceText) ?? 0, colorName: colorName))
+                        modelContext.insert(FinanceAccount(name: trimmedName, kind: kind, balance: Int(balanceText) ?? 0, colorName: colorName, workspaceId: targetWorkspace?.id))
                     }
+                    FinanceSyncCoordinator.saveAndSync(modelContext)
                     dismiss()
                 } label: {
                     Text(account == nil ? "Add account" : "Save changes")
@@ -126,15 +148,45 @@ struct AccountEditorSheet: View {
                         .background(Palette.system, in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityIdentifier("accountEditor.saveButton")
                 .disabled(trimmedName.isEmpty)
                 .opacity(trimmedName.isEmpty ? 0.55 : 1)
+
+                if let account {
+                    Button {
+                        showingDeleteAlert = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "trash")
+                            Text("Delete Account")
+                        }
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Palette.coral)
+                        .frame(maxWidth: .infinity).frame(height: 48)
+                        .background(Palette.coral.opacity(0.12), in: Capsule())
+                    }
+                    .buttonStyle(.biloSpring(scale: 0.96))
+                    .confirmationDialog(
+                        "Delete '\(account.name)'?",
+                        isPresented: $showingDeleteAlert,
+                        titleVisibility: .visible
+                    ) {
+                        Button("Delete Account", role: .destructive) {
+                            deleteAccount(account)
+                        }
+                        Button("Cancel", role: .cancel) { }
+                    } message: {
+                        Text("This will remove the account. Past transactions will remain intact.")
+                    }
+                }
             }
             .padding(22)
-            .background(Palette.paper.ignoresSafeArea())
-            .navigationTitle(account == nil ? "Add account" : "Edit account")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Cancel") { dismiss() }.foregroundStyle(Palette.ink) } }
         }
+        .background(Palette.paper.ignoresSafeArea())
+        .navigationTitle(account == nil ? "New account" : "Edit account")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Cancel") { dismiss() }.foregroundStyle(Palette.ink) } }
+    }
         .foregroundStyle(Palette.ink)
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
@@ -142,5 +194,11 @@ struct AccountEditorSheet: View {
         .sheet(isPresented: $showingBalanceEntry) {
             BalanceEntrySheet(balanceText: $balanceText, currencySymbol: currencySymbol)
         }
+    }
+
+    private func deleteAccount(_ acc: FinanceAccount) {
+        modelContext.delete(acc)
+        FinanceSyncCoordinator.saveAndSync(modelContext)
+        dismiss()
     }
 }

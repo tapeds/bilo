@@ -1,35 +1,45 @@
 import SwiftUI
 import SwiftData
 
-private struct QuickAddTemplate: Identifiable {
-    let id = UUID()
-    let name: String
-    let amount: String
-    let category: String
-}
-
 struct AddTransactionSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var savedFinanceCategories: [FinanceCategory]
     @Query private var savedAccounts: [FinanceAccount]
     @Query private var preferences: [FinancePreferences]
+    @Query private var workspaces: [FinanceWorkspace]
+    @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
     @Environment(\.dismiss) private var dismiss
+
+    var workspaceId: UUID? = nil
+
     @State private var showingDetails = false
     @State private var amount = "0"
     @State private var kind = "Expense"
     @State private var account = ""
+    @State private var targetAccount = ""
     @State private var category = "Food & dining"
     @State private var merchant = ""
     @State private var note = ""
     @State private var date = Date.now
     @State private var isRecurring = false
     @State private var isSplit = false
-    @State private var editingQuickAdds = false
-    @State private var showingQuickAddOptions = false
-    @State private var quickAdds: [QuickAddTemplate] = []
-    @State private var categoriesExpanded = false
 
-    private let fallbackCategories: [(name: String, icon: String, color: Color)] = [
+    private var targetWorkspace: FinanceWorkspace? {
+        if let workspaceId {
+            return workspaces.first { $0.id == workspaceId }
+        }
+        return WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
+    }
+
+    private var scopedFinanceCategories: [FinanceCategory] {
+        savedFinanceCategories.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
+    }
+
+    private var scopedAccounts: [FinanceAccount] {
+        savedAccounts.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
+    }
+
+    private let fallbackExpenseCategories: [(name: String, icon: String, color: Color)] = [
         ("Food & dining", "fork.knife", Color(red: 0.91, green: 0.39, blue: 0.39)),
         ("Transport", "car.fill", Color(red: 0.23, green: 0.70, blue: 0.65)),
         ("Shopping", "bag.fill", Color(red: 0.22, green: 0.65, blue: 0.72)),
@@ -39,16 +49,51 @@ struct AddTransactionSheet: View {
         ("Others", "ellipsis", Palette.muted)
     ]
 
+    private let fallbackIncomeCategories: [(name: String, icon: String, color: Color)] = [
+        ("Salary", "banknote.fill", Palette.green),
+        ("Freelance", "laptopcomputer", Color(red: 0.35, green: 0.65, blue: 0.95)),
+        ("Investments", "chart.line.uptrend.xyaxis", Color(red: 0.72, green: 0.58, blue: 0.92)),
+        ("Gift", "gift.fill", Color(red: 0.95, green: 0.55, blue: 0.65)),
+        ("Side hustle", "sparkles", Color(red: 0.94, green: 0.65, blue: 0.30)),
+        ("Others", "ellipsis", Palette.muted)
+    ]
+
     private var categories: [(name: String, icon: String, color: Color)] {
-        if savedFinanceCategories.isEmpty { return fallbackCategories }
-        return savedFinanceCategories.map { item in
+        if kind == "Income" {
+            return fallbackIncomeCategories
+        }
+        if scopedFinanceCategories.isEmpty { return fallbackExpenseCategories }
+        return scopedFinanceCategories.map { item in
             (item.name, item.icon, CategoryStyle.color(named: item.colorName, categoryName: item.name))
         }
     }
 
-    private var currencyCode: String { preferences.first?.currencyCode ?? "IDR" }
+    private var currencyCode: String {
+        targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+    }
     private var currencySymbol: String {
         switch currencyCode { case "IDR": return "Rp"; case "JPY": return "¥"; default: return "$" }
+    }
+
+    private func accountTint(for accountName: String) -> Color {
+        guard let acc = scopedAccounts.first(where: { $0.name == accountName }) else { return Palette.system }
+        if let colorName = acc.colorName { return CategoryStyle.color(named: colorName) }
+        switch acc.kind {
+        case "Cash": return Palette.lime
+        case "E-wallet": return Palette.coral
+        case "Savings": return Palette.green
+        default: return Palette.system
+        }
+    }
+
+    private func accountIcon(for accountName: String) -> String {
+        guard let acc = scopedAccounts.first(where: { $0.name == accountName }) else { return "wallet.pass.fill" }
+        switch acc.kind {
+        case "Cash": return "banknote.fill"
+        case "E-wallet": return "wallet.pass.fill"
+        case "Savings": return "building.columns.fill"
+        default: return "creditcard.fill"
+        }
     }
 
     var body: some View {
@@ -64,143 +109,218 @@ struct AddTransactionSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .presentationBackground(Palette.paper)
-        .confirmationDialog("Add a quick template", isPresented: $showingQuickAddOptions, titleVisibility: .visible) {
-            Button("Coffee · Rp 38.000") { addQuickTemplate("Coffee", amount: "38000", category: "Food & dining") }
-            Button("Lunch · Rp 75.000") { addQuickTemplate("Lunch", amount: "75000", category: "Food & dining") }
-            Button("Groceries · Rp 250.000") { addQuickTemplate("Groceries", amount: "250000", category: "Shopping") }
-            Button("Cancel", role: .cancel) {}
-        }
         .onAppear {
-            if !savedAccounts.isEmpty && !savedAccounts.contains(where: { $0.name == account }) {
-                account = savedAccounts[0].name
-            }
-            if !savedFinanceCategories.isEmpty && !savedFinanceCategories.contains(where: { $0.name == category }) {
-                category = savedFinanceCategories[0].name
-            }
+            setupInitialAccounts()
+            setupInitialCategory()
         }
-        .onChange(of: savedAccounts.map(\.name)) { _, names in
+        .onChange(of: scopedAccounts.map(\.name)) { _, names in
             if let firstAccount = names.first, !names.contains(account) {
                 account = firstAccount
             }
+            if targetAccount.isEmpty || targetAccount == account {
+                targetAccount = names.first(where: { $0 != account }) ?? ""
+            }
         }
-        .onChange(of: savedFinanceCategories.map(\.name)) { _, names in
-            if let firstCategory = names.first, !names.contains(category) {
-                category = firstCategory
+        .onChange(of: account) { _, newAccount in
+            if targetAccount == newAccount {
+                targetAccount = scopedAccounts.first(where: { $0.name != newAccount })?.name ?? ""
+            }
+        }
+        .onChange(of: kind) { _, newKind in
+            if newKind == "Income" {
+                if category == "Food & dining" || category == "Transfer" {
+                    category = "Salary"
+                }
+            } else if newKind == "Expense" {
+                if category == "Salary" || category == "Transfer" {
+                    category = scopedFinanceCategories.first?.name ?? "Food & dining"
+                }
             }
         }
     }
 
+    private func setupInitialAccounts() {
+        if !scopedAccounts.isEmpty {
+            if !scopedAccounts.contains(where: { $0.name == account }) {
+                account = scopedAccounts[0].name
+            }
+            if targetAccount.isEmpty || targetAccount == account {
+                targetAccount = scopedAccounts.first(where: { $0.name != account })?.name ?? ""
+            }
+        }
+    }
+
+    private func setupInitialCategory() {
+        if kind == "Income" {
+            category = "Salary"
+        } else if !scopedFinanceCategories.isEmpty && !scopedFinanceCategories.contains(where: { $0.name == category }) {
+            category = scopedFinanceCategories[0].name
+        }
+    }
+
+    // MARK: - Step 1: Amount & Keypad
+
     private var amountStep: some View {
         VStack(spacing: 0) {
+            // Minimal top bar with Close button
             HStack {
+                Spacer()
                 roundButton("xmark", label: "Close") { dismiss() }
-                Spacer()
-                transactionTypePicker
-                Spacer()
-                Color.clear.frame(width: 46, height: 46)
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 16)
             .padding(.top, 14)
 
-            if !savedAccounts.isEmpty {
-                Menu {
-                    ForEach(savedAccounts.map(\.name), id: \.self) { value in
-                        Button(value) { account = value }
-                    }
-                } label: {
-                    HStack(spacing: 9) {
-                        Image(systemName: account == "Cash" ? "banknote" : "wallet.pass.fill")
-                            .foregroundStyle(Palette.system)
-                        Text(account)
-                        Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
-                    }
-                    .font(.system(size: 18, weight: .medium))
-                    .padding(.horizontal, 19).padding(.vertical, 11)
-                    .background(Palette.card, in: Capsule())
-                    .overlay(Capsule().stroke(Palette.line.opacity(0.65), lineWidth: 1))
-                }
-                .padding(.top, 20)
-                .accessibilityIdentifier("transaction.accountPicker")
-            }
+            // Segmented picker right below the header
+            transactionTypePicker
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+
+            // Account selector
+            accountSelectorPill
+                .padding(.top, 16)
 
             Spacer(minLength: 14)
-                Text("\(currencySymbol) \(formattedAmount)")
+
+            Text("\(currencySymbol) \(formattedAmount)")
                 .font(.system(size: 55, weight: .semibold, design: .rounded))
                 .tracking(-1.5)
                 .lineLimit(1).minimumScaleFactor(0.55)
                 .contentTransition(.numericText())
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 16)
                 .accessibilityLabel("Amount: \(formattedAmount) rupiah")
+
             Spacer(minLength: 14)
 
-            HStack {
-                Text("Quick add").font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.muted)
-                Spacer()
-                if !quickAdds.isEmpty {
-                    Button(editingQuickAdds ? "Done" : "Edit") { editingQuickAdds.toggle() }
-                        .font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.system)
-                }
-            }
-            .padding(.horizontal, 22)
-            HStack(spacing: 8) {
-                ForEach(quickAdds) { template in
-                    Button {
-                        if editingQuickAdds {
-                            quickAdds.removeAll { $0.id == template.id }
-                        } else {
-                            amount = template.amount
-                            category = template.category
-                        }
-                    } label: {
-                        HStack(spacing: 5) {
-                            if editingQuickAdds { Image(systemName: "minus.circle.fill") }
-                            Text(template.name)
-                        }
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Palette.system)
-                        .padding(.horizontal, 11).padding(.vertical, 9)
-                        .background(Palette.card, in: Capsule())
-                    }
-                }
-                Button { showingQuickAddOptions = true } label: {
-                    Label("Add quick templates", systemImage: "plus.circle.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Palette.system)
-                        .padding(.horizontal, 12).padding(.vertical, 9)
-                        .background(Palette.card, in: Capsule())
-                }
-            }
-            .padding(.horizontal, 22).padding(.top, 8).padding(.bottom, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-
             numberPad
-                .padding(.horizontal, 22)
+                .padding(.horizontal, 16)
+
             Button { showingDetails = true } label: {
                 Text("Next")
                     .font(.system(size: 19, weight: .semibold))
                     .foregroundStyle(Palette.paper)
                     .frame(maxWidth: .infinity).frame(height: 56)
-                    .background(Palette.ink, in: Capsule())
+                    .background(
+                        LinearGradient(
+                            colors: [Palette.system, Palette.system.opacity(0.88)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        in: Capsule()
+                    )
+                    .shadow(color: Color.white.opacity(0.18), radius: 10, y: 3)
             }
-            .padding(.horizontal, 22).padding(.top, 16).padding(.bottom, 20)
+            .buttonStyle(.biloSpring(scale: 0.96))
+            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 20)
         }
     }
+
+    // MARK: - Segmented Picker
+
+    private var transactionTypePicker: some View {
+        HStack(spacing: 6) {
+            typeTabButton("Expense", icon: "arrow.up.right", tint: Palette.coral)
+            typeTabButton("Income", icon: "arrow.down.left", tint: Palette.green)
+            typeTabButton("Transfer", icon: "arrow.left.arrow.right", tint: Color(red: 0.40, green: 0.72, blue: 0.90))
+        }
+        .padding(5)
+        .background(Palette.card, in: Capsule())
+        .overlay(Capsule().stroke(Palette.line.opacity(0.45), lineWidth: 1))
+    }
+
+    private func typeTabButton(_ title: String, icon: String, tint: Color) -> some View {
+        Button {
+            withAnimation(.snappy(duration: 0.25)) {
+                kind = title
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .semibold))
+                Text(title)
+                    .font(.system(size: 14, weight: .semibold))
+            }
+            .foregroundStyle(kind == title ? .white : Palette.muted)
+            .frame(maxWidth: .infinity)
+            .frame(height: 38)
+            .background(
+                Group {
+                    if kind == title {
+                        Capsule()
+                            .fill(tint.opacity(0.24))
+                            .overlay(Capsule().stroke(tint.opacity(0.7), lineWidth: 1.2))
+                    } else {
+                        Color.clear
+                    }
+                }
+            )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - Account Selector Pill
+
+    @ViewBuilder
+    private var accountSelectorPill: some View {
+        if !scopedAccounts.isEmpty {
+            Menu {
+                ForEach(scopedAccounts.map(\.name), id: \.self) { value in
+                    Button(value) { account = value }
+                }
+            } label: {
+                let tint = accountTint(for: account)
+                HStack(spacing: 8) {
+                    Image(systemName: accountIcon(for: account))
+                        .foregroundStyle(tint)
+                    Text(accountPillLabel)
+                        .foregroundStyle(Palette.ink)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Palette.muted)
+                }
+                .font(.system(size: 16, weight: .medium))
+                .padding(.horizontal, 18).padding(.vertical, 10)
+                .background(tint.opacity(0.12), in: Capsule())
+                .overlay(Capsule().stroke(tint.opacity(0.4), lineWidth: 1))
+            }
+            .accessibilityIdentifier("transaction.accountPicker")
+        }
+    }
+
+    private var accountPillIcon: String {
+        accountIcon(for: account)
+    }
+
+    private var accountPillTint: Color {
+        accountTint(for: account)
+    }
+
+    private var accountPillLabel: String {
+        switch kind {
+        case "Income": "Deposit into: \(account)"
+        case "Transfer": "From: \(account)"
+        default: account
+        }
+    }
+
+    // MARK: - Step 2: Details
 
     private var detailsStep: some View {
         VStack(spacing: 0) {
             HStack {
                 roundButton("chevron.left", label: "Back") { showingDetails = false }
                 Spacer()
-                Button { isRecurring.toggle() } label: {
-                    Label(isRecurring ? "Recurring" : "Make recurring", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.ink)
-                        .padding(.horizontal, 13).padding(.vertical, 10)
-                        .background(Palette.card, in: Capsule())
+                if kind != "Transfer" {
+                    Button { isRecurring.toggle() } label: {
+                        Label(isRecurring ? "Recurring" : "Make recurring", systemImage: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.ink)
+                            .padding(.horizontal, 13).padding(.vertical, 10)
+                            .background(Palette.card, in: Capsule())
+                    }
                 }
                 Spacer()
                 roundButton("xmark", label: "Close") { dismiss() }
             }
-            .padding(.horizontal, 18).padding(.top, 14)
+            .padding(.horizontal, 16).padding(.top, 14)
 
             Text("\(currencySymbol) \(formattedAmount)")
                 .font(.system(size: 35, weight: .semibold, design: .rounded))
@@ -208,41 +328,30 @@ struct AddTransactionSheet: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 19) {
-                    HStack {
+                    if kind == "Transfer" {
+                        transferAccountsCard
+                        labeledField("Note", icon: "text.alignleft", placeholder: "Optional", text: $note)
+                        dateField
+                    } else if kind == "Income" {
+                        depositAccountCard
+                        labeledField("From where", icon: "arrow.down.left.circle", placeholder: "e.g. Salary, Client, Freelance", text: $merchant)
+
                         Text("Select category").font(.system(size: 18, weight: .semibold))
-                        Spacer()
-                        Button(categoriesExpanded ? "Collapse  ⌃" : "Expand  ⌄") { categoriesExpanded.toggle() }
-                            .font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.muted)
-                    }
-                    categoryPicker
+                        categoryPicker
 
-                    labeledField("Merchant name", icon: "building.2", placeholder: "Optional", text: $merchant)
-                    labeledField("Note", icon: "text.alignleft", placeholder: "Optional", text: $note)
+                        labeledField("Note", icon: "text.alignleft", placeholder: "Optional", text: $note)
+                        dateField
+                    } else {
+                        Text("Select category").font(.system(size: 18, weight: .semibold))
+                        categoryPicker
 
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Date").font(.system(size: 17, weight: .semibold))
-                        HStack(spacing: 11) {
-                            Image(systemName: "calendar").font(.system(size: 17)).foregroundStyle(Palette.muted)
-                            DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
-                                .labelsHidden().datePickerStyle(.compact).tint(Palette.accent)
-                        }
-                        .padding(.horizontal, 14).padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(Palette.card, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                    }
-
-                    Button { isSplit.toggle() } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "person.2").foregroundStyle(Palette.muted)
-                            Text(isSplit ? "Split enabled" : "Split this expense").font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.ink)
-                            Spacer()
-                            Image(systemName: isSplit ? "checkmark.circle.fill" : "plus.circle")
-                                .foregroundStyle(isSplit ? Palette.accent : Palette.muted)
-                        }
-                        .padding(14).background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        labeledField("Merchant name", icon: "building.2", placeholder: "Optional", text: $merchant)
+                        labeledField("Note", icon: "text.alignleft", placeholder: "Optional", text: $note)
+                        dateField
+                        splitToggle
                     }
                 }
-                .padding(.horizontal, 22).padding(.bottom, 18)
+                .padding(.horizontal, 16).padding(.bottom, 18)
             }
 
             Button { saveTransaction() } label: {
@@ -251,71 +360,213 @@ struct AddTransactionSheet: View {
                     .background(Palette.system, in: Capsule())
                     .overlay(Capsule().stroke(Palette.system.opacity(0.55), lineWidth: 1))
             }
-            .padding(.horizontal, 22).padding(.top, 10).padding(.bottom, 18)
+            .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 18)
             .background(Palette.paper)
         }
     }
 
-    private var transactionTypePicker: some View {
-        HStack(spacing: 2) {
-            typeButton("Expense", icon: "arrow.up.right", color: Palette.ink)
-            typeButton("Income", icon: "arrow.down.left", color: Palette.ink)
-            typeButton("Transfer", icon: "arrow.left.arrow.right", color: Palette.ink)
+    // MARK: - Income Deposit Account Card
+
+    private var depositAccountCard: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Deposit into")
+                .font(.system(size: 17, weight: .semibold))
+            Menu {
+                ForEach(scopedAccounts.map(\.name), id: \.self) { value in
+                    Button(value) { account = value }
+                }
+            } label: {
+                let tint = accountTint(for: account)
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle()
+                            .fill(tint.opacity(0.18))
+                            .overlay(Circle().stroke(tint.opacity(0.35), lineWidth: 1))
+                            .frame(width: 40, height: 40)
+                        Image(systemName: accountIcon(for: account))
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(tint)
+                    }
+                    Text(account)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(Palette.ink)
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Palette.muted)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 12)
+                .biloCard(cornerRadius: 15)
+            }
         }
-        .padding(4).background(Palette.card, in: Capsule())
     }
 
-    @ViewBuilder
-    private var categoryPicker: some View {
-        if categoriesExpanded {
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 12) {
-                ForEach(categories.indices, id: \.self) { index in categoryButton(categories[index]) }
-            }
-        } else {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 13) {
-                    ForEach(categories.indices, id: \.self) { index in categoryButton(categories[index]) }
+    // MARK: - Transfer Accounts Card
+
+    private var transferAccountsCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Accounts")
+                .font(.system(size: 17, weight: .semibold))
+
+            HStack(spacing: 12) {
+                // From account
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("From")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                    Menu {
+                        ForEach(scopedAccounts.map(\.name), id: \.self) { acc in
+                            Button(acc) {
+                                account = acc
+                                if targetAccount == acc {
+                                    targetAccount = scopedAccounts.first(where: { $0.name != acc })?.name ?? ""
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text(account)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Palette.ink)
+                                .lineLimit(1)
+                            Spacer()
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Palette.muted)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 10)
+                        .background(Palette.cardElevated, in: RoundedRectangle(cornerRadius: 12))
+                    }
                 }
+                .frame(maxWidth: .infinity)
+
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(Color(red: 0.40, green: 0.72, blue: 0.90))
+                    .padding(.top, 18)
+
+                // To account
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("To")
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                    Menu {
+                        ForEach(scopedAccounts.filter { $0.name != account }.map(\.name), id: \.self) { acc in
+                            Button(acc) { targetAccount = acc }
+                        }
+                    } label: {
+                        HStack {
+                            Text(targetAccount.isEmpty ? "Select" : targetAccount)
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(targetAccount.isEmpty ? Palette.muted : Palette.ink)
+                                .lineLimit(1)
+                            Spacer()
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Palette.muted)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 10)
+                        .background(Palette.cardElevated, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .padding(14)
+            .biloCard(cornerRadius: 16)
+        }
+    }
+
+    // MARK: - Date & Split Fields
+
+    private var dateField: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Date").font(.system(size: 17, weight: .semibold))
+            HStack(spacing: 11) {
+                Image(systemName: "calendar").font(.system(size: 17)).foregroundStyle(Palette.muted)
+                DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
+                    .labelsHidden().datePickerStyle(.compact).tint(Palette.accent)
+            }
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+        }
+    }
+
+    private var splitToggle: some View {
+        Button { isSplit.toggle() } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "person.2").foregroundStyle(Palette.muted)
+                Text(isSplit ? "Split enabled" : "Split this expense").font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.ink)
+                Spacer()
+                Image(systemName: isSplit ? "checkmark.circle.fill" : "plus.circle")
+                    .foregroundStyle(isSplit ? Palette.accent : Palette.muted)
+            }
+            .padding(14).background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    // MARK: - Category Picker
+
+    private var categoryPicker: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 13) {
+                ForEach(categories.indices, id: \.self) { index in categoryButton(categories[index]) }
             }
         }
     }
 
     private func categoryButton(_ item: (name: String, icon: String, color: Color)) -> some View {
-        Button { category = item.name } label: {
+        let isSelected = category == item.name
+        return Button {
+            withAnimation(.easeInOut(duration: 0.18)) {
+                category = item.name
+            }
+        } label: {
             VStack(spacing: 6) {
-                Image(systemName: item.icon)
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(category == item.name ? .white : item.color)
-                    .frame(width: 52, height: 52)
-                    .background(category == item.name ? item.color.opacity(0.42) : item.color.opacity(0.18), in: Circle())
-                Text(item.name)
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1).frame(width: 76)
-            }
-        }
-        .buttonStyle(.plain)
-    }
+                ZStack {
+                    Circle()
+                        .fill(
+                            isSelected
+                                ? AnyShapeStyle(
+                                    LinearGradient(
+                                        colors: [item.color, item.color.opacity(0.88)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                                : AnyShapeStyle(
+                                    LinearGradient(
+                                        colors: [item.color.opacity(0.24), item.color.opacity(0.12)],
+                                        startPoint: .topLeading,
+                                        endPoint: .bottomTrailing
+                                    )
+                                )
+                        )
+                        .overlay(
+                            Circle()
+                                .strokeBorder(
+                                    isSelected ? Color.clear : item.color.opacity(0.25),
+                                    lineWidth: 1
+                                )
+                        )
+                        .frame(width: 52, height: 52)
 
-    private func addQuickTemplate(_ name: String, amount: String, category: String) {
-        quickAdds.append(QuickAddTemplate(name: name, amount: amount, category: category))
-    }
-
-    private func typeButton(_ title: String, icon: String, color: Color) -> some View {
-        Button { kind = title } label: {
-            HStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 17, weight: .semibold))
-                if kind == title {
-                    Text(title).font(.system(size: 14, weight: .semibold))
+                    Image(systemName: item.icon)
+                        .font(.system(size: 20, weight: isSelected ? .bold : .semibold))
+                        .foregroundStyle(isSelected ? .white : item.color)
                 }
+
+                Text(item.name)
+                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? Palette.ink : Palette.muted)
+                    .lineLimit(1)
+                    .frame(width: 76)
             }
-            .foregroundStyle(kind == title ? Palette.ink : Palette.muted)
-            .frame(minWidth: kind == title ? 82 : 36, minHeight: 37)
-            .background(kind == title ? Palette.line : .clear, in: Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(title)
     }
+
+    // MARK: - Number Pad
 
     private var numberPad: some View {
         let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "delete.left"]
@@ -351,26 +602,67 @@ struct AddTransactionSheet: View {
         }
     }
 
+    // MARK: - Save Transaction
+
     private func saveTransaction() {
         guard let value = Double(amount), value > 0 else { return }
-        let cleanedMerchant = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedTitle = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        let transactionTitle: String
+        let categoryToSave: String
+
+        if kind == "Transfer" {
+            transactionTitle = "Transfer: \(account) ➔ \(targetAccount.isEmpty ? "Account" : targetAccount)"
+            categoryToSave = "Transfer"
+        } else if kind == "Income" {
+            transactionTitle = cleanedTitle.isEmpty ? category : cleanedTitle
+            categoryToSave = category
+        } else {
+            transactionTitle = cleanedTitle.isEmpty ? category : cleanedTitle
+            categoryToSave = category
+        }
+
         let savedTransaction = FinanceTransaction(
-            title: cleanedMerchant.isEmpty ? category : cleanedMerchant,
+            title: transactionTitle,
             amount: value,
             type: kind,
             accountName: account,
-            categoryName: category,
+            categoryName: categoryToSave,
             note: note.trimmingCharacters(in: .whitespacesAndNewlines),
             date: date,
-            isRecurring: isRecurring,
-            isSplit: isSplit
+            isRecurring: false,
+            isSplit: (kind == "Expense") ? isSplit : false,
+            workspaceId: targetWorkspace?.id
         )
         modelContext.insert(savedTransaction)
-        if kind == "Expense", let savedAccount = savedAccounts.first(where: { $0.name == account }) {
-            savedAccount.balance -= Int(value.rounded())
-        } else if kind == "Income", let savedAccount = savedAccounts.first(where: { $0.name == account }) {
-            savedAccount.balance += Int(value.rounded())
+
+        if isRecurring && kind != "Transfer" {
+            let bill = FinanceBill(
+                title: transactionTitle,
+                amount: Int(value.rounded()),
+                dueDate: date,
+                frequency: "Monthly",
+                categoryName: categoryToSave,
+                accountName: account,
+                workspaceId: targetWorkspace?.id
+            )
+            modelContext.insert(bill)
         }
+
+        if kind == "Expense", let savedAccount = scopedAccounts.first(where: { $0.name == account }) {
+            savedAccount.balance -= Int(value.rounded())
+        } else if kind == "Income", let savedAccount = scopedAccounts.first(where: { $0.name == account }) {
+            savedAccount.balance += Int(value.rounded())
+        } else if kind == "Transfer" {
+            if let fromAcc = scopedAccounts.first(where: { $0.name == account }) {
+                fromAcc.balance -= Int(value.rounded())
+            }
+            if let toAcc = scopedAccounts.first(where: { $0.name == targetAccount }) {
+                toAcc.balance += Int(value.rounded())
+            }
+        }
+
+        FinanceSyncCoordinator.saveAndSync(modelContext)
         dismiss()
     }
 
@@ -386,10 +678,10 @@ struct AddTransactionSheet: View {
             Image(systemName: symbol).font(.system(size: 19, weight: .medium))
                 .foregroundStyle(Palette.ink)
                 .frame(width: 46, height: 46)
-                .background(Palette.card, in: Circle())
-                .overlay(Circle().stroke(Palette.line.opacity(0.7), lineWidth: 1))
+                .biloCard(cornerRadius: 23, strokeOpacity: 0.18)
         }
-        .buttonStyle(.plain).accessibilityLabel(label)
+        .buttonStyle(.biloSpring(scale: 0.92))
+        .accessibilityLabel(label)
     }
 
     private func labeledField(_ title: String, icon: String, placeholder: String, text: Binding<String>) -> some View {
@@ -400,8 +692,7 @@ struct AddTransactionSheet: View {
                 TextField(placeholder, text: text).font(.system(size: 16)).tint(Palette.accent)
             }
             .padding(.horizontal, 14).padding(.vertical, 15)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(Palette.line.opacity(0.55), lineWidth: 1))
+            .biloCard(cornerRadius: 15)
         }
     }
 }

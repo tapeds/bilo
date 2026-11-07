@@ -7,11 +7,13 @@ final class FinanceCategory {
     var icon: String
     var budget: Int
     var colorName: String?
+    var workspaceId: UUID?
 
-    init(name: String, icon: String, budget: Int = 0, colorName: String? = "mint") {
+    init(name: String, icon: String, budget: Int = 0, colorName: String? = "mint", workspaceId: UUID? = nil) {
         self.name = name
         self.icon = icon
         self.budget = budget
         self.colorName = colorName
+        self.workspaceId = workspaceId
     }
 }

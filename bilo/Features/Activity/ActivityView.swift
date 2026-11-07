@@ -8,7 +8,8 @@ private enum ActivityKind: Equatable {
 }
 
 private struct ActivityEntry: Identifiable {
-    let id = UUID()
+    let transaction: FinanceTransaction
+    var id: PersistentIdentifier { transaction.persistentModelID }
     let title: String
     let category: String
     let account: String
@@ -27,31 +28,51 @@ private struct ActivityDayGroup: Identifiable {
 }
 
 struct ActivityView: View {
+    @Environment(\.modelContext) private var modelContext
     @State private var cycleDate = Date.now
     @State private var showingDatePicker = false
     @State private var selectedCycleYear = Calendar.current.component(.year, from: .now)
     @State private var selectedCycleMonth = Calendar.current.component(.month, from: .now)
     @State private var categoryFilter = "All categories"
     @State private var accountFilter = "All accounts"
+    @State private var editingTransaction: FinanceTransaction?
     @Query private var preferences: [FinancePreferences]
     @Query private var savedTransactions: [FinanceTransaction]
     @Query private var savedCategories: [FinanceCategory]
+    @Query private var workspaces: [FinanceWorkspace]
+    @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
+
+    private var activeWorkspace: FinanceWorkspace? {
+        WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
+    }
+
+    private var scopedTransactions: [FinanceTransaction] {
+        savedTransactions.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
+    }
+
+    private var scopedCategories: [FinanceCategory] {
+        savedCategories.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
+    }
+
     private var monthStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
-    private var currencyCode: String { preferences.first?.currencyCode ?? "IDR" }
+    private var currencyCode: String {
+        activeWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+    }
 
     private var cycleStart: Date {
         FinanceMonthCycle.start(containing: cycleDate, startDay: monthStartDay)
     }
 
     private var entries: [ActivityEntry] {
-        savedTransactions.map { transaction in
+        scopedTransactions.map { transaction in
             let kind: ActivityKind = switch transaction.type {
             case "Income": .income
             case "Transfer": .transfer
             default: .expense
             }
-            let category = savedCategories.first { $0.name == transaction.categoryName }
+            let category = scopedCategories.first { $0.name == transaction.categoryName }
             return ActivityEntry(
+                transaction: transaction,
                 title: transaction.title,
                 category: transaction.categoryName,
                 account: transaction.accountName,
@@ -88,12 +109,7 @@ struct ActivityView: View {
             totalsCard
             filterBar
             if groupedEntries.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "arrow.left.arrow.right").font(.system(size: 26, weight: .medium)).foregroundStyle(Palette.muted)
-                    Text("No activity yet").font(.system(size: 21, weight: .semibold)).foregroundStyle(Palette.ink)
-                }
-                .frame(maxWidth: .infinity, minHeight: 170).padding(20)
-                .background(Palette.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                EmptyStateCard(icon: "arrow.left.arrow.right", message: "No activity yet")
             } else {
                 VStack(alignment: .leading, spacing: 19) {
                     ForEach(groupedEntries) { group in
@@ -110,7 +126,14 @@ struct ActivityView: View {
                                     .background(Palette.line, in: Capsule())
                             }
                             .padding(.bottom, 5)
-                            ForEach(group.entries) { entry in ActivityEntryRow(entry: entry) }
+                            ForEach(group.entries) { entry in
+                                Button {
+                                    editingTransaction = entry.transaction
+                                } label: {
+                                    ActivityEntryRow(entry: entry)
+                                }
+                                .buttonStyle(.biloSpring(scale: 0.98))
+                            }
                         }
                     }
                 }
@@ -174,6 +197,12 @@ struct ActivityView: View {
             .presentationDetents([.height(300)])
             .presentationDragIndicator(.visible)
         }
+        .sheet(item: $editingTransaction) { tx in
+            TransactionEditorSheet(transaction: tx)
+        }
+        .onAppear {
+            BillSyncService.syncDueBills(modelContext: modelContext)
+        }
     }
 
     private var monthSelector: some View {
@@ -183,8 +212,9 @@ struct ActivityView: View {
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Palette.ink)
                     .frame(width: 38, height: 38)
-                    .background(Palette.line, in: Circle())
+                    .biloCard(cornerRadius: 19, strokeOpacity: 0.18)
             }
+            .buttonStyle(.biloSpring(scale: 0.92))
             .frame(height: 38)
             .accessibilityLabel("Previous activity cycle")
 
@@ -200,10 +230,11 @@ struct ActivityView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(Palette.ink)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, 14)
                     .frame(height: 38)
-                    .background(Palette.card, in: Capsule())
+                    .biloCard(cornerRadius: 19, strokeOpacity: 0.18)
             }
+            .buttonStyle(.biloSpring(scale: 0.96))
             .frame(height: 38)
             .accessibilityLabel("Choose activity month cycle. Current cycle: \(FinanceMonthCycle.title(for: cycleStart, startDay: monthStartDay, includeYear: true))")
             .accessibilityIdentifier("activity.datePicker")
@@ -215,8 +246,9 @@ struct ActivityView: View {
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Palette.ink)
                     .frame(width: 38, height: 38)
-                    .background(Palette.line, in: Circle())
+                    .biloCard(cornerRadius: 19, strokeOpacity: 0.18)
             }
+            .buttonStyle(.biloSpring(scale: 0.92))
             .frame(height: 38)
             .accessibilityLabel("Next activity cycle")
         }
@@ -242,7 +274,7 @@ struct ActivityView: View {
             ActivityTotal(title: "Received", amount: received, symbol: "arrow.down.left", color: Palette.lime, currencyCode: currencyCode)
         }
         .padding(17)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .biloCard(cornerRadius: 18)
     }
 
     private var filterBar: some View {
@@ -308,11 +340,29 @@ private struct ActivityEntryRow: View {
     let entry: ActivityEntry
 
     var body: some View {
-        HStack(spacing: 11) {
-            Image(systemName: entry.symbol).font(.system(size: 15, weight: .medium)).foregroundStyle(entry.tint)
-                .frame(width: 39, height: 39).background(entry.tint.opacity(0.20), in: RoundedRectangle(cornerRadius: 13))
+        HStack(spacing: 12) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [entry.tint.opacity(0.24), entry.tint.opacity(0.12)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .strokeBorder(entry.tint.opacity(0.20), lineWidth: 1)
+                    )
+                    .frame(width: 39, height: 39)
+
+                Image(systemName: entry.symbol)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(entry.tint)
+            }
+
             VStack(alignment: .leading, spacing: 4) {
-            Text(entry.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
+                Text(entry.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
                 Text("\(entry.category) · \(entry.account)").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 5)
@@ -321,8 +371,8 @@ private struct ActivityEntryRow: View {
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1).minimumScaleFactor(0.75)
         }
-        .padding(12)
-        .background(Palette.card, in: RoundedRectangle(cornerRadius: 19, style: .continuous))
+        .padding(13)
+        .biloCard(cornerRadius: 18)
     }
 }
 

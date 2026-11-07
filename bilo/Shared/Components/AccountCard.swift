@@ -7,24 +7,51 @@ struct AccountCard: View {
     let symbol: String
     let tint: Color
     let onEdit: () -> Void
+
     var body: some View {
         Button(action: onEdit) {
-            HStack(spacing: 13) {
-                Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(tint)
-                .frame(width: 42, height: 42).background(tint.opacity(0.20), in: Circle())
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(name).font(.system(size: 17, weight: .semibold)).foregroundStyle(Palette.ink)
-                    Text(kind).font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
+            HStack(spacing: 14) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: [tint.opacity(0.24), tint.opacity(0.12)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .overlay(
+                            Circle()
+                                .strokeBorder(tint.opacity(0.25), lineWidth: 1)
+                        )
+                        .frame(width: 44, height: 44)
+
+                    Image(systemName: symbol)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(tint)
                 }
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(name)
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Palette.ink)
+                    Text(kind)
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                }
+
                 Spacer()
-                Text(balance).font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(Palette.ink)
+
+                Text(balance)
+                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .foregroundStyle(Palette.ink)
             }
-            .padding(14)
+            .padding(15)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .biloCard(cornerRadius: 18)
             .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.biloSpring(scale: 0.98))
         .accessibilityLabel("\(name), \(kind), balance \(balance)")
         .accessibilityHint("Edit account details")
     }

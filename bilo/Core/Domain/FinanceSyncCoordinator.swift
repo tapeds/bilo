@@ -1,0 +1,174 @@
+import Foundation
+import SwiftData
+
+struct FinanceSyncCoordinator {
+    static func saveAndSync(_ modelContext: ModelContext) {
+        do {
+            try modelContext.save()
+        } catch {
+            print("Failed to save ModelContext: \(error)")
+        }
+        TodayWidgetDataManager.shared.update(from: modelContext)
+    }
+
+    static func targetAccountName(for transaction: FinanceTransaction) -> String? {
+        guard transaction.type == "Transfer" else { return nil }
+        let components = transaction.title.components(separatedBy: " ➔ ")
+        if components.count > 1 {
+            let target = components[1].trimmingCharacters(in: .whitespacesAndNewlines)
+            return target.isEmpty ? nil : target
+        }
+        return nil
+    }
+
+    static func applyBalanceChange(for transaction: FinanceTransaction, in modelContext: ModelContext) {
+        let accounts = (try? modelContext.fetch(FetchDescriptor<FinanceAccount>())) ?? []
+        let amount = Int(transaction.amount.rounded())
+
+        switch transaction.type {
+        case "Expense":
+            if let account = accounts.first(where: { $0.name == transaction.accountName }) {
+                account.balance -= amount
+            }
+        case "Income":
+            if let account = accounts.first(where: { $0.name == transaction.accountName }) {
+                account.balance += amount
+            }
+        case "Transfer":
+            if let source = accounts.first(where: { $0.name == transaction.accountName }) {
+                source.balance -= amount
+            }
+            if let targetName = targetAccountName(for: transaction),
+               let target = accounts.first(where: { $0.name == targetName }) {
+                target.balance += amount
+            }
+        default:
+            break
+        }
+    }
+
+    static func reverseBalanceChange(for transaction: FinanceTransaction, in modelContext: ModelContext) {
+        let accounts = (try? modelContext.fetch(FetchDescriptor<FinanceAccount>())) ?? []
+        let amount = Int(transaction.amount.rounded())
+
+        switch transaction.type {
+        case "Expense":
+            if let account = accounts.first(where: { $0.name == transaction.accountName }) {
+                account.balance += amount
+            }
+        case "Income":
+            if let account = accounts.first(where: { $0.name == transaction.accountName }) {
+                account.balance -= amount
+            }
+        case "Transfer":
+            if let source = accounts.first(where: { $0.name == transaction.accountName }) {
+                source.balance += amount
+            }
+            if let targetName = targetAccountName(for: transaction),
+               let target = accounts.first(where: { $0.name == targetName }) {
+                target.balance -= amount
+            }
+        default:
+            break
+        }
+    }
+
+    static func cascadeAccountRename(from oldName: String, to newName: String, in modelContext: ModelContext) {
+        guard oldName != newName, !oldName.isEmpty, !newName.isEmpty else { return }
+        do {
+            let txDescriptor = FetchDescriptor<FinanceTransaction>()
+            let transactions = try modelContext.fetch(txDescriptor)
+            for tx in transactions {
+                if tx.accountName == oldName {
+                    tx.accountName = newName
+                }
+                if tx.type == "Transfer" {
+                    if tx.title.contains("Transfer: \(oldName) ➔ ") {
+                        tx.title = tx.title.replacingOccurrences(of: "Transfer: \(oldName) ➔ ", with: "Transfer: \(newName) ➔ ")
+                    }
+                    if tx.title.contains(" ➔ \(oldName)") {
+                        tx.title = tx.title.replacingOccurrences(of: " ➔ \(oldName)", with: " ➔ \(newName)")
+                    }
+                }
+            }
+
+            let billDescriptor = FetchDescriptor<FinanceBill>()
+            let bills = try modelContext.fetch(billDescriptor)
+            for bill in bills {
+                if bill.accountName == oldName {
+                    bill.accountName = newName
+                }
+            }
+        } catch {
+            print("Failed to cascade account rename: \(error)")
+        }
+    }
+
+    static func cascadeCategoryRename(from oldName: String, to newName: String, in modelContext: ModelContext) {
+        guard oldName != newName, !oldName.isEmpty, !newName.isEmpty else { return }
+        do {
+            let txDescriptor = FetchDescriptor<FinanceTransaction>()
+            let transactions = try modelContext.fetch(txDescriptor)
+            for tx in transactions {
+                if tx.categoryName == oldName {
+                    tx.categoryName = newName
+                }
+                if tx.title == oldName {
+                    tx.title = newName
+                }
+            }
+
+            let billDescriptor = FetchDescriptor<FinanceBill>()
+            let bills = try modelContext.fetch(billDescriptor)
+            for bill in bills {
+                if bill.categoryName == oldName {
+                    bill.categoryName = newName
+                }
+            }
+        } catch {
+            print("Failed to cascade category rename: \(error)")
+        }
+    }
+
+    static func resetAllData(in modelContext: ModelContext) {
+        do {
+            // Delete all transactions
+            let txs = try modelContext.fetch(FetchDescriptor<FinanceTransaction>())
+            for tx in txs { modelContext.delete(tx) }
+
+            // Delete all bills
+            let bills = try modelContext.fetch(FetchDescriptor<FinanceBill>())
+            for bill in bills { modelContext.delete(bill) }
+
+            // Delete all categories
+            let categories = try modelContext.fetch(FetchDescriptor<FinanceCategory>())
+            for cat in categories { modelContext.delete(cat) }
+
+            // Delete all accounts
+            let accounts = try modelContext.fetch(FetchDescriptor<FinanceAccount>())
+            for acc in accounts { modelContext.delete(acc) }
+
+            // Reset workspaces
+            let workspaces = try modelContext.fetch(FetchDescriptor<FinanceWorkspace>())
+            for ws in workspaces { modelContext.delete(ws) }
+            let defaultWs = FinanceWorkspace.makeDefault(currencyCode: "IDR")
+            modelContext.insert(defaultWs)
+            UserDefaults.standard.set(defaultWs.id.uuidString, forKey: WorkspaceManager.activeWorkspaceKey)
+
+            // Reset preferences to default
+            let prefs = try modelContext.fetch(FetchDescriptor<FinancePreferences>())
+            for pref in prefs {
+                pref.cycleStartDay = 1
+                pref.currencyCode = "IDR"
+            }
+            if prefs.isEmpty {
+                modelContext.insert(FinancePreferences(cycleStartDay: 1, currencyCode: "IDR"))
+            }
+
+            try modelContext.save()
+            TodayWidgetDataManager.shared.saveSnapshot(.zeroState)
+        } catch {
+            print("Failed to reset all data: \(error)")
+        }
+    }
+}

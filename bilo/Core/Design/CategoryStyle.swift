@@ -12,7 +12,7 @@ enum CategoryStyle {
         ColorOption(name: "mint", label: "Mint", color: Palette.green),
         ColorOption(name: "coral", label: "Coral", color: Palette.coral),
         ColorOption(name: "lime", label: "Lime", color: Palette.lime),
-        ColorOption(name: "blue", label: "Blue", color: Palette.system),
+        ColorOption(name: "blue", label: "Blue", color: Color(red: 0.22, green: 0.55, blue: 0.95)),
         ColorOption(name: "violet", label: "Violet", color: Color(red: 0.70, green: 0.53, blue: 0.92)),
         ColorOption(name: "amber", label: "Amber", color: Color(red: 0.95, green: 0.68, blue: 0.28)),
         ColorOption(name: "sky", label: "Sky", color: Color(red: 0.30, green: 0.72, blue: 0.96)),
@@ -20,7 +20,7 @@ enum CategoryStyle {
         ColorOption(name: "rose", label: "Rose", color: Color(red: 0.94, green: 0.42, blue: 0.62)),
         ColorOption(name: "teal", label: "Teal", color: Color(red: 0.10, green: 0.72, blue: 0.68)),
         ColorOption(name: "orange", label: "Orange", color: Color(red: 0.98, green: 0.53, blue: 0.22)),
-        ColorOption(name: "slate", label: "Slate", color: Color(red: 0.48, green: 0.56, blue: 0.68))
+        ColorOption(name: "grey", label: "Grey", color: Color(red: 0.55, green: 0.58, blue: 0.65))
     ]
 
     static let icons = [
@@ -31,20 +31,25 @@ enum CategoryStyle {
     ]
 
     static func color(named name: String?, categoryName: String? = nil) -> Color {
-        if let name, let color = colors.first(where: { $0.name == name })?.color { return color }
+        if let name {
+            if name == "slate" { return Color(red: 0.55, green: 0.58, blue: 0.65) }
+            if let color = colors.first(where: { $0.name == name })?.color { return color }
+        }
         switch categoryName?.lowercased() {
         case "food & dining", "food":
             return Palette.coral
         case "transport", "transportation":
-            return Palette.system
+            return Color(red: 0.22, green: 0.55, blue: 0.95)
         case "shopping":
             return Palette.green
         case "bills & utilities", "utilities":
             return Palette.lime
         case "subscriptions":
             return Palette.muted
+        case "others":
+            return Color(red: 0.55, green: 0.58, blue: 0.65)
         default:
-            return Palette.system
+            return Color(red: 0.55, green: 0.58, blue: 0.65)
         }
     }
 }

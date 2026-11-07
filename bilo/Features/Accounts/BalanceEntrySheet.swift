@@ -26,7 +26,7 @@ struct BalanceEntrySheet: View {
                 Spacer()
                 Color.clear.frame(width: 46, height: 46)
             }
-            .padding(.horizontal, 18)
+            .padding(.horizontal, 16)
             .padding(.top, 14)
 
             Spacer(minLength: 18)
@@ -38,12 +38,12 @@ struct BalanceEntrySheet: View {
                 .tracking(-1.2)
                 .lineLimit(1).minimumScaleFactor(0.55)
                 .contentTransition(.numericText())
-                .padding(.horizontal, 24)
+                .padding(.horizontal, 16)
                 .padding(.top, 8)
             Spacer(minLength: 18)
 
             numberPad
-                .padding(.horizontal, 22)
+                .padding(.horizontal, 16)
             Button {
                 balanceText = amount
                 dismiss()
@@ -55,7 +55,7 @@ struct BalanceEntrySheet: View {
                     .background(Palette.system, in: Capsule())
             }
             .buttonStyle(.plain)
-            .padding(.horizontal, 22).padding(.top, 16).padding(.bottom, 20)
+            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 20)
         }
         .foregroundStyle(Palette.ink)
         .background(Palette.paper.ignoresSafeArea())

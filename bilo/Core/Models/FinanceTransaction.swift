@@ -12,9 +12,11 @@ final class FinanceTransaction {
     var date: Date
     var isRecurring: Bool
     var isSplit: Bool
+    var workspaceId: UUID?
 
     init(title: String, amount: Double, type: String, accountName: String, categoryName: String,
-         note: String = "", date: Date = .now, isRecurring: Bool = false, isSplit: Bool = false) {
+         note: String = "", date: Date = .now, isRecurring: Bool = false, isSplit: Bool = false,
+         workspaceId: UUID? = nil) {
         self.title = title
         self.amount = amount
         self.type = type
@@ -24,5 +26,6 @@ final class FinanceTransaction {
         self.date = date
         self.isRecurring = isRecurring
         self.isSplit = isSplit
+        self.workspaceId = workspaceId
     }
 }
