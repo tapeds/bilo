@@ -20,9 +20,12 @@ struct TransactionEditorSheet: View {
     @State private var targetAccount: String
     @State private var category: String
     @State private var date: Date
-    @State private var isRecurring: Bool
+    @State private var recurringFrequency: String?
+    @State private var didResolveInitialFrequency = false
     @State private var showingDeleteAlert = false
     @State private var showingAmountEntry = false
+
+    private let frequencyOptions = ["Weekly", "Monthly", "Yearly"]
 
     init(transaction: FinanceTransaction) {
         self.transaction = transaction
@@ -32,7 +35,7 @@ struct TransactionEditorSheet: View {
         _account = State(initialValue: transaction.accountName)
         _category = State(initialValue: transaction.categoryName)
         _date = State(initialValue: transaction.date)
-        _isRecurring = State(initialValue: transaction.isRecurring)
+        _recurringFrequency = State(initialValue: transaction.isRecurring ? "Monthly" : nil)
 
         let target = FinanceSyncCoordinator.targetAccountName(for: transaction) ?? ""
         _targetAccount = State(initialValue: target)
@@ -167,13 +170,8 @@ struct TransactionEditorSheet: View {
 
                     dateSection
 
-                    if kind != "Transfer" {
-                        Toggle("Recurring monthly", isOn: $isRecurring)
-                            .font(.cabin(size: 15, weight: .medium))
-                            .tint(Palette.accent)
-                            .padding(.horizontal, 14)
-                            .frame(height: 48)
-                            .biloCard(cornerRadius: 14)
+                    if kind == "Expense" {
+                        recurringSection
                     }
 
                     Button {
@@ -223,6 +221,9 @@ struct TransactionEditorSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .onAppear {
+            resolveInitialFrequencyIfNeeded()
+        }
         .sheet(isPresented: $showingAmountEntry) {
             BalanceEntrySheet(
                 balanceText: $amountText,
@@ -465,6 +466,67 @@ struct TransactionEditorSheet: View {
         }
     }
 
+    private var recurringSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Recurring")
+                .font(.cabin(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+
+            HStack(spacing: 6) {
+                ForEach(frequencyOptions, id: \.self) { opt in
+                    Button {
+                        withAnimation(.snappy(duration: 0.25)) {
+                            if recurringFrequency == opt {
+                                recurringFrequency = nil
+                            } else {
+                                recurringFrequency = opt
+                            }
+                        }
+                    } label: {
+                        Text(opt)
+                            .font(.cabin(size: 14, weight: .semibold))
+                            .foregroundStyle(recurringFrequency == opt ? .white : Palette.muted)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(
+                                Group {
+                                    if recurringFrequency == opt {
+                                        Capsule()
+                                            .fill(Palette.accent.opacity(0.24))
+                                            .overlay(Capsule().stroke(Palette.accent.opacity(0.7), lineWidth: 1.2))
+                                    } else {
+                                        Color.clear
+                                    }
+                                }
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(5)
+            .background(Palette.card, in: Capsule())
+            .overlay(Capsule().stroke(Palette.line.opacity(0.45), lineWidth: 1))
+        }
+    }
+
+    private func resolveInitialFrequencyIfNeeded() {
+        guard !didResolveInitialFrequency else { return }
+        didResolveInitialFrequency = true
+
+        guard transaction.type == "Expense",
+              let bills = try? modelContext.fetch(FetchDescriptor<FinanceBill>()) else { return }
+
+        let txTitle = transaction.title
+        let txCategory = transaction.categoryName
+        if let matchedBill = bills.first(where: { b in
+            (targetWorkspace?.matches(workspaceId: b.workspaceId) ?? true) &&
+            b.title == txTitle &&
+            (b.categoryName == txCategory || b.categoryName.isEmpty)
+        }) {
+            recurringFrequency = matchedBill.frequency
+        }
+    }
+
     private func labeledField(_ title: String, icon: String, placeholder: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
@@ -487,16 +549,20 @@ struct TransactionEditorSheet: View {
     private func saveChanges() {
         guard amountValue > 0 else { return }
 
+        let oldTitle = transaction.title
+        let oldCategory = transaction.categoryName
+
         // 1. Reverse old balance effect
         FinanceSyncCoordinator.reverseBalanceChange(for: transaction, in: modelContext)
 
         // 2. Update transaction properties
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let activeFrequency = (kind == "Expense") ? recurringFrequency : nil
         transaction.amount = amountValue
         transaction.type = kind
         transaction.accountName = account
         transaction.date = date
-        transaction.isRecurring = (kind != "Transfer") ? isRecurring : false
+        transaction.isRecurring = activeFrequency != nil
 
         if kind == "Transfer" {
             transaction.title = "Transfer: \(account) ➔ \(targetAccount.isEmpty ? "Account" : targetAccount)"
@@ -509,12 +575,40 @@ struct TransactionEditorSheet: View {
         // 3. Apply new balance effect
         FinanceSyncCoordinator.applyBalanceChange(for: transaction, in: modelContext)
 
-        // If recurring was turned off, remove matching recurring bill
-        if !isRecurring {
-            let title = transaction.title
-            let category = transaction.categoryName
-            if let bills = try? modelContext.fetch(FetchDescriptor<FinanceBill>()) {
-                for b in bills where b.title == title && (b.categoryName == category || b.categoryName.isEmpty) {
+        // Sync recurring bill
+        let newTitle = transaction.title
+        let newCategory = transaction.categoryName
+        if let bills = try? modelContext.fetch(FetchDescriptor<FinanceBill>()) {
+            let matchingBills = bills.filter { b in
+                (targetWorkspace?.matches(workspaceId: b.workspaceId) ?? true) &&
+                ((b.title == oldTitle && (b.categoryName == oldCategory || b.categoryName.isEmpty)) ||
+                 (b.title == newTitle && (b.categoryName == newCategory || b.categoryName.isEmpty)))
+            }
+
+            if let frequency = activeFrequency {
+                if let existingBill = matchingBills.first {
+                    existingBill.title = newTitle
+                    existingBill.amount = Int(amountValue.rounded())
+                    existingBill.frequency = frequency
+                    existingBill.categoryName = newCategory
+                    existingBill.accountName = account
+                    for extra in matchingBills.dropFirst() {
+                        modelContext.delete(extra)
+                    }
+                } else {
+                    let bill = FinanceBill(
+                        title: newTitle,
+                        amount: Int(amountValue.rounded()),
+                        dueDate: date,
+                        frequency: frequency,
+                        categoryName: newCategory,
+                        accountName: account,
+                        workspaceId: transaction.workspaceId ?? targetWorkspace?.id
+                    )
+                    modelContext.insert(bill)
+                }
+            } else {
+                for b in matchingBills {
                     modelContext.delete(b)
                 }
             }

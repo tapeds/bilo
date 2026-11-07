@@ -120,6 +120,7 @@ struct MainTabView: View {
         }
         .onAppear {
             syncWidgetSnapshot()
+            DraftExpenseStore.shared.reload()
             if appState.showingAddTransaction {
                 showingAdd = true
                 appState.showingAddTransaction = false
@@ -137,6 +138,9 @@ struct MainTabView: View {
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active || newPhase == .background {
                 syncWidgetSnapshot()
+            }
+            if newPhase == .active {
+                DraftExpenseStore.shared.reload()
             }
         }
         .onChange(of: transactions) { _, _ in
@@ -245,12 +249,16 @@ struct MainTabView: View {
 
     private var overviewContent: some View {
         VStack(alignment: .leading, spacing: 24) {
-            Button {
-                showingBudgets = true
-            } label: {
-                BudgetCycleCard()
+            VStack(spacing: 0) {
+                Button {
+                    showingBudgets = true
+                } label: {
+                    BudgetCycleCard()
+                }
+                .buttonStyle(.biloSpring(scale: 0.99))
+
+                DraftExpenseReviewDropdown()
             }
-            .buttonStyle(.biloSpring(scale: 0.99))
 
             overviewSummaryGrid
         }

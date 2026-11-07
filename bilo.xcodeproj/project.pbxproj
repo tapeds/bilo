@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		5DBC640D309E2000006A4DBB /* biloWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 5DBC6402309E2000006A4DBB /* biloWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		5DCE7CA3309F68CD00D7C3EC /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 5DCE7CA0309F68CD00D7C3EC /* AppIcon.icon */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -53,6 +54,7 @@
 		5DBC6336309E1994006A4DBB /* biloTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = biloTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5DBC6340309E1994006A4DBB /* biloUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = biloUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		5DBC6402309E2000006A4DBB /* biloWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = biloWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		5DCE7CA0309F68CD00D7C3EC /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -118,6 +120,7 @@
 				5DBC6339309E1994006A4DBB /* biloTests */,
 				5DBC6343309E1994006A4DBB /* biloUITests */,
 				5DBC6328309E1993006A4DBB /* Products */,
+				5DCE7CA0309F68CD00D7C3EC /* AppIcon.icon */,
 			);
 			sourceTree = "<group>";
 		};
@@ -280,6 +283,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				5DCE7CA3309F68CD00D7C3EC /* AppIcon.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

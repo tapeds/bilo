@@ -182,6 +182,9 @@ struct FinanceSyncCoordinator {
 
             try modelContext.save()
             TodayWidgetDataManager.shared.saveSnapshot(.zeroState)
+            Task { @MainActor in
+                DraftExpenseStore.shared.clearAll()
+            }
         } catch {
             print("Failed to reset all data: \(error)")
         }

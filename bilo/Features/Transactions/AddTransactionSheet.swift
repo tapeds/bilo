@@ -20,7 +20,9 @@ struct AddTransactionSheet: View {
     @State private var category = "Food & dining"
     @State private var title = ""
     @State private var date = Date.now
-    @State private var isRecurring = false
+    @State private var recurringFrequency: String? = nil
+
+    private let frequencyOptions = ["Weekly", "Monthly", "Yearly"]
 
     private var targetWorkspace: FinanceWorkspace? {
         if let workspaceId {
@@ -331,7 +333,6 @@ struct AddTransactionSheet: View {
                         labeledField("From where", icon: "arrow.down.left.circle", placeholder: "e.g. Salary, Client, Freelance", text: $title)
                         depositAccountCard
                         dateField
-                        recurringField
                     } else {
                         categoryPicker
                         labeledField("Title", icon: "building.2", placeholder: "Optional", text: $title)
@@ -479,12 +480,46 @@ struct AddTransactionSheet: View {
     // MARK: - Recurring Field
 
     private var recurringField: some View {
-        Toggle("Recurring monthly", isOn: $isRecurring)
-            .font(.cabin(size: 15, weight: .medium))
-            .tint(Palette.accent)
-            .padding(.horizontal, 14)
-            .frame(height: 48)
-            .biloCard(cornerRadius: 14)
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Recurring")
+                .font(.cabin(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+
+            HStack(spacing: 6) {
+                ForEach(frequencyOptions, id: \.self) { opt in
+                    Button {
+                        withAnimation(.snappy(duration: 0.25)) {
+                            if recurringFrequency == opt {
+                                recurringFrequency = nil
+                            } else {
+                                recurringFrequency = opt
+                            }
+                        }
+                    } label: {
+                        Text(opt)
+                            .font(.cabin(size: 14, weight: .semibold))
+                            .foregroundStyle(recurringFrequency == opt ? .white : Palette.muted)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 38)
+                            .background(
+                                Group {
+                                    if recurringFrequency == opt {
+                                        Capsule()
+                                            .fill(Palette.accent.opacity(0.24))
+                                            .overlay(Capsule().stroke(Palette.accent.opacity(0.7), lineWidth: 1.2))
+                                    } else {
+                                        Color.clear
+                                    }
+                                }
+                            )
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(5)
+            .background(Palette.card, in: Capsule())
+            .overlay(Capsule().stroke(Palette.line.opacity(0.45), lineWidth: 1))
+        }
     }
 
     // MARK: - Category Picker
@@ -621,12 +656,12 @@ struct AddTransactionSheet: View {
         )
         modelContext.insert(savedTransaction)
 
-        if isRecurring && kind != "Transfer" {
+        if let frequency = recurringFrequency, kind == "Expense" {
             let bill = FinanceBill(
                 title: transactionTitle,
                 amount: Int(value.rounded()),
                 dueDate: date,
-                frequency: "Monthly",
+                frequency: frequency,
                 categoryName: categoryToSave,
                 accountName: account,
                 workspaceId: targetWorkspace?.id

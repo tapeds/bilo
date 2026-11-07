@@ -32,6 +32,7 @@ struct BiloApp: App {
         if ProcessInfo.processInfo.arguments.contains("--ui-testing"),
            let bundleIdentifier = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: bundleIdentifier)
+            DraftExpenseStore.shared.clearAll()
         }
         WorkspaceManager.ensureDefaultWorkspace(in: sharedModelContainer.mainContext)
         TodayWidgetDataManager.shared.update(from: sharedModelContainer.mainContext)
