@@ -12,37 +12,37 @@
 			containerPortal = 5DBC631F309E1993006A4DBB /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 5DBC6326309E1993006A4DBB;
-			remoteInfo = "!broke";
+			remoteInfo = bilo;
 		};
 		5DBC6341309E1994006A4DBB /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 5DBC631F309E1993006A4DBB /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 5DBC6326309E1993006A4DBB;
-			remoteInfo = "!broke";
+			remoteInfo = bilo;
 		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		5DBC6327309E1993006A4DBB /* !broke.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "!broke.app"; sourceTree = BUILT_PRODUCTS_DIR; };
-		5DBC6336309E1994006A4DBB /* !brokeTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "!brokeTests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
-		5DBC6340309E1994006A4DBB /* !brokeUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "!brokeUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+		5DBC6327309E1993006A4DBB /* bilo.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = bilo.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5DBC6336309E1994006A4DBB /* biloTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = biloTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5DBC6340309E1994006A4DBB /* biloUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = biloUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		5DBC6329309E1993006A4DBB /* !broke */ = {
+		5DBC6329309E1993006A4DBB /* bilo */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "!broke";
+			path = bilo;
 			sourceTree = "<group>";
 		};
-		5DBC6339309E1994006A4DBB /* !brokeTests */ = {
+		5DBC6339309E1994006A4DBB /* biloTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "!brokeTests";
+			path = biloTests;
 			sourceTree = "<group>";
 		};
-		5DBC6343309E1994006A4DBB /* !brokeUITests */ = {
+		5DBC6343309E1994006A4DBB /* biloUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = "!brokeUITests";
+			path = biloUITests;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -75,9 +75,9 @@
 		5DBC631E309E1993006A4DBB = {
 			isa = PBXGroup;
 			children = (
-				5DBC6329309E1993006A4DBB /* !broke */,
-				5DBC6339309E1994006A4DBB /* !brokeTests */,
-				5DBC6343309E1994006A4DBB /* !brokeUITests */,
+				5DBC6329309E1993006A4DBB /* bilo */,
+				5DBC6339309E1994006A4DBB /* biloTests */,
+				5DBC6343309E1994006A4DBB /* biloUITests */,
 				5DBC6328309E1993006A4DBB /* Products */,
 			);
 			sourceTree = "<group>";
@@ -85,9 +85,9 @@
 		5DBC6328309E1993006A4DBB /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				5DBC6327309E1993006A4DBB /* !broke.app */,
-				5DBC6336309E1994006A4DBB /* !brokeTests.xctest */,
-				5DBC6340309E1994006A4DBB /* !brokeUITests.xctest */,
+				5DBC6327309E1993006A4DBB /* bilo.app */,
+				5DBC6336309E1994006A4DBB /* biloTests.xctest */,
+				5DBC6340309E1994006A4DBB /* biloUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -95,9 +95,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		5DBC6326309E1993006A4DBB /* !broke */ = {
+		5DBC6326309E1993006A4DBB /* bilo */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 5DBC634A309E1994006A4DBB /* Build configuration list for PBXNativeTarget "!broke" */;
+			buildConfigurationList = 5DBC634A309E1994006A4DBB /* Build configuration list for PBXNativeTarget "bilo" */;
 			buildPhases = (
 				5DBC6323309E1993006A4DBB /* Sources */,
 				5DBC6324309E1993006A4DBB /* Frameworks */,
@@ -108,18 +108,18 @@
 			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
-				5DBC6329309E1993006A4DBB /* !broke */,
+				5DBC6329309E1993006A4DBB /* bilo */,
 			);
-			name = "!broke";
+			name = bilo;
 			packageProductDependencies = (
 			);
-			productName = "!broke";
-			productReference = 5DBC6327309E1993006A4DBB /* !broke.app */;
+			productName = bilo;
+			productReference = 5DBC6327309E1993006A4DBB /* bilo.app */;
 			productType = "com.apple.product-type.application";
 		};
-		5DBC6335309E1994006A4DBB /* !brokeTests */ = {
+		5DBC6335309E1994006A4DBB /* biloTests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 5DBC634D309E1994006A4DBB /* Build configuration list for PBXNativeTarget "!brokeTests" */;
+			buildConfigurationList = 5DBC634D309E1994006A4DBB /* Build configuration list for PBXNativeTarget "biloTests" */;
 			buildPhases = (
 				5DBC6332309E1994006A4DBB /* Sources */,
 				5DBC6333309E1994006A4DBB /* Frameworks */,
@@ -131,18 +131,18 @@
 				5DBC6338309E1994006A4DBB /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				5DBC6339309E1994006A4DBB /* !brokeTests */,
+				5DBC6339309E1994006A4DBB /* biloTests */,
 			);
-			name = "!brokeTests";
+			name = biloTests;
 			packageProductDependencies = (
 			);
-			productName = "!brokeTests";
-			productReference = 5DBC6336309E1994006A4DBB /* !brokeTests.xctest */;
+			productName = biloTests;
+			productReference = 5DBC6336309E1994006A4DBB /* biloTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
-		5DBC633F309E1994006A4DBB /* !brokeUITests */ = {
+		5DBC633F309E1994006A4DBB /* biloUITests */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 5DBC6350309E1994006A4DBB /* Build configuration list for PBXNativeTarget "!brokeUITests" */;
+			buildConfigurationList = 5DBC6350309E1994006A4DBB /* Build configuration list for PBXNativeTarget "biloUITests" */;
 			buildPhases = (
 				5DBC633C309E1994006A4DBB /* Sources */,
 				5DBC633D309E1994006A4DBB /* Frameworks */,
@@ -154,13 +154,13 @@
 				5DBC6342309E1994006A4DBB /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
-				5DBC6343309E1994006A4DBB /* !brokeUITests */,
+				5DBC6343309E1994006A4DBB /* biloUITests */,
 			);
-			name = "!brokeUITests";
+			name = biloUITests;
 			packageProductDependencies = (
 			);
-			productName = "!brokeUITests";
-			productReference = 5DBC6340309E1994006A4DBB /* !brokeUITests.xctest */;
+			productName = biloUITests;
+			productReference = 5DBC6340309E1994006A4DBB /* biloUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
 /* End PBXNativeTarget section */
@@ -186,7 +186,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 5DBC6322309E1993006A4DBB /* Build configuration list for PBXProject "!broke" */;
+			buildConfigurationList = 5DBC6322309E1993006A4DBB /* Build configuration list for PBXProject "bilo" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -200,9 +200,9 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				5DBC6326309E1993006A4DBB /* !broke */,
-				5DBC6335309E1994006A4DBB /* !brokeTests */,
-				5DBC633F309E1994006A4DBB /* !brokeUITests */,
+				5DBC6326309E1993006A4DBB /* bilo */,
+				5DBC6335309E1994006A4DBB /* biloTests */,
+				5DBC633F309E1994006A4DBB /* biloUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -258,12 +258,12 @@
 /* Begin PBXTargetDependency section */
 		5DBC6338309E1994006A4DBB /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 5DBC6326309E1993006A4DBB /* !broke */;
+			target = 5DBC6326309E1993006A4DBB /* bilo */;
 			targetProxy = 5DBC6337309E1994006A4DBB /* PBXContainerItemProxy */;
 		};
 		5DBC6342309E1994006A4DBB /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
-			target = 5DBC6326309E1993006A4DBB /* !broke */;
+			target = 5DBC6326309E1993006A4DBB /* bilo */;
 			targetProxy = 5DBC6341309E1994006A4DBB /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
@@ -322,7 +322,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -380,7 +380,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
@@ -400,6 +400,7 @@
 				DEVELOPMENT_TEAM = 8F7JC6CWHF;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = bilo;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -410,7 +411,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "farrell.-broke";
+				PRODUCT_BUNDLE_IDENTIFIER = farrell.bilo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -432,6 +433,7 @@
 				DEVELOPMENT_TEAM = 8F7JC6CWHF;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = bilo;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -442,7 +444,7 @@
 					"@executable_path/Frameworks",
 				);
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "farrell.-broke";
+				PRODUCT_BUNDLE_IDENTIFIER = farrell.bilo;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -462,9 +464,9 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 8F7JC6CWHF;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "farrell.-brokeTests";
+				PRODUCT_BUNDLE_IDENTIFIER = farrell.biloTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -472,7 +474,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/!broke.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/!broke";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/bilo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/bilo";
 			};
 			name = Debug;
 		};
@@ -484,9 +486,9 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 8F7JC6CWHF;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.1;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "farrell.-brokeTests";
+				PRODUCT_BUNDLE_IDENTIFIER = farrell.biloTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -494,7 +496,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/!broke.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/!broke";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/bilo.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/bilo";
 			};
 			name = Release;
 		};
@@ -506,7 +508,7 @@
 				DEVELOPMENT_TEAM = 8F7JC6CWHF;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "farrell.-brokeUITests";
+				PRODUCT_BUNDLE_IDENTIFIER = farrell.biloUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -514,7 +516,7 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = "!broke";
+				TEST_TARGET_NAME = bilo;
 			};
 			name = Debug;
 		};
@@ -526,7 +528,7 @@
 				DEVELOPMENT_TEAM = 8F7JC6CWHF;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "farrell.-brokeUITests";
+				PRODUCT_BUNDLE_IDENTIFIER = farrell.biloUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = NO;
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
@@ -534,14 +536,14 @@
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
-				TEST_TARGET_NAME = "!broke";
+				TEST_TARGET_NAME = bilo;
 			};
 			name = Release;
 		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		5DBC6322309E1993006A4DBB /* Build configuration list for PBXProject "!broke" */ = {
+		5DBC6322309E1993006A4DBB /* Build configuration list for PBXProject "bilo" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5DBC6348309E1994006A4DBB /* Debug */,
@@ -550,7 +552,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		5DBC634A309E1994006A4DBB /* Build configuration list for PBXNativeTarget "!broke" */ = {
+		5DBC634A309E1994006A4DBB /* Build configuration list for PBXNativeTarget "bilo" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5DBC634B309E1994006A4DBB /* Debug */,
@@ -559,7 +561,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		5DBC634D309E1994006A4DBB /* Build configuration list for PBXNativeTarget "!brokeTests" */ = {
+		5DBC634D309E1994006A4DBB /* Build configuration list for PBXNativeTarget "biloTests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5DBC634E309E1994006A4DBB /* Debug */,
@@ -568,7 +570,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-		5DBC6350309E1994006A4DBB /* Build configuration list for PBXNativeTarget "!brokeUITests" */ = {
+		5DBC6350309E1994006A4DBB /* Build configuration list for PBXNativeTarget "biloUITests" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				5DBC6351309E1994006A4DBB /* Debug */,

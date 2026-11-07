@@ -1,0 +1,113 @@
+import SwiftUI
+
+struct BalanceEntrySheet: View {
+    @Binding var balanceText: String
+    let currencySymbol: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var amount: String
+
+    init(balanceText: Binding<String>, currencySymbol: String) {
+        _balanceText = balanceText
+        self.currencySymbol = currencySymbol
+        _amount = State(initialValue: balanceText.wrappedValue.isEmpty ? "0" : balanceText.wrappedValue)
+    }
+
+    private var formattedAmount: String {
+        (Int(amount) ?? 0).formatted(.number.locale(Locale(identifier: "id_ID")))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                roundButton("xmark", label: "Cancel") { dismiss() }
+                Spacer()
+                Text("Set balance")
+                    .font(.system(size: 19, weight: .semibold))
+                Spacer()
+                Color.clear.frame(width: 46, height: 46)
+            }
+            .padding(.horizontal, 18)
+            .padding(.top, 14)
+
+            Spacer(minLength: 18)
+            Text("Current balance")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Palette.muted)
+            Text("\(currencySymbol) \(formattedAmount)")
+                .font(.system(size: 49, weight: .semibold, design: .rounded))
+                .tracking(-1.2)
+                .lineLimit(1).minimumScaleFactor(0.55)
+                .contentTransition(.numericText())
+                .padding(.horizontal, 24)
+                .padding(.top, 8)
+            Spacer(minLength: 18)
+
+            numberPad
+                .padding(.horizontal, 22)
+            Button {
+                balanceText = amount
+                dismiss()
+            } label: {
+                Text("Set balance")
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(Palette.paper)
+                    .frame(maxWidth: .infinity).frame(height: 56)
+                    .background(Palette.system, in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .padding(.horizontal, 22).padding(.top, 16).padding(.bottom, 20)
+        }
+        .foregroundStyle(Palette.ink)
+        .background(Palette.paper.ignoresSafeArea())
+        .presentationDetents([.large])
+        .presentationDragIndicator(.hidden)
+        .presentationBackground(Palette.paper)
+    }
+
+    private var numberPad: some View {
+        let keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "delete.left"]
+        return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 9) {
+            ForEach(Array(keys.enumerated()), id: \.offset) { _, key in
+                if key.isEmpty {
+                    Color.clear.frame(height: 57)
+                } else {
+                    Button { enterKey(key) } label: {
+                        Group {
+                            if key == "delete.left" {
+                                Image(systemName: "delete.left").font(.system(size: 23, weight: .medium))
+                            } else {
+                                Text(key).font(.system(size: 29, weight: .medium, design: .rounded))
+                            }
+                        }
+                        .foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity).frame(height: 57)
+                        .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(key == "delete.left" ? "Delete last digit" : key)
+                }
+            }
+        }
+    }
+
+    private func enterKey(_ key: String) {
+        if key == "delete.left" {
+            if amount.count > 1 { amount.removeLast() } else { amount = "0" }
+        } else if amount == "0" {
+            amount = key
+        } else if amount.count < 15 {
+            amount += key
+        }
+    }
+
+    private func roundButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 19, weight: .medium))
+                .foregroundStyle(Palette.ink)
+                .frame(width: 46, height: 46)
+                .background(Palette.card, in: Circle())
+                .overlay(Circle().stroke(Palette.line.opacity(0.7), lineWidth: 1))
+        }
+        .buttonStyle(.plain).accessibilityLabel(label)
+    }
+}

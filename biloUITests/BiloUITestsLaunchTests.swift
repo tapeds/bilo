@@ -1,13 +1,13 @@
 //
-//  _brokeUITestsLaunchTests.swift
-//  !brokeUITests
+//  BiloUITestsLaunchTests.swift
+//  biloUITests
 //
 //  Created by Farrell Matthew Lim on 06/11/26.
 //
 
 import XCTest
 
-final class _brokeUITestsLaunchTests: XCTestCase {
+final class BiloUITestsLaunchTests: XCTestCase {
 
     override class var runsForEachTargetApplicationUIConfiguration: Bool {
         true
