@@ -84,16 +84,16 @@ struct CategoryEditorSheet: View {
                         }
 
                         Text(trimmedName.isEmpty ? "Category name" : trimmedName)
-                            .font(.system(size: 18, weight: .semibold, design: .rounded))
+                            .font(.cabin(size: 18, weight: .semibold))
                             .foregroundStyle(trimmedName.isEmpty ? Palette.muted : Palette.ink)
 
                         if budgetAmount > 0 {
                             Text("Monthly budget: \(currencySymbol) \(budgetAmount.formatted(.number.locale(Locale(identifier: "id_ID"))))")
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.cabin(size: 12, weight: .medium))
                                 .foregroundStyle(Palette.muted)
                         } else {
                             Text("No monthly budget limit")
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.cabin(size: 12, weight: .medium))
                                 .foregroundStyle(Palette.muted)
                         }
                     }
@@ -104,10 +104,10 @@ struct CategoryEditorSheet: View {
                     VStack(alignment: .leading, spacing: 14) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Category Name")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.cabin(size: 13, weight: .semibold))
                                 .foregroundStyle(Palette.muted)
                             TextField("e.g. Groceries, Entertainment", text: $name)
-                                .font(.system(size: 16, weight: .medium))
+                                .font(.cabin(size: 16, weight: .medium))
                                 .tint(Palette.accent)
                                 .padding(.horizontal, 14)
                                 .frame(height: 48)
@@ -116,16 +116,16 @@ struct CategoryEditorSheet: View {
 
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Monthly Budget (Optional)")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.cabin(size: 13, weight: .semibold))
                                 .foregroundStyle(Palette.muted)
                             Button { showingBudgetEntry = true } label: {
                                 HStack(spacing: 10) {
                                     Text(currencySymbol)
-                                        .font(.system(size: 16, weight: .semibold))
+                                        .font(.cabin(size: 16, weight: .semibold))
                                         .foregroundStyle(Palette.muted)
                                     let budgetVal = Int(budgetText) ?? 0
                                     Text(budgetVal > 0 ? budgetVal.formatted(.number.locale(Locale(identifier: "id_ID"))) : "No limit")
-                                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                                        .font(.cabin(size: 16, weight: .semibold))
                                         .foregroundStyle(budgetVal > 0 ? Palette.ink : Palette.muted)
                                     Spacer()
                                     Image(systemName: "chevron.right")
@@ -143,7 +143,7 @@ struct CategoryEditorSheet: View {
                     // Color Palette Selector
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Color")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.cabin(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.muted)
 
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 12) {
@@ -171,7 +171,7 @@ struct CategoryEditorSheet: View {
                     // Icon Selector
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Icon")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.cabin(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.muted)
 
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 12) {
@@ -201,28 +201,6 @@ struct CategoryEditorSheet: View {
                         .biloCard(cornerRadius: 16)
                     }
 
-                    // Save / Create Button
-                    Button(action: saveCategory) {
-                        Text(category == nil ? "Create Category" : "Save Changes")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Palette.paper)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 52)
-                            .background(
-                                LinearGradient(
-                                    colors: [Palette.system, Palette.system.opacity(0.88)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                in: Capsule()
-                            )
-                            .shadow(color: Color.white.opacity(0.18), radius: 10, y: 3)
-                    }
-                    .buttonStyle(.biloSpring(scale: 0.96))
-                    .disabled(trimmedName.isEmpty)
-                    .opacity(trimmedName.isEmpty ? 0.5 : 1)
-                    .padding(.top, 6)
-
                     if let category {
                         Button {
                             showingDeleteAlert = true
@@ -231,7 +209,7 @@ struct CategoryEditorSheet: View {
                                 Image(systemName: "trash")
                                 Text("Delete Category")
                             }
-                            .font(.system(size: 15, weight: .semibold))
+                            .font(.cabin(size: 15, weight: .semibold))
                             .foregroundStyle(Palette.coral)
                             .frame(maxWidth: .infinity)
                             .frame(height: 48)
@@ -258,9 +236,15 @@ struct CategoryEditorSheet: View {
             .navigationTitle(category == nil ? "New Category" : "Edit Category")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { dismiss() }
                         .foregroundStyle(Palette.ink)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(category == nil ? "Create" : "Save") { saveCategory() }
+                        .font(.cabin(size: 16, weight: .semibold))
+                        .foregroundStyle(trimmedName.isEmpty ? Palette.muted : Palette.system)
+                        .disabled(trimmedName.isEmpty)
                 }
             }
         }

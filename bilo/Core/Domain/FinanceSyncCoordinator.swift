@@ -21,25 +21,40 @@ struct FinanceSyncCoordinator {
         return nil
     }
 
+    private static func matchingAccount(
+        named name: String,
+        workspaceId: UUID?,
+        in accounts: [FinanceAccount]
+    ) -> FinanceAccount? {
+        if let workspaceId,
+           let scoped = accounts.first(where: { $0.name == name && $0.workspaceId == workspaceId }) {
+            return scoped
+        }
+        if let nilScoped = accounts.first(where: { $0.name == name && $0.workspaceId == nil }) {
+            return nilScoped
+        }
+        return accounts.first(where: { $0.name == name })
+    }
+
     static func applyBalanceChange(for transaction: FinanceTransaction, in modelContext: ModelContext) {
         let accounts = (try? modelContext.fetch(FetchDescriptor<FinanceAccount>())) ?? []
         let amount = Int(transaction.amount.rounded())
 
         switch transaction.type {
         case "Expense":
-            if let account = accounts.first(where: { $0.name == transaction.accountName }) {
+            if let account = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: accounts) {
                 account.balance -= amount
             }
         case "Income":
-            if let account = accounts.first(where: { $0.name == transaction.accountName }) {
+            if let account = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: accounts) {
                 account.balance += amount
             }
         case "Transfer":
-            if let source = accounts.first(where: { $0.name == transaction.accountName }) {
+            if let source = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: accounts) {
                 source.balance -= amount
             }
             if let targetName = targetAccountName(for: transaction),
-               let target = accounts.first(where: { $0.name == targetName }) {
+               let target = matchingAccount(named: targetName, workspaceId: transaction.workspaceId, in: accounts) {
                 target.balance += amount
             }
         default:
@@ -53,19 +68,19 @@ struct FinanceSyncCoordinator {
 
         switch transaction.type {
         case "Expense":
-            if let account = accounts.first(where: { $0.name == transaction.accountName }) {
+            if let account = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: accounts) {
                 account.balance += amount
             }
         case "Income":
-            if let account = accounts.first(where: { $0.name == transaction.accountName }) {
+            if let account = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: accounts) {
                 account.balance -= amount
             }
         case "Transfer":
-            if let source = accounts.first(where: { $0.name == transaction.accountName }) {
+            if let source = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: accounts) {
                 source.balance += amount
             }
             if let targetName = targetAccountName(for: transaction),
-               let target = accounts.first(where: { $0.name == targetName }) {
+               let target = matchingAccount(named: targetName, workspaceId: transaction.workspaceId, in: accounts) {
                 target.balance -= amount
             }
         default:
@@ -170,6 +185,67 @@ struct FinanceSyncCoordinator {
         } catch {
             print("Failed to reset all data: \(error)")
         }
+    }
+
+    @discardableResult
+    static func createAccount(
+        name: String,
+        kind: String,
+        initialBalance: Int,
+        colorName: String,
+        workspaceId: UUID?,
+        in modelContext: ModelContext
+    ) -> FinanceAccount {
+        let account = FinanceAccount(
+            name: name,
+            kind: kind,
+            balance: 0,
+            colorName: colorName,
+            workspaceId: workspaceId
+        )
+        modelContext.insert(account)
+
+        if initialBalance != 0 {
+            let txType = initialBalance > 0 ? "Income" : "Expense"
+            let initialTx = FinanceTransaction(
+                title: "Initial balance",
+                amount: Double(abs(initialBalance)),
+                type: txType,
+                accountName: name,
+                categoryName: "",
+                date: .now,
+                workspaceId: workspaceId
+            )
+            modelContext.insert(initialTx)
+            applyBalanceChange(for: initialTx, in: modelContext)
+        }
+
+        saveAndSync(modelContext)
+        return account
+    }
+
+    static func adjustAccountBalance(
+        account: FinanceAccount,
+        newBalance: Int,
+        workspaceId: UUID?,
+        in modelContext: ModelContext
+    ) {
+        let difference = newBalance - account.balance
+        guard difference != 0 else { return }
+
+        let txType = difference > 0 ? "Income" : "Expense"
+        let adjustmentTx = FinanceTransaction(
+            title: "Balance adjustment",
+            amount: Double(abs(difference)),
+            type: txType,
+            accountName: account.name,
+            categoryName: "",
+            date: .now,
+            workspaceId: workspaceId
+        )
+        modelContext.insert(adjustmentTx)
+        applyBalanceChange(for: adjustmentTx, in: modelContext)
+        saveAndSync(modelContext)
     }
 }
 

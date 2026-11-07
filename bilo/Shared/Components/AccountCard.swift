@@ -33,17 +33,17 @@ struct AccountCard: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text(name)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.cabin(size: 16, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                     Text(kind)
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.cabin(size: 13, weight: .medium))
                         .foregroundStyle(Palette.muted)
                 }
 
                 Spacer()
 
                 Text(balance)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .font(.cabin(size: 16, weight: .semibold))
                     .foregroundStyle(Palette.ink)
             }
             .padding(15)

@@ -73,7 +73,6 @@ struct BillSyncService {
                             type: "Expense",
                             accountName: accountName,
                             categoryName: bill.categoryName,
-                            note: "Recurring \(bill.frequency) bill",
                             date: bill.dueDate,
                             isRecurring: true
                         )

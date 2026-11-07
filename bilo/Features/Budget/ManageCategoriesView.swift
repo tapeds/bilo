@@ -42,7 +42,7 @@ struct ManageCategoriesView: View {
             VStack(alignment: .leading, spacing: 18) {
                 HStack {
                     Text("All Categories (\(scopedCategories.count))")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.cabin(size: 13, weight: .semibold))
                         .foregroundStyle(Palette.muted)
                     Spacer()
                 }
@@ -78,15 +78,15 @@ struct ManageCategoriesView: View {
 
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(category.name)
-                                            .font(.system(size: 16, weight: .semibold))
+                                            .font(.cabin(size: 16, weight: .semibold))
                                             .foregroundStyle(Palette.ink)
                                         if category.budget > 0 {
                                             Text("Budget: \(formattedBalance(category.budget))")
-                                                .font(.system(size: 13, weight: .medium))
+                                                .font(.cabin(size: 13, weight: .medium))
                                                 .foregroundStyle(Palette.muted)
                                         } else {
                                             Text("No budget set")
-                                                .font(.system(size: 12, weight: .medium))
+                                                .font(.cabin(size: 12, weight: .medium))
                                                 .foregroundStyle(Palette.muted)
                                         }
                                     }

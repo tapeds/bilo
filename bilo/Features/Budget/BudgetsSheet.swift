@@ -38,7 +38,10 @@ struct BudgetsSheet: View {
 
     private var cycleExpenses: [FinanceTransaction] {
         scopedTransactions.filter {
-            $0.type == "Expense" && FinanceMonthCycle.contains($0.date, cycleStarting: cycleStart, startDay: startDay)
+            $0.type == "Expense"
+                && $0.title != "Balance adjustment"
+                && $0.title != "Initial balance"
+                && FinanceMonthCycle.contains($0.date, cycleStarting: cycleStart, startDay: startDay)
         }
     }
 
@@ -137,8 +140,8 @@ struct BudgetsSheet: View {
                     Button("Done") {
                         dismiss()
                     }
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.ink)
+                    .font(.cabin(size: 16, weight: .semibold))
+                    .foregroundStyle(Palette.system)
                 }
             }
         }
@@ -150,7 +153,7 @@ struct BudgetsSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(FinanceMonthCycle.title(for: cycleStart, startDay: startDay))
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.cabin(size: 13, weight: .medium))
                     .foregroundStyle(Palette.muted)
                 Spacer()
                 if totalBudget > 0 {
@@ -158,7 +161,7 @@ struct BudgetsSheet: View {
                         Image(systemName: paceBadgeIcon)
                             .font(.system(size: 11, weight: .semibold))
                         Text(paceBadgeTitle)
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.cabin(size: 12, weight: .medium))
                     }
                     .foregroundStyle(paceStatusColor)
                 }
@@ -166,11 +169,11 @@ struct BudgetsSheet: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(formattedBalance(totalSpent))
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .font(.cabin(size: 30, weight: .bold))
                     .tracking(-0.6)
                     .foregroundStyle(Palette.ink)
                 Text("of \(formattedBalance(totalBudget)) total planned")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.cabin(size: 13, weight: .medium))
                     .foregroundStyle(Palette.muted)
             }
 
@@ -195,26 +198,26 @@ struct BudgetsSheet: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Remaining")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.cabin(size: 11, weight: .bold))
                             .foregroundStyle(Palette.muted)
                         Text(formattedBalance(remainingBudget))
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .font(.cabin(size: 16, weight: .semibold))
                             .foregroundStyle(paceStatusColor)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 3) {
                         Text("Usage")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(.cabin(size: 11, weight: .bold))
                             .foregroundStyle(Palette.muted)
                         Text("\(Int(round(Double(totalSpent) / Double(max(totalBudget, 1)) * 100)))%")
-                            .font(.system(size: 16, weight: .semibold, design: .rounded))
+                            .font(.cabin(size: 16, weight: .semibold))
                             .foregroundStyle(paceStatusColor)
                     }
                 }
                 .padding(.top, 2)
             } else {
                 Text("Set category budgets in Settings to track monthly limits.")
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.cabin(size: 13, weight: .medium))
                     .foregroundStyle(Palette.muted)
                     .padding(.vertical, 4)
             }
@@ -228,13 +231,13 @@ struct BudgetsSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text("Categories")
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.cabin(size: 14, weight: .semibold))
                     .foregroundStyle(Palette.muted)
                 Spacer()
                 let budgetedCount = scopedCategories.filter { $0.budget > 0 }.count
                 if budgetedCount > 0 {
                     Text("\(budgetedCount) of \(scopedCategories.count) budgeted")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.cabin(size: 12, weight: .medium))
                         .foregroundStyle(Palette.muted)
                 }
             }
@@ -283,15 +286,15 @@ struct BudgetsSheet: View {
 
                 VStack(alignment: .leading, spacing: 3) {
                     Text(category.name)
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.cabin(size: 15, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                     if hasBudget {
                         Text("\(formattedBalance(spent)) of \(formattedBalance(category.budget))")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.cabin(size: 12, weight: .medium))
                             .foregroundStyle(Palette.muted)
                     } else {
                         Text("Spent \(formattedBalance(spent))")
-                            .font(.system(size: 12, weight: .medium))
+                            .font(.cabin(size: 12, weight: .medium))
                             .foregroundStyle(Palette.muted)
                     }
                 }
@@ -301,17 +304,17 @@ struct BudgetsSheet: View {
                 if hasBudget {
                     VStack(alignment: .trailing, spacing: 3) {
                         Text("\(Int(round(progress * 100)))%")
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
+                            .font(.cabin(size: 14, weight: .bold))
                             .foregroundStyle(isOver ? Palette.coral : Palette.ink)
                         if isOver {
                             Text("Over")
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.cabin(size: 10, weight: .bold))
                                 .foregroundStyle(Palette.coral)
                         }
                     }
                 } else {
                     Text("No budget")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.cabin(size: 12, weight: .medium))
                         .foregroundStyle(Palette.muted)
                 }
             }

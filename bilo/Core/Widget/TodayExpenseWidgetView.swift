@@ -59,7 +59,7 @@ public struct TodayExpenseWidgetView: View {
         VStack(alignment: .leading, spacing: 0) {
             // Header: Title only
             Text("TODAY")
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .font(.cabin(size: 11, weight: .bold))
                 .foregroundStyle(Palette.muted)
                 .tracking(0.8)
 
@@ -67,7 +67,7 @@ public struct TodayExpenseWidgetView: View {
 
             // Total Today (Hero spend)
             Text(formattedSpent)
-                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .font(.cabin(size: 30, weight: .bold))
                 .tracking(-0.8)
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1)
@@ -105,7 +105,7 @@ public struct TodayExpenseWidgetView: View {
 
                 // Percentage Readout
                 Text(percentageText)
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .font(.cabin(size: 11, weight: .bold))
                     .foregroundStyle(tint)
             }
         }

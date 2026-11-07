@@ -1,4 +1,41 @@
 import SwiftUI
+import UIKit
+import CoreText
+
+// MARK: - Cabin Typeface (Impallari Type, Rodrigo Fuenzalida — SIL OFL)
+
+enum CabinFont {
+    /// Registers the bundled variable font once per process (app and widget each have their own copy).
+    private static let registration: Void = {
+        guard let url = Bundle.main.url(forResource: "Cabin", withExtension: "ttf") else { return }
+        CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+    }()
+
+    private static let weightAxis = 2003265652 // 'wght'
+
+    static func uiFont(size: CGFloat, weight: Font.Weight) -> UIFont {
+        _ = registration
+        let value: CGFloat
+        switch weight {
+        case .ultraLight, .thin, .light, .regular: value = 400
+        case .medium: value = 500
+        case .semibold: value = 600
+        default: value = 700
+        }
+        let descriptor = UIFontDescriptor(fontAttributes: [
+            .name: "Cabin-Regular",
+            UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [weightAxis: value]
+        ])
+        let font = UIFont(descriptor: descriptor, size: size)
+        return font.familyName.hasPrefix("Cabin") ? font : UIFont.systemFont(ofSize: size, weight: .init(rawValue: (value - 400) / 600 * 0.3))
+    }
+}
+
+extension Font {
+    static func cabin(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        Font(CabinFont.uiFont(size: size, weight: weight) as CTFont)
+    }
+}
 
 enum Palette {
     struct AmbientColors {

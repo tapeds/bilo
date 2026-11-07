@@ -113,19 +113,19 @@ struct SafeToSpendBentoCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 5) {
                 Text("Safe to spend")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.cabin(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.muted)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(formatCurrency(safePerDay, code: currencyCode))
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(.cabin(size: 20, weight: .bold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.68)
                     Text("/ day")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.cabin(size: 11, weight: .medium))
                         .foregroundStyle(Palette.muted)
                 }
 
@@ -133,7 +133,7 @@ struct SafeToSpendBentoCard: View {
                     Image(systemName: statusIcon)
                         .font(.system(size: 10, weight: .bold))
                     Text(statusText)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.cabin(size: 11, weight: .medium))
                         .lineLimit(1)
                 }
                 .foregroundStyle(paceColor)
@@ -174,18 +174,18 @@ struct UpcomingBillsBentoCard: View {
             HStack {
                 HStack(spacing: 5) {
                     Text("Upcoming")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.cabin(size: 13, weight: .semibold))
                         .foregroundStyle(Palette.muted)
                 }
                 Spacer()
                 Text("\(billCount) due")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.cabin(size: 11, weight: .medium))
                     .foregroundStyle(Palette.muted)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(formatCurrency(totalDue, code: currencyCode))
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .font(.cabin(size: 20, weight: .bold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.68)
@@ -193,17 +193,17 @@ struct UpcomingBillsBentoCard: View {
                 if let earliestBill {
                     HStack(spacing: 4) {
                         Text("Next: \(earliestBill.title)")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.cabin(size: 11, weight: .medium))
                             .foregroundStyle(Palette.muted)
                             .lineLimit(1)
                         Text("· \(formatDueDate(earliestBill.dueDate))")
-                            .font(.system(size: 11, weight: .semibold))
+                            .font(.cabin(size: 11, weight: .semibold))
                             .foregroundStyle(Palette.accent)
                             .lineLimit(1)
                     }
                 } else {
                     Text("No bills due soon")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.cabin(size: 11, weight: .medium))
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)
                 }
@@ -253,7 +253,7 @@ struct CashFlowBentoCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Cash flow")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.cabin(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.muted)
                 Spacer()
                 if income > 0 {
@@ -261,14 +261,14 @@ struct CashFlowBentoCard: View {
                         Image(systemName: isPositive ? "arrow.up.right" : (netAmount < 0 ? "arrow.down.right" : "minus"))
                             .font(.system(size: 9, weight: .bold))
                         Text("\(savingsRate)% saved")
-                            .font(.system(size: 11, weight: .semibold, design: .rounded))
+                            .font(.cabin(size: 11, weight: .semibold))
                     }
                     .foregroundStyle(isPositive ? Palette.green : (netAmount < 0 ? Palette.coral : Palette.muted))
                 }
             }
 
             Text(netAmountText)
-                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .font(.cabin(size: 20, weight: .bold))
                 .foregroundStyle(netAmountColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.68)
@@ -278,12 +278,12 @@ struct CashFlowBentoCard: View {
 
             HStack {
                 Text("In \(formatCompact(income, code: currencyCode))")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.cabin(size: 10, weight: .semibold))
                     .foregroundStyle(income > 0 ? Palette.green : Palette.muted)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 Text("Out \(formatCompact(expenses, code: currencyCode))")
-                    .font(.system(size: 10, weight: .semibold))
+                    .font(.cabin(size: 10, weight: .semibold))
                     .foregroundStyle(expenses > 0 ? Palette.coral : Palette.muted)
                     .lineLimit(1)
             }
@@ -380,16 +380,16 @@ struct NetWorthBentoCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Net worth")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.cabin(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.muted)
                 Spacer()
                 Text("\(accountCount) \(accountCount == 1 ? "account" : "accounts")")
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.cabin(size: 11, weight: .medium))
                     .foregroundStyle(Palette.muted)
             }
 
             Text(formatCurrency(totalAssets, code: currencyCode))
-                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .font(.cabin(size: 20, weight: .bold))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.68)
@@ -515,11 +515,11 @@ struct TopCategoriesBentoCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Top spending")
-                    .font(.system(size: 15, weight: .semibold))
+                    .font(.cabin(size: 15, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                 Spacer()
                 Text(formatCurrency(totalExpenses, code: currencyCode))
-                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                    .font(.cabin(size: 14, weight: .semibold))
                     .foregroundStyle(Palette.muted)
             }
 
@@ -529,7 +529,7 @@ struct TopCategoriesBentoCard: View {
                         .font(.system(size: 14))
                         .foregroundStyle(Palette.muted)
                     Text("No expenses logged yet this cycle")
-                        .font(.system(size: 13, weight: .medium))
+                        .font(.cabin(size: 13, weight: .medium))
                         .foregroundStyle(Palette.muted)
                 }
                 .padding(.vertical, 8)
@@ -545,15 +545,15 @@ struct TopCategoriesBentoCard: View {
                                 .foregroundStyle(item.color)
                                 .frame(width: 14)
                             Text(item.name)
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.cabin(size: 13, weight: .medium))
                                 .foregroundStyle(Palette.ink)
                             Spacer()
                             HStack(spacing: 6) {
                                 Text("\(Int(round(item.percentage * 100)))%")
-                                    .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                    .font(.cabin(size: 12, weight: .semibold))
                                     .foregroundStyle(item.color)
                                 Text(formatCompact(item.amount, code: currencyCode))
-                                    .font(.system(size: 12, weight: .medium))
+                                    .font(.cabin(size: 12, weight: .medium))
                                     .foregroundStyle(Palette.muted)
                             }
                         }

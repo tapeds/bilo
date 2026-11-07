@@ -19,7 +19,6 @@ struct TransactionEditorSheet: View {
     @State private var account: String
     @State private var targetAccount: String
     @State private var category: String
-    @State private var note: String
     @State private var date: Date
     @State private var isRecurring: Bool
     @State private var showingDeleteAlert = false
@@ -32,7 +31,6 @@ struct TransactionEditorSheet: View {
         _kind = State(initialValue: transaction.type)
         _account = State(initialValue: transaction.accountName)
         _category = State(initialValue: transaction.categoryName)
-        _note = State(initialValue: transaction.note)
         _date = State(initialValue: transaction.date)
         _isRecurring = State(initialValue: transaction.isRecurring)
 
@@ -107,16 +105,16 @@ struct TransactionEditorSheet: View {
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Amount")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.cabin(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.muted)
                         Button { showingAmountEntry = true } label: {
                             HStack(spacing: 10) {
                                 Text(currencySymbol)
-                                    .font(.system(size: 16, weight: .semibold))
+                                    .font(.cabin(size: 16, weight: .semibold))
                                     .foregroundStyle(Palette.muted)
                                 let amtVal = Int(Double(amountText) ?? 0)
                                 Text(amtVal.formatted(.number.locale(Locale(identifier: "id_ID"))))
-                                    .font(.system(size: 20, weight: .semibold, design: .rounded))
+                                    .font(.cabin(size: 20, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
                                 Spacer()
                                 Image(systemName: "chevron.right")
@@ -138,32 +136,18 @@ struct TransactionEditorSheet: View {
 
                     if kind != "Transfer" {
                         categoryPickerSection
-                        labeledField("Title / Merchant", icon: "building.2", placeholder: "e.g. Groceries, Coffee", text: $title)
+                        labeledField("Title", icon: "building.2", placeholder: "e.g. Groceries, Coffee", text: $title)
                     }
 
                     dateSection
-                    labeledField("Note", icon: "text.alignleft", placeholder: "Optional note", text: $note)
 
                     if kind != "Transfer" {
                         Toggle("Recurring monthly", isOn: $isRecurring)
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.cabin(size: 15, weight: .medium))
                             .tint(Palette.accent)
                             .padding(14)
                             .biloCard(cornerRadius: 14)
                     }
-
-                    Button(action: saveChanges) {
-                        Text("Save Changes")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Palette.paper)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 52)
-                            .background(Palette.system, in: Capsule())
-                    }
-                    .buttonStyle(.biloSpring(scale: 0.96))
-                    .disabled(amountValue <= 0)
-                    .opacity(amountValue <= 0 ? 0.5 : 1)
-                    .padding(.top, 4)
 
                     Button {
                         showingDeleteAlert = true
@@ -172,7 +156,7 @@ struct TransactionEditorSheet: View {
                             Image(systemName: "trash")
                             Text("Delete Transaction")
                         }
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.cabin(size: 15, weight: .semibold))
                         .foregroundStyle(Palette.coral)
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
@@ -198,9 +182,15 @@ struct TransactionEditorSheet: View {
             .navigationTitle("Edit Transaction")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { dismiss() }
                         .foregroundStyle(Palette.ink)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Save") { saveChanges() }
+                        .font(.cabin(size: 16, weight: .semibold))
+                        .foregroundStyle(amountValue <= 0 ? Palette.muted : Palette.system)
+                        .disabled(amountValue <= 0)
                 }
             }
         }
@@ -229,7 +219,7 @@ struct TransactionEditorSheet: View {
                     }
                 } label: {
                     Text(opt)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.cabin(size: 14, weight: .semibold))
                         .foregroundStyle(kind == opt ? Palette.paper : Palette.ink)
                         .frame(maxWidth: .infinity)
                         .frame(height: 40)
@@ -243,7 +233,7 @@ struct TransactionEditorSheet: View {
     private var accountPickerSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(kind == "Income" ? "Deposit into" : "Paid from")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.cabin(size: 13, weight: .semibold))
                 .foregroundStyle(Palette.muted)
 
             Menu {
@@ -255,7 +245,7 @@ struct TransactionEditorSheet: View {
                     Image(systemName: "creditcard")
                         .foregroundStyle(Palette.accent)
                     Text(account.isEmpty ? "Select account" : account)
-                        .font(.system(size: 15, weight: .medium))
+                        .font(.cabin(size: 15, weight: .medium))
                         .foregroundStyle(Palette.ink)
                     Spacer()
                     Image(systemName: "chevron.up.chevron.down")
@@ -273,7 +263,7 @@ struct TransactionEditorSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("From account")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.cabin(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.muted)
                 Menu {
                     ForEach(scopedAccounts.map(\.name), id: \.self) { accName in
@@ -284,7 +274,7 @@ struct TransactionEditorSheet: View {
                         Image(systemName: "arrow.up.right.circle")
                             .foregroundStyle(Palette.coral)
                         Text(account)
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.cabin(size: 15, weight: .medium))
                             .foregroundStyle(Palette.ink)
                         Spacer()
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 12)).foregroundStyle(Palette.muted)
@@ -295,7 +285,7 @@ struct TransactionEditorSheet: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 Text("To account")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.cabin(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.muted)
                 Menu {
                     ForEach(scopedAccounts.filter { $0.name != account }.map(\.name), id: \.self) { accName in
@@ -306,7 +296,7 @@ struct TransactionEditorSheet: View {
                         Image(systemName: "arrow.down.left.circle")
                             .foregroundStyle(Palette.green)
                         Text(targetAccount.isEmpty ? "Select destination" : targetAccount)
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.cabin(size: 15, weight: .medium))
                             .foregroundStyle(Palette.ink)
                         Spacer()
                         Image(systemName: "chevron.up.chevron.down").font(.system(size: 12)).foregroundStyle(Palette.muted)
@@ -320,7 +310,7 @@ struct TransactionEditorSheet: View {
     private var categoryPickerSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Category")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.cabin(size: 13, weight: .semibold))
                 .foregroundStyle(Palette.muted)
 
             ScrollView(.horizontal, showsIndicators: false) {
@@ -335,7 +325,7 @@ struct TransactionEditorSheet: View {
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(isSelected ? Palette.paper : cat.color)
                                 Text(cat.name)
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.cabin(size: 13, weight: .semibold))
                                     .foregroundStyle(isSelected ? Palette.paper : Palette.ink)
                             }
                             .padding(.horizontal, 12)
@@ -355,7 +345,7 @@ struct TransactionEditorSheet: View {
     private var dateSection: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Date")
-                .font(.system(size: 13, weight: .semibold))
+                .font(.cabin(size: 13, weight: .semibold))
                 .foregroundStyle(Palette.muted)
 
             HStack {
@@ -375,13 +365,13 @@ struct TransactionEditorSheet: View {
     private func labeledField(_ title: String, icon: String, placeholder: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.cabin(size: 13, weight: .semibold))
                 .foregroundStyle(Palette.muted)
             HStack(spacing: 10) {
                 Image(systemName: icon)
                     .foregroundStyle(Palette.muted)
                 TextField(placeholder, text: text)
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.cabin(size: 15, weight: .medium))
                     .tint(Palette.accent)
             }
             .padding(.horizontal, 14)
@@ -401,7 +391,6 @@ struct TransactionEditorSheet: View {
         transaction.amount = amountValue
         transaction.type = kind
         transaction.accountName = account
-        transaction.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
         transaction.date = date
         transaction.isRecurring = (kind != "Transfer") ? isRecurring : false
 

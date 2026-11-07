@@ -32,7 +32,7 @@ struct ManageWorkspacesSheet: View {
                 VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("YOUR WORKSPACES")
-                            .font(.system(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
+                            .font(.cabin(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
 
                         VStack(spacing: 0) {
                             ForEach(sortedWorkspaces) { workspace in
@@ -54,7 +54,7 @@ struct ManageWorkspacesSheet: View {
                             Image(systemName: "plus.circle.fill")
                                 .font(.system(size: 18, weight: .semibold))
                             Text("New workspace")
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.cabin(size: 16, weight: .semibold))
                         }
                         .foregroundStyle(Palette.paper)
                         .frame(maxWidth: .infinity)
@@ -71,7 +71,7 @@ struct ManageWorkspacesSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.cabin(size: 16, weight: .semibold))
                         .foregroundStyle(Palette.system)
                 }
             }
@@ -124,12 +124,12 @@ struct ManageWorkspacesSheet: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             Text(workspace.name)
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.cabin(size: 16, weight: .semibold))
                                 .foregroundStyle(Palette.ink)
 
                             if workspace.isDefault {
                                 Text("DEFAULT")
-                                    .font(.system(size: 9, weight: .heavy))
+                                    .font(.cabin(size: 9, weight: .heavy))
                                     .tracking(0.6)
                                     .foregroundStyle(Palette.system)
                                     .padding(.horizontal, 6)
@@ -213,7 +213,7 @@ struct ManageWorkspacesSheet: View {
         } label: {
             HStack(spacing: 4) {
                 Text(workspace.currencyCode)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.cabin(size: 12, weight: .bold))
                 Image(systemName: "chevron.up.chevron.down")
                     .font(.system(size: 9, weight: .bold))
             }

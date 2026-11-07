@@ -200,7 +200,7 @@ struct MainTabView: View {
                                     .foregroundStyle(CategoryStyle.color(named: ws.colorName))
                             }
                             Text(activeWorkspace?.name ?? "Default")
-                                .font(.system(size: 24, weight: .bold, design: .rounded))
+                                .font(.cabin(size: 24, weight: .bold))
                             Image(systemName: "chevron.down").font(.system(size: 13, weight: .bold))
                         }
                         .foregroundStyle(Palette.ink)
@@ -209,7 +209,7 @@ struct MainTabView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     Text(selectedTab.rawValue)
-                        .font(.system(size: 20, weight: .bold, design: .rounded))
+                        .font(.cabin(size: 20, weight: .bold))
                         .foregroundStyle(Palette.ink)
                 }
             }
@@ -337,7 +337,7 @@ struct MainTabView: View {
             } else {
                 VStack(alignment: .leading, spacing: 16) {
                     Text("Your accounts")
-                        .font(.system(size: 18, weight: .semibold, design: .rounded))
+                        .font(.cabin(size: 18, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                         .padding(.top, 4)
 
@@ -358,9 +358,9 @@ struct MainTabView: View {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 7) {
                     Text("Total assets")
-                        .font(.system(size: 17, weight: .semibold)).foregroundStyle(Palette.muted)
+                        .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.muted)
                     Text(totalAssets, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
-                        .font(.system(size: 33, weight: .bold, design: .rounded)).tracking(-0.6).foregroundStyle(Palette.ink)
+                        .font(.cabin(size: 33, weight: .bold)).tracking(-0.6).foregroundStyle(Palette.ink)
                         .lineLimit(1).minimumScaleFactor(0.72)
                 }
                 Spacer(minLength: 4)
@@ -390,11 +390,15 @@ struct MainTabView: View {
     }
 
     private var cycleExpenses: Int {
-        Int(cycleTransactions.filter { $0.type == "Expense" }.reduce(0) { $0 + $1.amount }.rounded())
+        Int(cycleTransactions.filter {
+            $0.type == "Expense" && $0.title != "Balance adjustment" && $0.title != "Initial balance"
+        }.reduce(0) { $0 + $1.amount }.rounded())
     }
 
     private var cycleIncome: Int {
-        Int(cycleTransactions.filter { $0.type == "Income" }.reduce(0) { $0 + $1.amount }.rounded())
+        Int(cycleTransactions.filter {
+            $0.type == "Income" && $0.title != "Balance adjustment" && $0.title != "Initial balance"
+        }.reduce(0) { $0 + $1.amount }.rounded())
     }
 
     private var netCashFlow: Int { cycleIncome - cycleExpenses }
@@ -441,7 +445,9 @@ struct MainTabView: View {
     }
 
     private var topCategoryItems: [TopCategoryItem] {
-        let expensesList = cycleTransactions.filter { $0.type == "Expense" }
+        let expensesList = cycleTransactions.filter {
+            $0.type == "Expense" && $0.title != "Balance adjustment" && $0.title != "Initial balance"
+        }
         let total = expensesList.reduce(0.0) { $0 + $1.amount }
         guard total > 0 else { return [] }
 
@@ -557,7 +563,7 @@ struct MainTabView: View {
                 Image(systemName: tab.icon)
                     .font(.system(size: 18, weight: selectedTab == tab ? .semibold : .regular))
                 Text(tab.rawValue)
-                    .font(.system(size: 10, weight: selectedTab == tab ? .semibold : .medium))
+                    .font(.cabin(size: 10, weight: selectedTab == tab ? .semibold : .medium))
             }
             .foregroundStyle(selectedTab == tab ? Palette.ink : Palette.muted.opacity(0.70))
             .frame(maxWidth: .infinity)

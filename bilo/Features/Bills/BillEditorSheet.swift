@@ -74,10 +74,10 @@ struct BillEditorSheet: View {
                     // Title Input
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Bill Title")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.cabin(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.muted)
                         TextField("e.g. Internet, Gym membership", text: $title)
-                            .font(.system(size: 16, weight: .medium))
+                            .font(.cabin(size: 16, weight: .medium))
                             .tint(Palette.accent)
                             .padding(.horizontal, 14)
                             .frame(height: 48)
@@ -87,16 +87,16 @@ struct BillEditorSheet: View {
                     // Amount Input
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Amount")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.cabin(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.muted)
                         Button { showingAmountEntry = true } label: {
                             HStack(spacing: 10) {
                                 Text(currencySymbol)
-                                    .font(.system(size: 16, weight: .semibold))
+                                    .font(.cabin(size: 16, weight: .semibold))
                                     .foregroundStyle(Palette.muted)
                                 let amtVal = Int(amountText) ?? 0
                                 Text(amtVal.formatted(.number.locale(Locale(identifier: "id_ID"))))
-                                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                                    .font(.cabin(size: 16, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
                                 Spacer()
                                 Image(systemName: "chevron.right")
@@ -113,7 +113,7 @@ struct BillEditorSheet: View {
                     // Next Due Date
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Next Due Date")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.cabin(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.muted)
 
                         HStack {
@@ -138,7 +138,7 @@ struct BillEditorSheet: View {
                     // Frequency
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Frequency")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.cabin(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.muted)
 
                         HStack(spacing: 8) {
@@ -147,7 +147,7 @@ struct BillEditorSheet: View {
                                     frequency = opt
                                 } label: {
                                     Text(opt)
-                                        .font(.system(size: 14, weight: .semibold))
+                                        .font(.cabin(size: 14, weight: .semibold))
                                         .foregroundStyle(frequency == opt ? Palette.paper : Palette.ink)
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 42)
@@ -161,12 +161,12 @@ struct BillEditorSheet: View {
                     // Category Selector
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Category")
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.cabin(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.muted)
 
                         if scopedCategories.isEmpty {
                             Text("No categories yet. Create categories in Settings.")
-                                .font(.system(size: 13, weight: .medium))
+                                .font(.cabin(size: 13, weight: .medium))
                                 .foregroundStyle(Palette.muted)
                                 .padding(12)
                                 .biloCard(cornerRadius: 14)
@@ -185,7 +185,7 @@ struct BillEditorSheet: View {
                                                     .font(.system(size: 13, weight: .semibold))
                                                     .foregroundStyle(isSelected ? Palette.paper : tint)
                                                 Text(cat.name)
-                                                    .font(.system(size: 13, weight: .medium))
+                                                    .font(.cabin(size: 13, weight: .medium))
                                                     .foregroundStyle(isSelected ? Palette.paper : Palette.ink)
                                             }
                                             .padding(.horizontal, 13)
@@ -210,7 +210,7 @@ struct BillEditorSheet: View {
                     if !scopedAccounts.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Account")
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.cabin(size: 13, weight: .semibold))
                                 .foregroundStyle(Palette.muted)
 
                             ScrollView(.horizontal, showsIndicators: false) {
@@ -226,7 +226,7 @@ struct BillEditorSheet: View {
                                                     .font(.system(size: 12, weight: .semibold))
                                                     .foregroundStyle(isSelected ? Palette.paper : Palette.muted)
                                                 Text(acc.name)
-                                                    .font(.system(size: 13, weight: .medium))
+                                                    .font(.cabin(size: 13, weight: .medium))
                                                     .foregroundStyle(isSelected ? Palette.paper : Palette.ink)
                                             }
                                             .padding(.horizontal, 13)
@@ -246,28 +246,6 @@ struct BillEditorSheet: View {
 
                     Spacer(minLength: 10)
 
-                    // Save Changes Button
-                    Button(action: saveChanges) {
-                        Text("Save Changes")
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(Palette.paper)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 52)
-                            .background(
-                                LinearGradient(
-                                    colors: [Palette.system, Palette.system.opacity(0.88)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                in: Capsule()
-                            )
-                            .shadow(color: Color.white.opacity(0.18), radius: 10, y: 3)
-                    }
-                    .buttonStyle(.biloSpring(scale: 0.96))
-                    .disabled(trimmedTitle.isEmpty)
-                    .opacity(trimmedTitle.isEmpty ? 0.5 : 1)
-                    .padding(.top, 6)
-
                     // Delete Bill Button
                     Button {
                         showingDeleteAlert = true
@@ -276,7 +254,7 @@ struct BillEditorSheet: View {
                             Image(systemName: "trash")
                             Text("Delete Bill")
                         }
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.cabin(size: 15, weight: .semibold))
                         .foregroundStyle(Palette.coral)
                         .frame(maxWidth: .infinity)
                         .frame(height: 48)
@@ -302,9 +280,15 @@ struct BillEditorSheet: View {
             .navigationTitle("Edit Bill")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { dismiss() }
                         .foregroundStyle(Palette.ink)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Save") { saveChanges() }
+                        .font(.cabin(size: 16, weight: .semibold))
+                        .foregroundStyle(trimmedTitle.isEmpty ? Palette.muted : Palette.system)
+                        .disabled(trimmedTitle.isEmpty)
                 }
             }
         }

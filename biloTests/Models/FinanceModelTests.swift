@@ -22,7 +22,7 @@ struct FinanceModelTests {
         let preferences = FinancePreferences(cycleStartDay: 15, currencyCode: "JPY")
         let transaction = FinanceTransaction(
             title: "Lunch", amount: 12_500, type: "Expense", accountName: "Wallet",
-            categoryName: "Food", note: "Team lunch", date: timestamp, isRecurring: true, isSplit: true
+            categoryName: "Food", date: timestamp, isRecurring: true
         )
 
         #expect(category.name == "Food")
@@ -43,10 +43,8 @@ struct FinanceModelTests {
         #expect(transaction.type == "Expense")
         #expect(transaction.accountName == "Wallet")
         #expect(transaction.categoryName == "Food")
-        #expect(transaction.note == "Team lunch")
         #expect(transaction.date == timestamp)
         #expect(transaction.isRecurring)
-        #expect(transaction.isSplit)
     }
 
     @Test func modelDefaultsAreAccurate() {
@@ -70,9 +68,7 @@ struct FinanceModelTests {
             accountName: "Bank BCA",
             categoryName: "Salary"
         )
-        #expect(transaction.note == "")
         #expect(!transaction.isRecurring)
-        #expect(!transaction.isSplit)
     }
 
     @Test func schemaV1ContainsAllCoreModels() {

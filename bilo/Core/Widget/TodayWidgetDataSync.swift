@@ -17,7 +17,12 @@ extension TodayWidgetDataManager {
 
         // Today's total expense
         let todayExpenses = transactions
-            .filter { $0.type == "Expense" && calendar.isDateInToday($0.date) }
+            .filter {
+                $0.type == "Expense"
+                    && $0.title != "Balance adjustment"
+                    && $0.title != "Initial balance"
+                    && calendar.isDateInToday($0.date)
+            }
             .reduce(0.0) { $0 + $1.amount }
 
         // Cycle calculations for Safe-to-Spend
@@ -28,7 +33,11 @@ extension TodayWidgetDataManager {
         let cycleTransactions = transactions.filter {
             FinanceMonthCycle.contains($0.date, cycleStarting: cycleStart, startDay: startDay)
         }
-        let cycleExpenses = Int(cycleTransactions.filter { $0.type == "Expense" }.reduce(0.0) { $0 + $1.amount }.rounded())
+        let cycleExpenses = Int(cycleTransactions.filter {
+            $0.type == "Expense"
+                && $0.title != "Balance adjustment"
+                && $0.title != "Initial balance"
+        }.reduce(0.0) { $0 + $1.amount }.rounded())
         let totalBudget = categories.reduce(0) { $0 + $1.budget }
         let safePerDay = Double(max(totalBudget - cycleExpenses, 0) / daysRemaining)
 

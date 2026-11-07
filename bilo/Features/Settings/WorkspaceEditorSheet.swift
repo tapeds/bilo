@@ -37,9 +37,6 @@ struct WorkspaceEditorSheet: View {
                     iconSection
                     colorSection
                     currencySection
-
-                    saveButton
-                        .padding(.top, 10)
                 }
                 .padding(16)
             }
@@ -49,13 +46,15 @@ struct WorkspaceEditorSheet: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { dismiss() }
-                        .foregroundStyle(Palette.muted)
+                        .foregroundStyle(Palette.ink)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Save") { saveWorkspace() }
-                        .font(.system(size: 16, weight: .semibold))
+                    Button(isEditing ? "Save" : "Create") { saveWorkspace() }
+                        .font(.cabin(size: 16, weight: .semibold))
                         .foregroundStyle(canSave ? Palette.system : Palette.muted)
                         .disabled(!canSave)
+                        .accessibilityLabel(isEditing ? "Save changes" : "Create workspace")
+                        .accessibilityIdentifier("workspaceEditor.saveButton")
                 }
             }
             .onAppear {
@@ -91,10 +90,10 @@ struct WorkspaceEditorSheet: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Workspace Name" : name)
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.cabin(size: 18, weight: .bold))
                     .foregroundStyle(Palette.ink)
                 Text(selectedCurrency)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.cabin(size: 11, weight: .bold))
                     .foregroundStyle(Palette.paper)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
@@ -109,10 +108,10 @@ struct WorkspaceEditorSheet: View {
     private var nameSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("NAME")
-                .font(.system(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
+                .font(.cabin(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
 
             TextField("e.g. Japan trip", text: $name)
-                .font(.system(size: 16, weight: .medium))
+                .font(.cabin(size: 16, weight: .medium))
                 .foregroundStyle(Palette.ink)
                 .tint(previewColor)
                 .padding(.horizontal, 14)
@@ -124,7 +123,7 @@ struct WorkspaceEditorSheet: View {
     private var iconSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("ICON")
-                .font(.system(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
+                .font(.cabin(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
                 ForEach(availableIcons, id: \.self) { icon in
@@ -152,7 +151,7 @@ struct WorkspaceEditorSheet: View {
     private var colorSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("COLOR")
-                .font(.system(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
+                .font(.cabin(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
                 ForEach(CategoryStyle.colors) { option in
@@ -181,7 +180,7 @@ struct WorkspaceEditorSheet: View {
     private var currencySection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("CURRENCY")
-                .font(.system(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
+                .font(.cabin(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
 
             Menu {
                 ForEach(currencies, id: \.self) { curr in
@@ -198,7 +197,7 @@ struct WorkspaceEditorSheet: View {
             } label: {
                 HStack {
                     Text(selectedCurrency)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.cabin(size: 16, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                     Spacer()
                     Image(systemName: "chevron.up.chevron.down")
@@ -210,19 +209,6 @@ struct WorkspaceEditorSheet: View {
                 .biloCard(cornerRadius: 14)
             }
         }
-    }
-
-    private var saveButton: some View {
-        Button(action: saveWorkspace) {
-            Text(isEditing ? "Save changes" : "Create workspace")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Palette.paper)
-                .frame(maxWidth: .infinity)
-                .frame(height: 52)
-                .background(canSave ? previewColor : Palette.muted, in: Capsule())
-        }
-        .buttonStyle(.biloSpring(scale: 0.98))
-        .disabled(!canSave)
     }
 
     private func saveWorkspace() {

@@ -65,23 +65,45 @@ struct ActivityView: View {
 
     private var entries: [ActivityEntry] {
         scopedTransactions.map { transaction in
+            let isInitialBalance = transaction.title == "Initial balance"
+            let isBalanceAdjustment = transaction.title == "Balance adjustment"
+
             let kind: ActivityKind = switch transaction.type {
             case "Income": .income
             case "Transfer": .transfer
             default: .expense
             }
             let category = scopedCategories.first { $0.name == transaction.categoryName }
+
+            let symbol: String
+            let tint: Color
+            let displayCategory: String
+
+            if isInitialBalance {
+                symbol = "slider.horizontal.3"
+                tint = Palette.muted
+                displayCategory = "Initial balance"
+            } else if isBalanceAdjustment {
+                symbol = "slider.horizontal.3"
+                tint = Palette.muted
+                displayCategory = "Adjustment"
+            } else {
+                symbol = category?.icon ?? "tag.fill"
+                tint = CategoryStyle.color(named: category?.colorName, categoryName: transaction.categoryName)
+                displayCategory = transaction.categoryName
+            }
+
             return ActivityEntry(
                 transaction: transaction,
                 title: transaction.title,
-                category: transaction.categoryName,
+                category: displayCategory,
                 account: transaction.accountName,
                 date: transaction.date,
                 amount: transaction.amount,
                 currencyCode: currencyCode,
                 kind: kind,
-                symbol: category?.icon ?? "tag.fill",
-                tint: CategoryStyle.color(named: category?.colorName, categoryName: transaction.categoryName)
+                symbol: symbol,
+                tint: tint
             )
         }
     }
@@ -100,7 +122,7 @@ struct ActivityView: View {
         let groups = Dictionary(grouping: filteredEntries) { Calendar.current.startOfDay(for: $0.date) }
         return groups.keys.sorted(by: >).map { ActivityDayGroup(date: $0, entries: groups[$0] ?? []) }
     }
-    private var categories: [String] { ["All categories"] + Array(Set(entries.map(\.category))).sorted() }
+    private var categories: [String] { ["All categories"] + Array(Set(entries.map(\.category).filter { !$0.isEmpty })).sorted() }
     private var accounts: [String] { ["All accounts"] + Array(Set(entries.map(\.account))).sorted() }
 
     var body: some View {
@@ -116,11 +138,11 @@ struct ActivityView: View {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text(group.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                                    .font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.muted)
+                                    .font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.muted)
                                 Spacer()
                                 let dailyExpenses = group.entries.filter { $0.kind == .expense }.reduce(0) { $0 + $1.amount }
                                 Text("− \(dailyExpenses, format: .currency(code: currencyCode).precision(.fractionLength(0)))")
-                                    .font(.system(size: 14, weight: .semibold, design: .rounded))
+                                    .font(.cabin(size: 14, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
                                     .padding(.horizontal, 10).padding(.vertical, 6)
                                     .background(Palette.line, in: Capsule())
@@ -160,7 +182,7 @@ struct ActivityView: View {
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 12, weight: .bold))
                         }
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(.cabin(size: 17, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
@@ -226,7 +248,7 @@ struct ActivityView: View {
                 showingDatePicker = true
             } label: {
                 Text(compactCycleTitle)
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .font(.cabin(size: 13, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(Palette.ink)
@@ -293,7 +315,7 @@ struct ActivityView: View {
                 Text(title).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
             }
-            .font(.system(size: 14, weight: .medium))
+            .font(.cabin(size: 14, weight: .medium))
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 11).padding(.vertical, 10)
             .background(Palette.card, in: Capsule())
@@ -326,11 +348,11 @@ private struct ActivityTotal: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
+            Text(title).font(.cabin(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
             HStack(spacing: 6) {
                 Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(color)
                 Text(amount, format: .currency(code: currencyCode).precision(.fractionLength(0)))
-                    .font(.system(size: 17, weight: .semibold, design: .rounded)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
+                    .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -362,12 +384,15 @@ private struct ActivityEntryRow: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(entry.title).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text("\(entry.category) · \(entry.account)").font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
+                Text(entry.title).font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
+                let subtitle = entry.category.isEmpty
+                    ? entry.account
+                    : (entry.account.isEmpty ? entry.category : "\(entry.category) · \(entry.account)")
+                Text(subtitle).font(.cabin(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 5)
             Text("\(entry.kind == .income ? "+" : entry.kind == .transfer ? "↔" : "−") \(entry.amount, format: .currency(code: entry.currencyCode).precision(.fractionLength(0)))")
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .font(.cabin(size: 14, weight: .semibold))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1).minimumScaleFactor(0.75)
         }

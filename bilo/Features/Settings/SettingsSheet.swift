@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UniformTypeIdentifiers
 
 struct SettingsSheet: View {
     @Environment(\.dismiss) private var dismiss
@@ -10,6 +11,12 @@ struct SettingsSheet: View {
 
     @State private var showingWorkspaceManager = false
     @State private var showingResetAlert = false
+    @State private var showingCSVExporter = false
+    @State private var showingCSVImporter = false
+    @State private var exportDocument = CSVTransactionDocument()
+    @State private var csvStatusAlertTitle = ""
+    @State private var csvStatusAlertMessage = ""
+    @State private var showingCSVStatusAlert = false
 
     private var activeWorkspace: FinanceWorkspace? {
         WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
@@ -40,12 +47,9 @@ struct SettingsSheet: View {
 
                 currencyPickerSection
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Monthly cycle").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.muted)
+                    Text("Monthly cycle").font(.cabin(size: 14, weight: .semibold)).foregroundStyle(Palette.muted)
                     HStack {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Month starts on").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.ink)
-                            Text("Used by activity and bills calendar").font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.muted)
-                        }
+                        Text("Month starts on").font(.cabin(size: 14, weight: .semibold)).foregroundStyle(Palette.ink)
                         Spacer()
                         Picker("Month starts on", selection: Binding(get: { monthStartDay }, set: updateCycleDay)) {
                             ForEach(1...31, id: \.self) { day in Text("\(day)").tag(day) }
@@ -58,6 +62,29 @@ struct SettingsSheet: View {
                 .biloCard(cornerRadius: 16)
 
                 Button {
+                    exportDocument = CSVTransactionDocument(csvText: TransactionCSVService.exportCSV(from: modelContext))
+                    showingCSVExporter = true
+                } label: {
+                    settingsRow(
+                        "Export transactions (CSV)",
+                        icon: "square.and.arrow.up"
+                    )
+                }
+                .buttonStyle(.biloSpring(scale: 0.98))
+                .accessibilityIdentifier("settings.exportCSVButton")
+
+                Button {
+                    showingCSVImporter = true
+                } label: {
+                    settingsRow(
+                        "Import transactions (CSV)",
+                        icon: "square.and.arrow.down"
+                    )
+                }
+                .buttonStyle(.biloSpring(scale: 0.98))
+                .accessibilityIdentifier("settings.importCSVButton")
+
+                Button {
                     showingResetAlert = true
                 } label: {
                     HStack(spacing: 13) {
@@ -66,14 +93,9 @@ struct SettingsSheet: View {
                             .foregroundStyle(Palette.coral)
                             .frame(width: 36, height: 36)
                             .background(Palette.coral.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Reset all data")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Palette.coral)
-                            Text("Permanently delete everything and start fresh")
-                                .font(.system(size: 12, weight: .medium))
-                                .foregroundStyle(Palette.muted)
-                        }
+                        Text("Reset all data")
+                            .font(.cabin(size: 15, weight: .semibold))
+                            .foregroundStyle(Palette.coral)
                         Spacer()
                     }
                     .padding(13)
@@ -83,7 +105,7 @@ struct SettingsSheet: View {
                 .accessibilityIdentifier("settings.resetAllDataButton")
 
                 Text("Inspired by Basil from Swapnil Bapat")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.cabin(size: 12, weight: .medium))
                     .foregroundStyle(Palette.muted)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
@@ -96,7 +118,13 @@ struct SettingsSheet: View {
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() }.foregroundStyle(Palette.ink) } }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Done") { dismiss() }
+                        .font(.cabin(size: 16, weight: .semibold))
+                        .foregroundStyle(Palette.system)
+                }
+            }
             .alert("Reset All Data?", isPresented: $showingResetAlert) {
                 Button("Delete Everything", role: .destructive) {
                     FinanceSyncCoordinator.resetAllData(in: modelContext)
@@ -105,6 +133,30 @@ struct SettingsSheet: View {
                 Button("Cancel", role: .cancel) { }
             } message: {
                 Text("This will permanently delete all transactions, accounts, categories, and bills, and reset preferences to default. This action cannot be undone.")
+            }
+            .alert(csvStatusAlertTitle, isPresented: $showingCSVStatusAlert) {
+                Button("OK", role: .cancel) { }
+            } message: {
+                Text(csvStatusAlertMessage)
+            }
+            .fileExporter(
+                isPresented: $showingCSVExporter,
+                document: exportDocument,
+                contentType: .commaSeparatedText,
+                defaultFilename: TransactionCSVService.defaultExportFilename()
+            ) { result in
+                if case .failure(let error) = result {
+                    csvStatusAlertTitle = "Export Failed"
+                    csvStatusAlertMessage = error.localizedDescription
+                    showingCSVStatusAlert = true
+                }
+            }
+            .fileImporter(
+                isPresented: $showingCSVImporter,
+                allowedContentTypes: [.commaSeparatedText, .plainText],
+                allowsMultipleSelection: false
+            ) { result in
+                handleCSVImport(result)
             }
             .sheet(isPresented: $showingWorkspaceManager) {
                 ManageWorkspacesSheet()
@@ -143,15 +195,15 @@ struct SettingsSheet: View {
                     .background(Palette.accent.opacity(0.24), in: RoundedRectangle(cornerRadius: 12))
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Currency")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.cabin(size: 15, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                     HStack(spacing: 4) {
                         Text(currencyCode)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.cabin(size: 12, weight: .semibold))
                             .foregroundStyle(Palette.system)
                         if let active = activeWorkspace {
                             Text("· \(active.name)")
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.cabin(size: 12, weight: .medium))
                                 .foregroundStyle(Palette.muted)
                         }
                     }
@@ -201,14 +253,63 @@ struct SettingsSheet: View {
         FinanceSyncCoordinator.saveAndSync(modelContext)
     }
 
+    private func handleCSVImport(_ result: Result<[URL], Error>) {
+        switch result {
+        case .failure(let error):
+            csvStatusAlertTitle = "Import Failed"
+            csvStatusAlertMessage = error.localizedDescription
+            showingCSVStatusAlert = true
+        case .success(let urls):
+            guard let url = urls.first else { return }
+            let didStartAccessing = url.startAccessingSecurityScopedResource()
+            defer {
+                if didStartAccessing {
+                    url.stopAccessingSecurityScopedResource()
+                }
+            }
+
+            do {
+                let data = try Data(contentsOf: url)
+                guard let csvText = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
+                    csvStatusAlertTitle = "Import Failed"
+                    csvStatusAlertMessage = "Could not decode the selected CSV file."
+                    showingCSVStatusAlert = true
+                    return
+                }
+
+                let summary = TransactionCSVService.importCSV(csvText, into: modelContext)
+                csvStatusAlertTitle = "Import Complete"
+                var lines = ["Imported \(summary.importedCount) transaction\(summary.importedCount == 1 ? "" : "s")."]
+                if summary.skippedCount > 0 {
+                    lines.append("Skipped \(summary.skippedCount) duplicate or invalid row\(summary.skippedCount == 1 ? "" : "s").")
+                }
+                if summary.createdWorkspacesCount > 0 {
+                    lines.append("Created \(summary.createdWorkspacesCount) new workspace\(summary.createdWorkspacesCount == 1 ? "" : "s").")
+                }
+                if summary.createdAccountsCount > 0 {
+                    lines.append("Created \(summary.createdAccountsCount) new account\(summary.createdAccountsCount == 1 ? "" : "s").")
+                }
+                if summary.createdCategoriesCount > 0 {
+                    lines.append("Created \(summary.createdCategoriesCount) new categor\(summary.createdCategoriesCount == 1 ? "y" : "ies").")
+                }
+                csvStatusAlertMessage = lines.joined(separator: "\n")
+                showingCSVStatusAlert = true
+            } catch {
+                csvStatusAlertTitle = "Import Failed"
+                csvStatusAlertMessage = error.localizedDescription
+                showingCSVStatusAlert = true
+            }
+        }
+    }
+
     private func settingsRow(_ title: String, detail: String = "", icon: String) -> some View {
         HStack(spacing: 13) {
             Image(systemName: icon).font(.system(size: 16, weight: .medium)).foregroundStyle(Palette.system)
                 .frame(width: 36, height: 36).background(Palette.accent.opacity(0.24), in: RoundedRectangle(cornerRadius: 12))
             VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.ink)
+                Text(title).font(.cabin(size: 15, weight: .semibold)).foregroundStyle(Palette.ink)
                 if !detail.isEmpty {
-                    Text(detail).font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.muted)
+                    Text(detail).font(.cabin(size: 12, weight: .medium)).foregroundStyle(Palette.muted)
                 }
             }
             Spacer()

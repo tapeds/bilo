@@ -242,4 +242,131 @@ struct FinanceSyncCoordinatorTests {
         #expect(preferences.first?.cycleStartDay == 1)
         #expect(preferences.first?.currencyCode == "IDR")
     }
+
+    @Test func createAccountWithInitialBalanceCreatesActivityAndSetsBalance() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+
+        let account = FinanceSyncCoordinator.createAccount(
+            name: "BCA Checking",
+            kind: "Bank",
+            initialBalance: 5_000_000,
+            colorName: "blue",
+            workspaceId: nil,
+            in: context
+        )
+
+        #expect(account.balance == 5_000_000)
+
+        let txs = try context.fetch(FetchDescriptor<FinanceTransaction>())
+        #expect(txs.count == 1)
+        let initialTx = try #require(txs.first)
+        #expect(initialTx.title == "Initial balance")
+        #expect(initialTx.amount == 5_000_000)
+        #expect(initialTx.type == "Income")
+        #expect(initialTx.accountName == "BCA Checking")
+        #expect(initialTx.categoryName == "")
+    }
+
+    @Test func createAccountWithZeroBalanceCreatesNoActivity() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+
+        let account = FinanceSyncCoordinator.createAccount(
+            name: "Empty Wallet",
+            kind: "Cash",
+            initialBalance: 0,
+            colorName: "gray",
+            workspaceId: nil,
+            in: context
+        )
+
+        #expect(account.balance == 0)
+
+        let txs = try context.fetch(FetchDescriptor<FinanceTransaction>())
+        #expect(txs.isEmpty)
+    }
+
+    @Test func adjustAccountBalancePositiveCreatesIncomeAdjustment() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+
+        let account = FinanceAccount(name: "Savings", kind: "Bank", balance: 1_000_000)
+        context.insert(account)
+        try context.save()
+
+        FinanceSyncCoordinator.adjustAccountBalance(
+            account: account,
+            newBalance: 1_500_000,
+            workspaceId: nil,
+            in: context
+        )
+
+        #expect(account.balance == 1_500_000)
+
+        let txs = try context.fetch(FetchDescriptor<FinanceTransaction>())
+        #expect(txs.count == 1)
+        let adjTx = try #require(txs.first)
+        #expect(adjTx.title == "Balance adjustment")
+        #expect(adjTx.amount == 500_000)
+        #expect(adjTx.type == "Income")
+        #expect(adjTx.accountName == "Savings")
+        #expect(adjTx.categoryName == "")
+
+        // Verify reversing the adjustment reverts the balance
+        FinanceSyncCoordinator.reverseBalanceChange(for: adjTx, in: context)
+        #expect(account.balance == 1_000_000)
+    }
+
+    @Test func adjustAccountBalanceNegativeCreatesExpenseAdjustment() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+
+        let account = FinanceAccount(name: "Savings", kind: "Bank", balance: 1_000_000)
+        context.insert(account)
+        try context.save()
+
+        FinanceSyncCoordinator.adjustAccountBalance(
+            account: account,
+            newBalance: 800_000,
+            workspaceId: nil,
+            in: context
+        )
+
+        #expect(account.balance == 800_000)
+
+        let txs = try context.fetch(FetchDescriptor<FinanceTransaction>())
+        #expect(txs.count == 1)
+        let adjTx = try #require(txs.first)
+        #expect(adjTx.title == "Balance adjustment")
+        #expect(adjTx.amount == 200_000)
+        #expect(adjTx.type == "Expense")
+        #expect(adjTx.accountName == "Savings")
+        #expect(adjTx.categoryName == "")
+
+        // Verify reversing the adjustment reverts the balance
+        FinanceSyncCoordinator.reverseBalanceChange(for: adjTx, in: context)
+        #expect(account.balance == 1_000_000)
+    }
+
+    @Test func adjustAccountBalanceSameBalanceDoesNothing() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+
+        let account = FinanceAccount(name: "Savings", kind: "Bank", balance: 1_000_000)
+        context.insert(account)
+        try context.save()
+
+        FinanceSyncCoordinator.adjustAccountBalance(
+            account: account,
+            newBalance: 1_000_000,
+            workspaceId: nil,
+            in: context
+        )
+
+        #expect(account.balance == 1_000_000)
+
+        let txs = try context.fetch(FetchDescriptor<FinanceTransaction>())
+        #expect(txs.isEmpty)
+    }
 }

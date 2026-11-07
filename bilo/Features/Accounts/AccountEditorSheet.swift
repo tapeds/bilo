@@ -60,12 +60,12 @@ struct AccountEditorSheet: View {
                 VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 8) {
                     Text("Type")
-                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.muted)
+                        .font(.cabin(size: 14, weight: .medium)).foregroundStyle(Palette.muted)
                     HStack(spacing: 8) {
                         ForEach(["Bank", "E-wallet", "Cash"], id: \.self) { option in
                             Button { kind = option } label: {
                                 Text(option)
-                                    .font(.system(size: 15, weight: .semibold))
+                                    .font(.cabin(size: 15, weight: .semibold))
                                     .foregroundStyle(kind == option ? Palette.paper : Palette.ink)
                                     .frame(maxWidth: .infinity).frame(height: 44)
                                     .background(kind == option ? Palette.system : Palette.card, in: Capsule())
@@ -77,21 +77,21 @@ struct AccountEditorSheet: View {
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Account name")
-                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.muted)
+                        .font(.cabin(size: 14, weight: .medium)).foregroundStyle(Palette.muted)
                     TextField("e.g. Main bank", text: $name)
-                        .font(.system(size: 18, weight: .medium))
+                        .font(.cabin(size: 18, weight: .medium))
                         .padding(.horizontal, 14).frame(height: 50)
                         .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Current balance")
-                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.muted)
+                        .font(.cabin(size: 14, weight: .medium)).foregroundStyle(Palette.muted)
                     Button { showingBalanceEntry = true } label: {
                         HStack(spacing: 10) {
-                            Text(currencySymbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.muted)
+                            Text(currencySymbol).font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.muted)
                             Text(Int(balanceText)?.formatted(.number.locale(Locale(identifier: "id_ID"))) ?? "0")
-                                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                                .font(.cabin(size: 18, weight: .semibold))
                                 .foregroundStyle(Palette.ink)
                             Spacer()
                             Image(systemName: "chevron.right").font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.muted)
@@ -104,7 +104,7 @@ struct AccountEditorSheet: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Color")
-                        .font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.muted)
+                        .font(.cabin(size: 14, weight: .medium)).foregroundStyle(Palette.muted)
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 6), spacing: 14) {
                         ForEach(CategoryStyle.colors) { option in
                             Button { colorName = option.name } label: {
@@ -126,32 +126,6 @@ struct AccountEditorSheet: View {
 
                 Spacer(minLength: 0)
 
-                Button {
-                    if let account {
-                        let oldName = account.name
-                        account.name = trimmedName
-                        account.kind = kind
-                        account.balance = Int(balanceText) ?? 0
-                        account.colorName = colorName
-                        if oldName != trimmedName {
-                            FinanceSyncCoordinator.cascadeAccountRename(from: oldName, to: trimmedName, in: modelContext)
-                        }
-                    } else {
-                        modelContext.insert(FinanceAccount(name: trimmedName, kind: kind, balance: Int(balanceText) ?? 0, colorName: colorName, workspaceId: targetWorkspace?.id))
-                    }
-                    FinanceSyncCoordinator.saveAndSync(modelContext)
-                    dismiss()
-                } label: {
-                    Text(account == nil ? "Add account" : "Save changes")
-                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.paper)
-                        .frame(maxWidth: .infinity).frame(height: 52)
-                        .background(Palette.system, in: Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("accountEditor.saveButton")
-                .disabled(trimmedName.isEmpty)
-                .opacity(trimmedName.isEmpty ? 0.55 : 1)
-
                 if let account {
                     Button {
                         showingDeleteAlert = true
@@ -160,7 +134,7 @@ struct AccountEditorSheet: View {
                             Image(systemName: "trash")
                             Text("Delete Account")
                         }
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.cabin(size: 15, weight: .semibold))
                         .foregroundStyle(Palette.coral)
                         .frame(maxWidth: .infinity).frame(height: 48)
                         .background(Palette.coral.opacity(0.12), in: Capsule())
@@ -185,7 +159,21 @@ struct AccountEditorSheet: View {
         .background(Palette.paper.ignoresSafeArea())
         .navigationTitle(account == nil ? "New account" : "Edit account")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Cancel") { dismiss() }.foregroundStyle(Palette.ink) } }
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Cancel") { dismiss() }
+                    .foregroundStyle(Palette.ink)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button(account == nil ? "Add" : "Save") {
+                    saveAccount()
+                }
+                .font(.cabin(size: 16, weight: .semibold))
+                .foregroundStyle(trimmedName.isEmpty ? Palette.muted : Palette.system)
+                .disabled(trimmedName.isEmpty)
+                .accessibilityIdentifier("accountEditor.saveButton")
+            }
+        }
     }
         .foregroundStyle(Palette.ink)
         .presentationDetents([.large])
@@ -194,6 +182,38 @@ struct AccountEditorSheet: View {
         .sheet(isPresented: $showingBalanceEntry) {
             BalanceEntrySheet(balanceText: $balanceText, currencySymbol: currencySymbol)
         }
+    }
+
+    private func saveAccount() {
+        guard !trimmedName.isEmpty else { return }
+        let targetBalance = Int(balanceText) ?? 0
+
+        if let account {
+            let oldName = account.name
+            account.name = trimmedName
+            account.kind = kind
+            account.colorName = colorName
+            if oldName != trimmedName {
+                FinanceSyncCoordinator.cascadeAccountRename(from: oldName, to: trimmedName, in: modelContext)
+            }
+            FinanceSyncCoordinator.adjustAccountBalance(
+                account: account,
+                newBalance: targetBalance,
+                workspaceId: targetWorkspace?.id,
+                in: modelContext
+            )
+        } else {
+            _ = FinanceSyncCoordinator.createAccount(
+                name: trimmedName,
+                kind: kind,
+                initialBalance: targetBalance,
+                colorName: colorName,
+                workspaceId: targetWorkspace?.id,
+                in: modelContext
+            )
+        }
+        FinanceSyncCoordinator.saveAndSync(modelContext)
+        dismiss()
     }
 
     private func deleteAccount(_ acc: FinanceAccount) {

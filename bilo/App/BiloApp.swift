@@ -7,6 +7,7 @@
 
 import SwiftUI
 import SwiftData
+import UIKit
 
 @main
 struct BiloApp: App {
@@ -27,6 +28,7 @@ struct BiloApp: App {
     }()
 
     init() {
+        Self.applyCabinAppearance()
         if ProcessInfo.processInfo.arguments.contains("--ui-testing"),
            let bundleIdentifier = Bundle.main.bundleIdentifier {
             UserDefaults.standard.removePersistentDomain(forName: bundleIdentifier)
@@ -47,5 +49,25 @@ struct BiloApp: App {
                 TodayWidgetDataManager.shared.update(from: sharedModelContainer.mainContext)
             }
         }
+    }
+
+    /// Applies the Cabin typeface to native navigation bar titles and bar buttons.
+    private static func applyCabinAppearance() {
+        let appearance = UINavigationBarAppearance()
+        appearance.configureWithDefaultBackground()
+        appearance.titleTextAttributes = [.font: CabinFont.uiFont(size: 17, weight: .semibold)]
+        appearance.largeTitleTextAttributes = [.font: CabinFont.uiFont(size: 34, weight: .bold)]
+
+        let buttonAttributes: [NSAttributedString.Key: Any] = [.font: CabinFont.uiFont(size: 16, weight: .medium)]
+        let buttonAppearance = UIBarButtonItemAppearance(style: .plain)
+        buttonAppearance.normal.titleTextAttributes = buttonAttributes
+        buttonAppearance.highlighted.titleTextAttributes = buttonAttributes
+        buttonAppearance.disabled.titleTextAttributes = buttonAttributes
+        appearance.buttonAppearance = buttonAppearance
+        appearance.doneButtonAppearance = buttonAppearance
+
+        UINavigationBar.appearance().standardAppearance = appearance
+        UINavigationBar.appearance().scrollEdgeAppearance = appearance
+        UINavigationBar.appearance().compactAppearance = appearance
     }
 }

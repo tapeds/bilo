@@ -37,7 +37,10 @@ struct BudgetCycleCard: View {
     private var daysRemaining: Int { max(cycleLength - elapsedDays, 0) }
     private var cycleExpenses: [FinanceTransaction] {
         scopedTransactions.filter {
-            $0.type == "Expense" && FinanceMonthCycle.contains($0.date, cycleStarting: cycleStart, startDay: startDay)
+            $0.type == "Expense"
+                && $0.title != "Balance adjustment"
+                && $0.title != "Initial balance"
+                && FinanceMonthCycle.contains($0.date, cycleStarting: cycleStart, startDay: startDay)
         }
     }
     private var dailySpending: [Int] {
@@ -122,29 +125,29 @@ struct BudgetCycleCard: View {
         VStack(alignment: .leading, spacing: 13) {
             HStack {
                 Text(FinanceMonthCycle.title(for: cycleStart, startDay: startDay))
-                    .font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
+                    .font(.cabin(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
                 Spacer()
                 Text(activeBudgetCount > 0 ? "\(overPaceCount) of \(activeBudgetCount) over pace" : "No budgets")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.cabin(size: 12, weight: .medium))
                     .foregroundStyle(overPaceCount > 0 ? statusColor : Palette.muted)
             }
             VStack(alignment: .leading, spacing: 4) {
                 Text(statusTitle)
-                    .font(.system(size: 17, weight: .semibold)).foregroundStyle(statusColor)
+                    .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(statusColor)
                 Text(spent, format: .currency(code: currencyCode).precision(.fractionLength(0)))
-                    .font(.system(size: 33, weight: .bold, design: .rounded)).tracking(-0.8).foregroundStyle(Palette.ink)
+                    .font(.cabin(size: 33, weight: .bold)).tracking(-0.8).foregroundStyle(Palette.ink)
                 HStack(spacing: 5) {
                     Text("of \(budgetLimit, format: .currency(code: currencyCode).precision(.fractionLength(0))) total budget")
-                        .font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
+                        .font(.cabin(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
                     if budgetLimit > 0 && overPace > 0 {
                         Text("·")
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.cabin(size: 13, weight: .medium))
                             .foregroundStyle(Palette.muted.opacity(0.6))
                         HStack(spacing: 3) {
                             Image(systemName: "arrow.up.right")
                                 .font(.system(size: 10, weight: .bold))
                             Text("\(overPace.formatted(.currency(code: currencyCode).precision(.fractionLength(0)))) ahead")
-                                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                                .font(.cabin(size: 12, weight: .semibold))
                         }
                         .foregroundStyle(paceStatus.color)
                     }
@@ -161,7 +164,7 @@ struct BudgetCycleCard: View {
                 .padding(.top, 4)
             } else {
                 Text("Add budgets to your categories in settings to see your monthly plan.")
-                    .font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.muted)
+                    .font(.cabin(size: 14, weight: .medium)).foregroundStyle(Palette.muted)
                     .padding(.vertical, 18)
             }
             HStack(spacing: 0) {
@@ -170,9 +173,9 @@ struct BudgetCycleCard: View {
                 metric(title: "Daily average", formattedText: formatCompactCurrency(dailyAverage), tint: Palette.ink)
                 metricDivider
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("Days left").font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.muted)
+                    Text("Days left").font(.cabin(size: 11, weight: .bold)).foregroundStyle(Palette.muted)
                     Text(formatCompactNumber(daysRemaining))
-                        .font(.system(size: 17, weight: .semibold, design: .rounded))
+                        .font(.cabin(size: 17, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                 }.frame(maxWidth: .infinity, alignment: .leading)
@@ -225,9 +228,9 @@ struct BudgetCycleCard: View {
 
     private func metric(title: String, formattedText: String, tint: Color) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.system(size: 11, weight: .bold)).foregroundStyle(Palette.muted)
+            Text(title).font(.cabin(size: 11, weight: .bold)).foregroundStyle(Palette.muted)
             Text(formattedText)
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .font(.cabin(size: 17, weight: .semibold))
                 .foregroundStyle(tint)
                 .lineLimit(1)
         }.frame(maxWidth: .infinity, alignment: .leading)

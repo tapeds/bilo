@@ -34,7 +34,7 @@ struct BalanceEntrySheet: View {
                 roundButton("xmark", label: "Cancel") { dismiss() }
                 Spacer()
                 Text(title)
-                    .font(.system(size: 19, weight: .semibold))
+                    .font(.cabin(size: 19, weight: .semibold))
                 Spacer()
                 Color.clear.frame(width: 46, height: 46)
             }
@@ -43,10 +43,10 @@ struct BalanceEntrySheet: View {
 
             Spacer(minLength: 18)
             Text(subtitle)
-                .font(.system(size: 15, weight: .medium))
+                .font(.cabin(size: 15, weight: .medium))
                 .foregroundStyle(Palette.muted)
             Text("\(currencySymbol) \(formattedAmount)")
-                .font(.system(size: 49, weight: .semibold, design: .rounded))
+                .font(.cabin(size: 49, weight: .semibold))
                 .tracking(-1.2)
                 .lineLimit(1).minimumScaleFactor(0.55)
                 .contentTransition(.numericText())
@@ -56,17 +56,18 @@ struct BalanceEntrySheet: View {
 
             numberPad
                 .padding(.horizontal, 16)
+
             Button {
                 balanceText = amount
                 dismiss()
             } label: {
                 Text(buttonTitle)
-                    .font(.system(size: 19, weight: .semibold))
+                    .font(.cabin(size: 19, weight: .semibold))
                     .foregroundStyle(Palette.paper)
                     .frame(maxWidth: .infinity).frame(height: 56)
                     .background(Palette.system, in: Capsule())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.biloSpring(scale: 0.96))
             .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 20)
         }
         .foregroundStyle(Palette.ink)
@@ -88,7 +89,7 @@ struct BalanceEntrySheet: View {
                             if key == "delete.left" {
                                 Image(systemName: "delete.left").font(.system(size: 23, weight: .medium))
                             } else {
-                                Text(key).font(.system(size: 29, weight: .medium, design: .rounded))
+                                Text(key).font(.cabin(size: 29, weight: .medium))
                             }
                         }
                         .foregroundStyle(Palette.ink)
@@ -120,7 +121,8 @@ struct BalanceEntrySheet: View {
                 .background(Palette.card, in: Circle())
                 .overlay(Circle().stroke(Palette.line.opacity(0.7), lineWidth: 1))
         }
-        .buttonStyle(.plain).accessibilityLabel(label)
+        .buttonStyle(.biloSpring(scale: 0.92))
+        .accessibilityLabel(label)
     }
 }
 

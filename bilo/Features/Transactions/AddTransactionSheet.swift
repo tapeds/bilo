@@ -18,11 +18,9 @@ struct AddTransactionSheet: View {
     @State private var account = ""
     @State private var targetAccount = ""
     @State private var category = "Food & dining"
-    @State private var merchant = ""
-    @State private var note = ""
+    @State private var title = ""
     @State private var date = Date.now
     @State private var isRecurring = false
-    @State private var isSplit = false
 
     private var targetWorkspace: FinanceWorkspace? {
         if let workspaceId {
@@ -158,14 +156,18 @@ struct AddTransactionSheet: View {
         }
     }
 
+    private var isAmountValid: Bool {
+        (Double(amount) ?? 0) > 0
+    }
+
     // MARK: - Step 1: Amount & Keypad
 
     private var amountStep: some View {
         VStack(spacing: 0) {
-            // Minimal top bar with Close button
+            // Top bar
             HStack {
+                roundButton("xmark", label: "Cancel") { dismiss() }
                 Spacer()
-                roundButton("xmark", label: "Close") { dismiss() }
             }
             .padding(.horizontal, 16)
             .padding(.top, 14)
@@ -182,7 +184,7 @@ struct AddTransactionSheet: View {
             Spacer(minLength: 14)
 
             Text("\(currencySymbol) \(formattedAmount)")
-                .font(.system(size: 55, weight: .semibold, design: .rounded))
+                .font(.cabin(size: 55, weight: .semibold))
                 .tracking(-1.5)
                 .lineLimit(1).minimumScaleFactor(0.55)
                 .contentTransition(.numericText())
@@ -196,7 +198,7 @@ struct AddTransactionSheet: View {
 
             Button { showingDetails = true } label: {
                 Text("Next")
-                    .font(.system(size: 19, weight: .semibold))
+                    .font(.cabin(size: 19, weight: .semibold))
                     .foregroundStyle(Palette.paper)
                     .frame(maxWidth: .infinity).frame(height: 56)
                     .background(
@@ -210,6 +212,8 @@ struct AddTransactionSheet: View {
                     .shadow(color: Color.white.opacity(0.18), radius: 10, y: 3)
             }
             .buttonStyle(.biloSpring(scale: 0.96))
+            .disabled(!isAmountValid)
+            .opacity(isAmountValid ? 1.0 : 0.45)
             .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 20)
         }
     }
@@ -237,7 +241,7 @@ struct AddTransactionSheet: View {
                 Image(systemName: icon)
                     .font(.system(size: 13, weight: .semibold))
                 Text(title)
-                    .font(.system(size: 14, weight: .semibold))
+                    .font(.cabin(size: 14, weight: .semibold))
             }
             .foregroundStyle(kind == title ? .white : Palette.muted)
             .frame(maxWidth: .infinity)
@@ -277,7 +281,7 @@ struct AddTransactionSheet: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Palette.muted)
                 }
-                .font(.system(size: 16, weight: .medium))
+                .font(.cabin(size: 16, weight: .medium))
                 .padding(.horizontal, 18).padding(.vertical, 10)
                 .background(tint.opacity(0.12), in: Capsule())
                 .overlay(Capsule().stroke(tint.opacity(0.4), lineWidth: 1))
@@ -312,54 +316,46 @@ struct AddTransactionSheet: View {
                 if kind != "Transfer" {
                     Button { isRecurring.toggle() } label: {
                         Label(isRecurring ? "Recurring" : "Make recurring", systemImage: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 14, weight: .medium)).foregroundStyle(Palette.ink)
+                            .font(.cabin(size: 13, weight: .medium)).foregroundStyle(Palette.ink)
                             .padding(.horizontal, 13).padding(.vertical, 10)
                             .background(Palette.card, in: Capsule())
                     }
                 }
                 Spacer()
-                roundButton("xmark", label: "Close") { dismiss() }
+                Color.clear.frame(width: 46, height: 46)
             }
             .padding(.horizontal, 16).padding(.top, 14)
 
             Text("\(currencySymbol) \(formattedAmount)")
-                .font(.system(size: 35, weight: .semibold, design: .rounded))
+                .font(.cabin(size: 35, weight: .semibold))
                 .tracking(-0.8).padding(.top, 20).padding(.bottom, 17)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 19) {
                     if kind == "Transfer" {
                         transferAccountsCard
-                        labeledField("Note", icon: "text.alignleft", placeholder: "Optional", text: $note)
                         dateField
                     } else if kind == "Income" {
                         depositAccountCard
-                        labeledField("From where", icon: "arrow.down.left.circle", placeholder: "e.g. Salary, Client, Freelance", text: $merchant)
-
-                        Text("Select category").font(.system(size: 18, weight: .semibold))
+                        labeledField("From where", icon: "arrow.down.left.circle", placeholder: "e.g. Salary, Client, Freelance", text: $title)
                         categoryPicker
-
-                        labeledField("Note", icon: "text.alignleft", placeholder: "Optional", text: $note)
                         dateField
                     } else {
-                        Text("Select category").font(.system(size: 18, weight: .semibold))
                         categoryPicker
-
-                        labeledField("Merchant name", icon: "building.2", placeholder: "Optional", text: $merchant)
-                        labeledField("Note", icon: "text.alignleft", placeholder: "Optional", text: $note)
+                        labeledField("Title", icon: "building.2", placeholder: "Optional", text: $title)
                         dateField
-                        splitToggle
                     }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 18)
             }
 
             Button { saveTransaction() } label: {
-                Text("Save").font(.system(size: 18, weight: .semibold)).foregroundStyle(Palette.paper)
+                Text("Save").font(.cabin(size: 18, weight: .semibold)).foregroundStyle(Palette.paper)
                     .frame(maxWidth: .infinity).frame(height: 58)
                     .background(Palette.system, in: Capsule())
                     .overlay(Capsule().stroke(Palette.system.opacity(0.55), lineWidth: 1))
             }
+            .buttonStyle(.biloSpring(scale: 0.96))
             .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 18)
             .background(Palette.paper)
         }
@@ -370,7 +366,7 @@ struct AddTransactionSheet: View {
     private var depositAccountCard: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Deposit into")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.cabin(size: 17, weight: .semibold))
             Menu {
                 ForEach(scopedAccounts.map(\.name), id: \.self) { value in
                     Button(value) { account = value }
@@ -388,7 +384,7 @@ struct AddTransactionSheet: View {
                             .foregroundStyle(tint)
                     }
                     Text(account)
-                        .font(.system(size: 16, weight: .medium))
+                        .font(.cabin(size: 16, weight: .medium))
                         .foregroundStyle(Palette.ink)
                     Spacer()
                     Image(systemName: "chevron.up.chevron.down")
@@ -406,13 +402,13 @@ struct AddTransactionSheet: View {
     private var transferAccountsCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Accounts")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.cabin(size: 17, weight: .semibold))
 
             HStack(spacing: 12) {
                 // From account
                 VStack(alignment: .leading, spacing: 6) {
                     Text("From")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.cabin(size: 12, weight: .medium))
                         .foregroundStyle(Palette.muted)
                     Menu {
                         ForEach(scopedAccounts.map(\.name), id: \.self) { acc in
@@ -426,7 +422,7 @@ struct AddTransactionSheet: View {
                     } label: {
                         HStack {
                             Text(account)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.cabin(size: 15, weight: .semibold))
                                 .foregroundStyle(Palette.ink)
                                 .lineLimit(1)
                             Spacer()
@@ -448,7 +444,7 @@ struct AddTransactionSheet: View {
                 // To account
                 VStack(alignment: .leading, spacing: 6) {
                     Text("To")
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.cabin(size: 12, weight: .medium))
                         .foregroundStyle(Palette.muted)
                     Menu {
                         ForEach(scopedAccounts.filter { $0.name != account }.map(\.name), id: \.self) { acc in
@@ -457,7 +453,7 @@ struct AddTransactionSheet: View {
                     } label: {
                         HStack {
                             Text(targetAccount.isEmpty ? "Select" : targetAccount)
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(.cabin(size: 15, weight: .semibold))
                                 .foregroundStyle(targetAccount.isEmpty ? Palette.muted : Palette.ink)
                                 .lineLimit(1)
                             Spacer()
@@ -476,11 +472,11 @@ struct AddTransactionSheet: View {
         }
     }
 
-    // MARK: - Date & Split Fields
+    // MARK: - Date Field
 
     private var dateField: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Date").font(.system(size: 17, weight: .semibold))
+            Text("Date").font(.cabin(size: 17, weight: .semibold))
             HStack(spacing: 11) {
                 Image(systemName: "calendar").font(.system(size: 17)).foregroundStyle(Palette.muted)
                 DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
@@ -492,25 +488,15 @@ struct AddTransactionSheet: View {
         }
     }
 
-    private var splitToggle: some View {
-        Button { isSplit.toggle() } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "person.2").foregroundStyle(Palette.muted)
-                Text(isSplit ? "Split enabled" : "Split this expense").font(.system(size: 15, weight: .medium)).foregroundStyle(Palette.ink)
-                Spacer()
-                Image(systemName: isSplit ? "checkmark.circle.fill" : "plus.circle")
-                    .foregroundStyle(isSplit ? Palette.accent : Palette.muted)
-            }
-            .padding(14).background(Palette.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-        }
-    }
-
     // MARK: - Category Picker
 
     private var categoryPicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(alignment: .top, spacing: 13) {
-                ForEach(categories.indices, id: \.self) { index in categoryButton(categories[index]) }
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Select category").font(.cabin(size: 17, weight: .semibold))
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 6) {
+                    ForEach(categories.indices, id: \.self) { index in categoryButton(categories[index]) }
+                }
             }
         }
     }
@@ -557,10 +543,10 @@ struct AddTransactionSheet: View {
                 }
 
                 Text(item.name)
-                    .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                    .font(.cabin(size: 12, weight: isSelected ? .semibold : .medium))
                     .foregroundStyle(isSelected ? Palette.ink : Palette.muted)
                     .lineLimit(1)
-                    .frame(width: 76)
+                    .frame(width: 64)
             }
         }
         .buttonStyle(.plain)
@@ -577,7 +563,7 @@ struct AddTransactionSheet: View {
                         if key == "delete.left" {
                             Image(systemName: "delete.left").font(.system(size: 23, weight: .medium))
                         } else {
-                            Text(key).font(.system(size: 29, weight: .medium, design: .rounded))
+                            Text(key).font(.cabin(size: 29, weight: .medium))
                         }
                     }
                     .foregroundStyle(Palette.ink)
@@ -606,7 +592,7 @@ struct AddTransactionSheet: View {
 
     private func saveTransaction() {
         guard let value = Double(amount), value > 0 else { return }
-        let cleanedTitle = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
 
         let transactionTitle: String
         let categoryToSave: String
@@ -628,10 +614,8 @@ struct AddTransactionSheet: View {
             type: kind,
             accountName: account,
             categoryName: categoryToSave,
-            note: note.trimmingCharacters(in: .whitespacesAndNewlines),
             date: date,
             isRecurring: false,
-            isSplit: (kind == "Expense") ? isSplit : false,
             workspaceId: targetWorkspace?.id
         )
         modelContext.insert(savedTransaction)
@@ -686,10 +670,10 @@ struct AddTransactionSheet: View {
 
     private func labeledField(_ title: String, icon: String, placeholder: String, text: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.system(size: 17, weight: .semibold))
+            Text(title).font(.cabin(size: 17, weight: .semibold))
             HStack(spacing: 12) {
                 Image(systemName: icon).font(.system(size: 17)).foregroundStyle(Palette.muted)
-                TextField(placeholder, text: text).font(.system(size: 16)).tint(Palette.accent)
+                TextField(placeholder, text: text).font(.cabin(size: 16)).tint(Palette.accent)
             }
             .padding(.horizontal, 14).padding(.vertical, 15)
             .biloCard(cornerRadius: 15)

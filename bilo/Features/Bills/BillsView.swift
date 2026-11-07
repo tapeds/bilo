@@ -108,7 +108,7 @@ struct BillsView: View {
         VStack(spacing: 14) {
             HStack(spacing: 10) {
                 Text(FinanceMonthCycle.title(for: cycleStart, startDay: monthStartDay, calendar: mondayCalendar))
-                    .font(.system(size: 22, weight: .semibold, design: .rounded)).foregroundStyle(Palette.ink)
+                    .font(.cabin(size: 22, weight: .semibold)).foregroundStyle(Palette.ink)
                 Spacer()
                 Button { shiftCalendarMonth(-1) } label: {
                     Image(systemName: "chevron.left")
@@ -135,7 +135,7 @@ struct BillsView: View {
             let weekdays = Array(allWeekdays.dropFirst()) + [allWeekdays[0]]
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 3) {
                 ForEach(Array(weekdays.enumerated()), id: \.offset) { _, day in
-                    Text(day.capitalized).font(.system(size: 12, weight: .bold)).foregroundStyle(Palette.muted).frame(maxWidth: .infinity)
+                    Text(day.capitalized).font(.cabin(size: 12, weight: .bold)).foregroundStyle(Palette.muted).frame(maxWidth: .infinity)
                 }
                 ForEach(Array(calendarDays.enumerated()), id: \.offset) { _, date in
                     if let date {
@@ -164,7 +164,7 @@ struct BillsView: View {
             }
         } label: {
             Text(date.formatted(.dateTime.day()))
-                .font(.system(size: 16, weight: isSelected || hasBill ? .semibold : .regular))
+                .font(.cabin(size: 16, weight: isSelected || hasBill ? .semibold : .regular))
                 .foregroundStyle(isSelected ? Palette.paper : Palette.ink)
                 .frame(width: 34, height: 34)
                 .background {
@@ -187,12 +187,12 @@ struct BillsView: View {
     private var nextDueSummary: some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Next 30 days").font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text("\(next30DaysBills.count) bills due").font(.system(size: 12, weight: .medium)).foregroundStyle(Palette.muted)
+                Text("Next 30 days").font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
+                Text("\(next30DaysBills.count) bills due").font(.cabin(size: 12, weight: .medium)).foregroundStyle(Palette.muted)
             }
             Spacer()
             Text(next30DaysBills.reduce(0) { $0 + $1.amount }, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
-                .font(.system(size: 17, weight: .semibold, design: .rounded)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
+                .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .biloCard(cornerRadius: 18)
@@ -201,12 +201,12 @@ struct BillsView: View {
     private var timeline: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Coming up").font(.system(size: 18, weight: .semibold, design: .rounded)).foregroundStyle(Palette.ink)
+                Text("Coming up").font(.cabin(size: 18, weight: .semibold)).foregroundStyle(Palette.ink)
                 Spacer()
             }
             if let selectedDate {
                 Text(selectedDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
+                    .font(.cabin(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
             }
             let visibleBills = selectedDate == nil ? next30DaysBills : selectedDayBills
             Group {
@@ -251,18 +251,18 @@ private struct TimelineBillRow: View {
         HStack(spacing: 12) {
             VStack(spacing: 2) {
                 Text(bill.dueDate.formatted(.dateTime.month(.abbreviated)))
-                    .font(.system(size: 12, weight: .bold)).tracking(0.7).foregroundStyle(Palette.muted)
+                    .font(.cabin(size: 12, weight: .bold)).tracking(0.7).foregroundStyle(Palette.muted)
                 Text(bill.dueDate.formatted(.dateTime.day()))
-                    .font(.system(size: 16, weight: .semibold, design: .rounded)).foregroundStyle(Palette.ink)
+                    .font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
             }
             .frame(width: 36)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(bill.title)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.cabin(size: 16, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                 Text("Recurring")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.cabin(size: 12, weight: .medium))
                     .foregroundStyle(Palette.muted)
                     .lineLimit(1)
             }
@@ -270,7 +270,7 @@ private struct TimelineBillRow: View {
             Spacer(minLength: 6)
 
             Text(bill.amount, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
-                .font(.system(size: 14, weight: .semibold, design: .rounded))
+                .font(.cabin(size: 14, weight: .semibold))
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)

@@ -32,11 +32,11 @@ struct BudgetRow: View {
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(name).font(.system(size: 15, weight: .semibold)).foregroundStyle(Palette.ink)
-                    Text(detail).font(.system(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
+                    Text(name).font(.cabin(size: 15, weight: .semibold)).foregroundStyle(Palette.ink)
+                    Text(detail).font(.cabin(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
                 }
                 Spacer()
-                Text(amount).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Palette.muted)
+                Text(amount).font(.cabin(size: 13, weight: .semibold)).foregroundStyle(Palette.muted)
             }
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
