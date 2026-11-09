@@ -136,9 +136,12 @@ struct BudgetCycleCard: View {
                     .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(statusColor)
                 Text(spent, format: .currency(code: currencyCode).precision(.fractionLength(0)))
                     .font(.cabin(size: 33, weight: .bold)).tracking(-0.8).foregroundStyle(Palette.ink)
+                    .contentTransition(.numericText())
+                    .animation(.biloData, value: spent)
                 HStack(spacing: 5) {
                     Text("of \(budgetLimit, format: .currency(code: currencyCode).precision(.fractionLength(0))) total budget")
                         .font(.cabin(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
+                        .contentTransition(.numericText())
                     if budgetLimit > 0 && overPace > 0 {
                         Text("·")
                             .font(.cabin(size: 13, weight: .medium))
@@ -148,6 +151,7 @@ struct BudgetCycleCard: View {
                                 .font(.system(size: 10, weight: .bold))
                             Text("\(overPace.formatted(.currency(code: currencyCode).precision(.fractionLength(0)))) ahead")
                                 .font(.cabin(size: 12, weight: .semibold))
+                                .contentTransition(.numericText())
                         }
                         .foregroundStyle(paceStatus.color)
                     }
@@ -178,6 +182,7 @@ struct BudgetCycleCard: View {
                         .font(.cabin(size: 17, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
+                        .contentTransition(.numericText())
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -233,6 +238,8 @@ struct BudgetCycleCard: View {
                 .font(.cabin(size: 17, weight: .semibold))
                 .foregroundStyle(tint)
                 .lineLimit(1)
+                .contentTransition(.numericText())
+                .animation(.biloData, value: formattedText)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 }

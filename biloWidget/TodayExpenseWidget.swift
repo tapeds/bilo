@@ -8,24 +8,42 @@ struct TodayExpenseEntry: TimelineEntry {
 
 struct TodayExpenseProvider: TimelineProvider {
     func placeholder(in context: Context) -> TodayExpenseEntry {
-        TodayExpenseEntry(date: .now, snapshot: TodayWidgetDataManager.shared.loadSnapshot())
+        let now = Date.now
+        return TodayExpenseEntry(date: now, snapshot: TodayWidgetDataManager.shared.loadSnapshot(for: now))
     }
 
     func getSnapshot(in context: Context, completion: @escaping (TodayExpenseEntry) -> Void) {
-        let snapshot = TodayWidgetDataManager.shared.loadSnapshot()
-        completion(TodayExpenseEntry(date: .now, snapshot: snapshot))
+        let now = Date.now
+        let snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: now)
+        completion(TodayExpenseEntry(date: now, snapshot: snapshot))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<TodayExpenseEntry>) -> Void) {
-        let snapshot = TodayWidgetDataManager.shared.loadSnapshot()
+        let calendar = Calendar.current
         let currentDate = Date.now
-        let entry = TodayExpenseEntry(date: currentDate, snapshot: snapshot)
+        let baseSnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: currentDate, calendar: calendar)
+        var entries: [TodayExpenseEntry] = [
+            TodayExpenseEntry(date: currentDate, snapshot: baseSnapshot)
+        ]
 
-        // Refresh at the next 30-minute interval or when explicitly triggered by Bilo
-        let nextUpdate = Calendar.current.date(byAdding: .minute, value: 30, to: currentDate)
+        // Pre-schedule exact midnight (00:00) entries for the next 7 days so WidgetKit
+        // automatically flips Today's Spend to 0 and recalculates Safe-to-Spend at day
+        // change without requiring the user to open Bilo first.
+        let todayStart = calendar.startOfDay(for: currentDate)
+        for dayOffset in 1...7 {
+            if let midnight = calendar.date(byAdding: .day, value: dayOffset, to: todayStart) {
+                let daySnapshot = baseSnapshot.resolved(for: midnight, calendar: calendar)
+                entries.append(TodayExpenseEntry(date: midnight, snapshot: daySnapshot))
+            }
+        }
+
+        // Refresh at the next 30-minute interval or at midnight, whichever comes first
+        let thirtyMinutesLater = calendar.date(byAdding: .minute, value: 30, to: currentDate)
             ?? currentDate.addingTimeInterval(1800)
+        let nextMidnight = calendar.date(byAdding: .day, value: 1, to: todayStart) ?? thirtyMinutesLater
+        let nextUpdate = min(thirtyMinutesLater, nextMidnight)
 
-        let timeline = Timeline(entries: [entry], policy: .after(nextUpdate))
+        let timeline = Timeline(entries: entries, policy: .after(nextUpdate))
         completion(timeline)
     }
 }

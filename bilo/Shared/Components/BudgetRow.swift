@@ -51,6 +51,7 @@ struct BudgetRow: View {
                         )
                         .frame(width: max(proxy.size.width * min(progress, 1.0), 0))
                 }
+                .animation(.biloData, value: progress)
             }
             .frame(height: 5)
             .padding(.leading, 44)

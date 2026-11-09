@@ -132,6 +132,7 @@ struct ActivityView: View {
             filterBar
             if groupedEntries.isEmpty {
                 EmptyStateCard(icon: "arrow.left.arrow.right", message: "No activity yet")
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
             } else {
                 VStack(alignment: .leading, spacing: 19) {
                     ForEach(groupedEntries) { group in
@@ -144,6 +145,7 @@ struct ActivityView: View {
                                 Text("− \(dailyExpenses, format: .currency(code: currencyCode).precision(.fractionLength(0)))")
                                     .font(.cabin(size: 14, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
+                                    .contentTransition(.numericText())
                                     .padding(.horizontal, 10).padding(.vertical, 6)
                                     .background(Palette.line, in: Capsule())
                             }
@@ -155,12 +157,15 @@ struct ActivityView: View {
                                     ActivityEntryRow(entry: entry)
                                 }
                                 .buttonStyle(.biloSpring(scale: 0.98))
+                                .transition(.opacity.combined(with: .scale(scale: 0.98)))
                             }
                         }
+                        .transition(.opacity.combined(with: .offset(y: 4)))
                     }
                 }
             }
         }
+        .animation(.biloData, value: filteredEntries.map(\.id))
         .sheet(isPresented: $showingDatePicker) {
             NavigationStack {
                 VStack(spacing: 8) {
@@ -210,7 +215,9 @@ struct ActivityView: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Done") {
-                            cycleDate = cycleStart(year: selectedCycleYear, month: selectedCycleMonth)
+                            withAnimation(.biloSelection) {
+                                cycleDate = cycleStart(year: selectedCycleYear, month: selectedCycleMonth)
+                            }
                             showingDatePicker = false
                         }
                     }
@@ -252,6 +259,8 @@ struct ActivityView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(Palette.ink)
+                    .contentTransition(.numericText())
+                    .animation(.biloSelection, value: compactCycleTitle)
                     .padding(.horizontal, 14)
                     .frame(height: 38)
                     .biloCard(cornerRadius: 19, strokeOpacity: 0.18)
@@ -301,8 +310,12 @@ struct ActivityView: View {
 
     private var filterBar: some View {
         HStack(spacing: 9) {
-            filterMenu(title: categoryFilter, options: categories) { categoryFilter = $0 }
-            filterMenu(title: accountFilter, options: accounts) { accountFilter = $0 }
+            filterMenu(title: categoryFilter, options: categories) { selection in
+                withAnimation(.biloSelection) { categoryFilter = selection }
+            }
+            filterMenu(title: accountFilter, options: accounts) { selection in
+                withAnimation(.biloSelection) { accountFilter = selection }
+            }
         }
     }
 
@@ -319,12 +332,15 @@ struct ActivityView: View {
             .foregroundStyle(Palette.ink)
             .padding(.horizontal, 11).padding(.vertical, 10)
             .background(Palette.card, in: Capsule())
+            .animation(.biloSelection, value: title)
         }
         .accessibilityIdentifier(title == "All categories" || categories.contains(title) ? "activity.categoryFilter" : "activity.accountFilter")
     }
 
     private func shiftMonth(_ offset: Int) {
-        cycleDate = Calendar.current.date(byAdding: .month, value: offset, to: cycleStart) ?? cycleDate
+        withAnimation(.biloSelection) {
+            cycleDate = Calendar.current.date(byAdding: .month, value: offset, to: cycleStart) ?? cycleDate
+        }
     }
 
     private func cycleStart(year: Int, month: Int) -> Date {
@@ -353,6 +369,8 @@ private struct ActivityTotal: View {
                 Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(color)
                 Text(amount, format: .currency(code: currencyCode).precision(.fractionLength(0)))
                     .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
+                    .contentTransition(.numericText())
+                    .animation(.biloData, value: amount)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
     }

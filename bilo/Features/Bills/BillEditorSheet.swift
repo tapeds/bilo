@@ -20,6 +20,7 @@ struct BillEditorSheet: View {
     @State private var selectedAccount: String
     @State private var showingDeleteAlert = false
     @State private var showingAmountEntry = false
+    @Namespace private var pickerNamespace
 
     init(bill: FinanceBill) {
         self.bill = bill
@@ -128,6 +129,8 @@ struct BillEditorSheet: View {
                                 Text(amtVal.formatted(.number.locale(Locale(identifier: "id_ID"))))
                                     .font(.cabin(size: 16, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
+                                    .contentTransition(.numericText())
+                                    .animation(.biloData, value: amtVal)
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 14, weight: .semibold))
@@ -137,7 +140,7 @@ struct BillEditorSheet: View {
                             .frame(height: 48)
                             .biloCard(cornerRadius: 14)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.biloSpring(scale: 0.98))
                     }
 
                     // Category Selector
@@ -240,7 +243,7 @@ struct BillEditorSheet: View {
                         HStack(spacing: 6) {
                             ForEach(frequencyOptions, id: \.self) { opt in
                                 Button {
-                                    withAnimation(.snappy(duration: 0.25)) {
+                                    withAnimation(.biloSelection) {
                                         frequency = opt
                                     }
                                 } label: {
@@ -250,16 +253,16 @@ struct BillEditorSheet: View {
                                         .frame(maxWidth: .infinity)
                                         .frame(height: 38)
                                         .background(
-                                            Group {
+                                            ZStack {
                                                 if frequency == opt {
                                                     Capsule()
                                                         .fill(Palette.accent.opacity(0.24))
                                                         .overlay(Capsule().stroke(Palette.accent.opacity(0.7), lineWidth: 1.2))
-                                                } else {
-                                                    Color.clear
+                                                        .matchedGeometryEffect(id: "editBillFrequencyPill", in: pickerNamespace)
                                                 }
                                             }
                                         )
+                                        .contentShape(Capsule())
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -333,7 +336,7 @@ struct BillEditorSheet: View {
     private func categoryButton(_ item: (name: String, icon: String, color: Color)) -> some View {
         let isSelected = selectedCategory == item.name
         return Button {
-            withAnimation(.easeInOut(duration: 0.18)) {
+            withAnimation(.biloSelection) {
                 selectedCategory = item.name
             }
         } label: {
@@ -370,6 +373,7 @@ struct BillEditorSheet: View {
                         .font(.system(size: 20, weight: isSelected ? .bold : .semibold))
                         .foregroundStyle(isSelected ? .white : item.color)
                 }
+                .scaleEffect(isSelected ? 1.04 : 1.0)
 
                 Text(item.name)
                     .font(.cabin(size: 12, weight: isSelected ? .semibold : .medium))
@@ -378,7 +382,7 @@ struct BillEditorSheet: View {
                     .frame(width: 64)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.biloSpring(scale: 0.92))
     }
 
     private func saveChanges() {

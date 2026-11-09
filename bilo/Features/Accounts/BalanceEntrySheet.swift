@@ -96,7 +96,7 @@ struct BalanceEntrySheet: View {
                         .frame(maxWidth: .infinity).frame(height: 57)
                         .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.biloSpring(scale: 0.94))
                     .accessibilityLabel(key == "delete.left" ? "Delete last digit" : key)
                 }
             }
@@ -104,12 +104,14 @@ struct BalanceEntrySheet: View {
     }
 
     private func enterKey(_ key: String) {
-        if key == "delete.left" {
-            if amount.count > 1 { amount.removeLast() } else { amount = "0" }
-        } else if amount == "0" {
-            amount = key
-        } else if amount.count < 15 {
-            amount += key
+        withAnimation(.biloSelection) {
+            if key == "delete.left" {
+                if amount.count > 1 { amount.removeLast() } else { amount = "0" }
+            } else if amount == "0" {
+                amount = key
+            } else if amount.count < 15 {
+                amount += key
+            }
         }
     }
 

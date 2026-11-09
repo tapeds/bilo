@@ -42,11 +42,13 @@ struct DraftExpenseReviewDropdown: View {
                         VStack(spacing: 8) {
                             ForEach(scopedDrafts) { draft in
                                 draftRow(draft)
+                                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
                             }
                         }
                         .padding(.horizontal, 12)
                         .padding(.top, 10)
                         .padding(.bottom, 12)
+                        .animation(.biloData, value: scopedDrafts.map(\.id))
                     }
                     .clipped()
                     .transition(
@@ -56,6 +58,7 @@ struct DraftExpenseReviewDropdown: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
             .biloCard(cornerRadius: 18)
+            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
             .sheet(item: $reviewingDraft) { draft in
                 AddTransactionSheet(workspaceId: activeWorkspace?.id, draft: draft)
             }
@@ -64,7 +67,7 @@ struct DraftExpenseReviewDropdown: View {
 
     private func dropdownHeader(count: Int) -> some View {
         Button {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
+            withAnimation(.biloStep) {
                 isExpanded.toggle()
             }
         } label: {
@@ -78,6 +81,7 @@ struct DraftExpenseReviewDropdown: View {
                     .font(.cabin(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
+                    .contentTransition(.numericText())
 
                 Spacer(minLength: 8)
 

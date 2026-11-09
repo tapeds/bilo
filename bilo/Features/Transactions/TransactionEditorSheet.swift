@@ -24,6 +24,7 @@ struct TransactionEditorSheet: View {
     @State private var didResolveInitialFrequency = false
     @State private var showingDeleteAlert = false
     @State private var showingAmountEntry = false
+    @Namespace private var pickerNamespace
 
     private let frequencyOptions = ["Weekly", "Monthly", "Yearly"]
 
@@ -140,6 +141,8 @@ struct TransactionEditorSheet: View {
                                 Text(amtVal.formatted(.number.locale(Locale(identifier: "id_ID"))))
                                     .font(.cabin(size: 16, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
+                                    .contentTransition(.numericText())
+                                    .animation(.biloData, value: amtVal)
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 14, weight: .semibold))
@@ -149,29 +152,34 @@ struct TransactionEditorSheet: View {
                             .frame(height: 48)
                             .biloCard(cornerRadius: 14)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.biloSpring(scale: 0.98))
                     }
 
                     if kind != "Transfer" {
                         categoryPickerSection
+                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                         labeledField(
                             kind == "Income" ? "From where" : "Title",
                             icon: kind == "Income" ? "arrow.down.left.circle" : "building.2",
                             placeholder: kind == "Income" ? "e.g. Salary, Client, Freelance" : "e.g. Groceries, Coffee",
                             text: $title
                         )
+                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                     }
 
                     if kind == "Transfer" {
                         transferAccountsSection
+                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                     } else {
                         accountPickerSection
+                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                     }
 
                     dateSection
 
                     if kind == "Expense" {
                         recurringSection
+                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                     }
 
                     Button {
@@ -248,7 +256,7 @@ struct TransactionEditorSheet: View {
 
     private func typeTabButton(_ opt: String, icon: String, tint: Color) -> some View {
         Button {
-            withAnimation(.snappy(duration: 0.25)) {
+            withAnimation(.biloSelection) {
                 kind = opt
                 if opt == "Income" && (category == "Food & dining" || category == "Transfer") {
                     category = "Salary"
@@ -267,16 +275,16 @@ struct TransactionEditorSheet: View {
             .frame(maxWidth: .infinity)
             .frame(height: 38)
             .background(
-                Group {
+                ZStack {
                     if kind == opt {
                         Capsule()
                             .fill(tint.opacity(0.24))
                             .overlay(Capsule().stroke(tint.opacity(0.7), lineWidth: 1.2))
-                    } else {
-                        Color.clear
+                            .matchedGeometryEffect(id: "editTxTypePill", in: pickerNamespace)
                     }
                 }
             )
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -396,7 +404,7 @@ struct TransactionEditorSheet: View {
     private func categoryButton(_ item: (name: String, icon: String, color: Color)) -> some View {
         let isSelected = category == item.name
         return Button {
-            withAnimation(.easeInOut(duration: 0.18)) {
+            withAnimation(.biloSelection) {
                 category = item.name
             }
         } label: {
@@ -433,6 +441,7 @@ struct TransactionEditorSheet: View {
                         .font(.system(size: 20, weight: isSelected ? .bold : .semibold))
                         .foregroundStyle(isSelected ? .white : item.color)
                 }
+                .scaleEffect(isSelected ? 1.04 : 1.0)
 
                 Text(item.name)
                     .font(.cabin(size: 12, weight: isSelected ? .semibold : .medium))
@@ -441,7 +450,7 @@ struct TransactionEditorSheet: View {
                     .frame(width: 64)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.biloSpring(scale: 0.92))
     }
 
     private var dateSection: some View {
@@ -475,7 +484,7 @@ struct TransactionEditorSheet: View {
             HStack(spacing: 6) {
                 ForEach(frequencyOptions, id: \.self) { opt in
                     Button {
-                        withAnimation(.snappy(duration: 0.25)) {
+                        withAnimation(.biloSelection) {
                             if recurringFrequency == opt {
                                 recurringFrequency = nil
                             } else {
@@ -489,16 +498,17 @@ struct TransactionEditorSheet: View {
                             .frame(maxWidth: .infinity)
                             .frame(height: 38)
                             .background(
-                                Group {
+                                ZStack {
                                     if recurringFrequency == opt {
                                         Capsule()
                                             .fill(Palette.accent.opacity(0.24))
                                             .overlay(Capsule().stroke(Palette.accent.opacity(0.7), lineWidth: 1.2))
-                                    } else {
-                                        Color.clear
+                                            .matchedGeometryEffect(id: "editTxRecurringPill", in: pickerNamespace)
+                                            .transition(.opacity.combined(with: .scale(scale: 0.95)))
                                     }
                                 }
                             )
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }

@@ -37,6 +37,7 @@ struct ManageWorkspacesSheet: View {
                         VStack(spacing: 0) {
                             ForEach(sortedWorkspaces) { workspace in
                                 workspaceRow(workspace)
+                                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
                                 if workspace.id != sortedWorkspaces.last?.id {
                                     Divider()
                                         .background(Palette.line)
@@ -45,6 +46,8 @@ struct ManageWorkspacesSheet: View {
                             }
                         }
                         .biloCard(cornerRadius: 18)
+                        .animation(.biloData, value: sortedWorkspaces.map(\.id))
+                        .animation(.biloSelection, value: activeWorkspaceIdString)
                     }
 
                     Button {
@@ -243,16 +246,20 @@ struct ManageWorkspacesSheet: View {
     }
 
     private func selectWorkspace(_ workspace: FinanceWorkspace) {
-        activeWorkspaceIdString = workspace.id.uuidString
+        withAnimation(.biloSelection) {
+            activeWorkspaceIdString = workspace.id.uuidString
+        }
         TodayWidgetDataManager.shared.update(from: modelContext)
     }
 
     private func delete(_ workspace: FinanceWorkspace) {
         let wasActive = activeWorkspace?.id == workspace.id
-        WorkspaceManager.deleteWorkspace(workspace, in: modelContext)
-        if wasActive {
-            let fallback = WorkspaceManager.ensureDefaultWorkspace(in: modelContext)
-            activeWorkspaceIdString = fallback.id.uuidString
+        withAnimation(.biloData) {
+            WorkspaceManager.deleteWorkspace(workspace, in: modelContext)
+            if wasActive {
+                let fallback = WorkspaceManager.ensureDefaultWorkspace(in: modelContext)
+                activeWorkspaceIdString = fallback.id.uuidString
+            }
         }
         TodayWidgetDataManager.shared.update(from: modelContext)
     }

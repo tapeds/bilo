@@ -172,9 +172,11 @@ struct BudgetsSheet: View {
                     .font(.cabin(size: 30, weight: .bold))
                     .tracking(-0.6)
                     .foregroundStyle(Palette.ink)
+                    .contentTransition(.numericText())
                 Text("of \(formattedBalance(totalBudget)) total planned")
                     .font(.cabin(size: 13, weight: .medium))
                     .foregroundStyle(Palette.muted)
+                    .contentTransition(.numericText())
             }
 
             if totalBudget > 0 {
@@ -192,6 +194,7 @@ struct BudgetsSheet: View {
                             )
                             .frame(width: max(proxy.size.width * progress, 0))
                     }
+                    .animation(.biloData, value: progress)
                 }
                 .frame(height: 6)
 
@@ -203,6 +206,7 @@ struct BudgetsSheet: View {
                         Text(formattedBalance(remainingBudget))
                             .font(.cabin(size: 16, weight: .semibold))
                             .foregroundStyle(paceStatusColor)
+                            .contentTransition(.numericText())
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 3) {
@@ -212,6 +216,7 @@ struct BudgetsSheet: View {
                         Text("\(Int(round(Double(totalSpent) / Double(max(totalBudget, 1)) * 100)))%")
                             .font(.cabin(size: 16, weight: .semibold))
                             .foregroundStyle(paceStatusColor)
+                            .contentTransition(.numericText())
                     }
                 }
                 .padding(.top, 2)
@@ -333,6 +338,7 @@ struct BudgetsSheet: View {
                             )
                             .frame(width: max(proxy.size.width * min(progress, 1.0), 0))
                     }
+                    .animation(.biloData, value: progress)
                 }
                 .frame(height: 5)
                 .padding(.leading, 48)

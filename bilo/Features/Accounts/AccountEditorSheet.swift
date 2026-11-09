@@ -17,6 +17,7 @@ struct AccountEditorSheet: View {
     @State private var colorName: String
     @State private var showingBalanceEntry = false
     @State private var showingDeleteAlert = false
+    @Namespace private var pickerNamespace
 
     init(account: FinanceAccount? = nil, workspaceId: UUID? = nil) {
         self.account = account
@@ -78,7 +79,7 @@ struct AccountEditorSheet: View {
                         HStack(spacing: 6) {
                             ForEach(["Bank", "E-wallet", "Cash"], id: \.self) { option in
                                 Button {
-                                    withAnimation(.snappy(duration: 0.25)) {
+                                    withAnimation(.biloSelection) {
                                         kind = option
                                     }
                                 } label: {
@@ -92,16 +93,16 @@ struct AccountEditorSheet: View {
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 38)
                                     .background(
-                                        Group {
+                                        ZStack {
                                             if kind == option {
                                                 Capsule()
                                                     .fill(selectedColor.opacity(0.24))
                                                     .overlay(Capsule().stroke(selectedColor.opacity(0.7), lineWidth: 1.2))
-                                            } else {
-                                                Color.clear
+                                                    .matchedGeometryEffect(id: "accountTypePill", in: pickerNamespace)
                                             }
                                         }
                                     )
+                                    .contentShape(Capsule())
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -140,6 +141,8 @@ struct AccountEditorSheet: View {
                                 Text(Int(balanceText)?.formatted(.number.locale(Locale(identifier: "id_ID"))) ?? "0")
                                     .font(.cabin(size: 16, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
+                                    .contentTransition(.numericText())
+                                    .animation(.biloData, value: balanceText)
                                 Spacer()
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 14, weight: .semibold))
@@ -149,7 +152,7 @@ struct AccountEditorSheet: View {
                             .frame(height: 48)
                             .biloCard(cornerRadius: 14)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.biloSpring(scale: 0.98))
                     }
 
                     VStack(alignment: .leading, spacing: 8) {
@@ -158,7 +161,11 @@ struct AccountEditorSheet: View {
                             .foregroundStyle(Palette.muted)
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 6), spacing: 14) {
                             ForEach(CategoryStyle.colors) { option in
-                                Button { colorName = option.name } label: {
+                                Button {
+                                    withAnimation(.biloSelection) {
+                                        colorName = option.name
+                                    }
+                                } label: {
                                     Image(systemName: accountSymbol)
                                         .font(.system(size: 16, weight: .semibold))
                                         .foregroundStyle(option.color)
@@ -167,7 +174,7 @@ struct AccountEditorSheet: View {
                                         .overlay(Circle().stroke(Palette.ink.opacity(colorName == option.name ? 0.95 : 0), lineWidth: 2).padding(-3))
                                         .contentShape(Circle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.biloSpring(scale: 0.90))
                                 .accessibilityLabel("\(option.label) account color")
                                 .accessibilityAddTraits(colorName == option.name ? .isSelected : [])
                             }

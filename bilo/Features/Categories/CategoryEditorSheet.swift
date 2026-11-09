@@ -81,7 +81,10 @@ struct CategoryEditorSheet: View {
                             Image(systemName: selectedIcon)
                                 .font(.system(size: 30, weight: .semibold))
                                 .foregroundStyle(selectedColor)
+                                .contentTransition(.symbolEffect(.replace))
                         }
+                        .animation(.biloSelection, value: selectedColorName)
+                        .animation(.biloSelection, value: selectedIcon)
 
                         Text(trimmedName.isEmpty ? "Category name" : trimmedName)
                             .font(.cabin(size: 18, weight: .semibold))
@@ -91,6 +94,7 @@ struct CategoryEditorSheet: View {
                             Text("Monthly budget: \(currencySymbol) \(budgetAmount.formatted(.number.locale(Locale(identifier: "id_ID"))))")
                                 .font(.cabin(size: 12, weight: .medium))
                                 .foregroundStyle(Palette.muted)
+                                .contentTransition(.numericText())
                         } else {
                             Text("No monthly budget limit")
                                 .font(.cabin(size: 12, weight: .medium))
@@ -99,6 +103,7 @@ struct CategoryEditorSheet: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
+                    .animation(.biloData, value: budgetAmount)
 
                     // Name and Budget Inputs
                     VStack(alignment: .leading, spacing: 14) {
@@ -127,6 +132,8 @@ struct CategoryEditorSheet: View {
                                     Text(budgetVal > 0 ? budgetVal.formatted(.number.locale(Locale(identifier: "id_ID"))) : "No limit")
                                         .font(.cabin(size: 16, weight: .semibold))
                                         .foregroundStyle(budgetVal > 0 ? Palette.ink : Palette.muted)
+                                        .contentTransition(.numericText())
+                                        .animation(.biloData, value: budgetVal)
                                     Spacer()
                                     Image(systemName: "chevron.right")
                                         .font(.system(size: 14, weight: .semibold))
@@ -136,7 +143,7 @@ struct CategoryEditorSheet: View {
                                 .frame(height: 48)
                                 .biloCard(cornerRadius: 14)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.biloSpring(scale: 0.98))
                         }
                     }
 
@@ -149,7 +156,9 @@ struct CategoryEditorSheet: View {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 12) {
                             ForEach(CategoryStyle.colors) { option in
                                 Button {
-                                    selectedColorName = option.name
+                                    withAnimation(.biloSelection) {
+                                        selectedColorName = option.name
+                                    }
                                 } label: {
                                     Circle()
                                         .fill(option.color)
@@ -177,7 +186,9 @@ struct CategoryEditorSheet: View {
                         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 12) {
                             ForEach(CategoryStyle.icons, id: \.self) { iconName in
                                 Button {
-                                    selectedIcon = iconName
+                                    withAnimation(.biloSelection) {
+                                        selectedIcon = iconName
+                                    }
                                 } label: {
                                     ZStack {
                                         RoundedRectangle(cornerRadius: 10, style: .continuous)

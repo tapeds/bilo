@@ -102,8 +102,10 @@ struct ManageCategoriesView: View {
                                 .biloCard(cornerRadius: 18)
                             }
                             .buttonStyle(.biloSpring(scale: 0.98))
+                            .transition(.opacity.combined(with: .scale(scale: 0.98)))
                         }
                     }
+                    .animation(.biloData, value: scopedCategories.map(\.persistentModelID))
                 }
             }
             .padding(16)

@@ -124,6 +124,8 @@ struct SafeToSpendBentoCard: View {
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.68)
+                        .contentTransition(.numericText())
+                        .animation(.biloData, value: safePerDay)
                     Text("/ day")
                         .font(.cabin(size: 11, weight: .medium))
                         .foregroundStyle(Palette.muted)
@@ -135,8 +137,10 @@ struct SafeToSpendBentoCard: View {
                     Text(statusText)
                         .font(.cabin(size: 11, weight: .medium))
                         .lineLimit(1)
+                        .contentTransition(.numericText())
                 }
                 .foregroundStyle(paceColor)
+                .animation(.biloData, value: statusText)
             }
         }
         .padding(15)
@@ -189,6 +193,8 @@ struct UpcomingBillsBentoCard: View {
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.68)
+                    .contentTransition(.numericText())
+                    .animation(.biloData, value: totalDue)
 
                 if let earliestBill {
                     HStack(spacing: 4) {
@@ -272,6 +278,8 @@ struct CashFlowBentoCard: View {
                 .foregroundStyle(netAmountColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.68)
+                .contentTransition(.numericText())
+                .animation(.biloData, value: netAmount)
 
             CashFlowRatioBar(income: income, expenses: expenses)
                 .padding(.top, 2)
@@ -281,12 +289,16 @@ struct CashFlowBentoCard: View {
                     .font(.cabin(size: 10, weight: .semibold))
                     .foregroundStyle(income > 0 ? Palette.green : Palette.muted)
                     .lineLimit(1)
+                    .contentTransition(.numericText())
                 Spacer(minLength: 4)
                 Text("Out \(formatCompact(expenses, code: currencyCode))")
                     .font(.cabin(size: 10, weight: .semibold))
                     .foregroundStyle(expenses > 0 ? Palette.coral : Palette.muted)
                     .lineLimit(1)
+                    .contentTransition(.numericText())
             }
+            .animation(.biloData, value: income)
+            .animation(.biloData, value: expenses)
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -365,6 +377,9 @@ private struct CashFlowRatioBar: View {
             }
         }
         .frame(height: 5)
+        .animation(.biloData, value: inFraction)
+        .animation(.biloData, value: hasIncome)
+        .animation(.biloData, value: hasExpenses)
     }
 }
 
@@ -386,6 +401,7 @@ struct NetWorthBentoCard: View {
                 Text("\(accountCount) \(accountCount == 1 ? "account" : "accounts")")
                     .font(.cabin(size: 11, weight: .medium))
                     .foregroundStyle(Palette.muted)
+                    .contentTransition(.numericText())
             }
 
             Text(formatCurrency(totalAssets, code: currencyCode))
@@ -393,6 +409,8 @@ struct NetWorthBentoCard: View {
                 .foregroundStyle(Palette.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.68)
+                .contentTransition(.numericText())
+                .animation(.biloData, value: totalAssets)
 
             SparklineWave(history: history)
                 .padding(.top, 4)
@@ -521,6 +539,8 @@ struct TopCategoriesBentoCard: View {
                 Text(formatCurrency(totalExpenses, code: currencyCode))
                     .font(.cabin(size: 14, weight: .semibold))
                     .foregroundStyle(Palette.muted)
+                    .contentTransition(.numericText())
+                    .animation(.biloData, value: totalExpenses)
             }
 
             if items.isEmpty {
@@ -552,9 +572,11 @@ struct TopCategoriesBentoCard: View {
                                 Text("\(Int(round(item.percentage * 100)))%")
                                     .font(.cabin(size: 12, weight: .semibold))
                                     .foregroundStyle(item.color)
+                                    .contentTransition(.numericText())
                                 Text(formatCompact(item.amount, code: currencyCode))
                                     .font(.cabin(size: 12, weight: .medium))
                                     .foregroundStyle(Palette.muted)
+                                    .contentTransition(.numericText())
                             }
                         }
                     }
@@ -565,6 +587,7 @@ struct TopCategoriesBentoCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .biloCard(cornerRadius: 20)
+        .animation(.biloData, value: totalExpenses)
     }
 }
 
@@ -575,13 +598,14 @@ private struct CategoryProportionalBar: View {
         GeometryReader { proxy in
             let total = proxy.size.width
             HStack(spacing: 2) {
-                ForEach(items.prefix(4)) { item in
+                ForEach(items.prefix(4), id: \.name) { item in
                     RoundedRectangle(cornerRadius: 3, style: .continuous)
                         .fill(item.color)
                         .frame(width: max(total * item.percentage - 2, 6))
                 }
             }
             .clipShape(Capsule())
+            .animation(.biloData, value: items.map(\.amount))
         }
         .frame(height: 6)
     }

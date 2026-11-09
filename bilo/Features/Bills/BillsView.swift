@@ -109,6 +109,8 @@ struct BillsView: View {
             HStack(spacing: 10) {
                 Text(FinanceMonthCycle.title(for: cycleStart, startDay: monthStartDay, calendar: mondayCalendar))
                     .font(.cabin(size: 22, weight: .semibold)).foregroundStyle(Palette.ink)
+                    .contentTransition(.numericText())
+                    .animation(.biloSelection, value: cycleStart)
                 Spacer()
                 Button { shiftCalendarMonth(-1) } label: {
                     Image(systemName: "chevron.left")
@@ -157,10 +159,12 @@ struct BillsView: View {
         let hasBill = billCount > 0
         let ringColor: Color = isSelected ? Palette.system : (isToday ? Palette.accent : .clear)
         return Button {
-            if selectedDate.map({ Calendar.current.isDate(date, inSameDayAs: $0) }) == true {
-                selectedDate = nil
-            } else {
-                selectedDate = Calendar.current.startOfDay(for: date)
+            withAnimation(.biloSelection) {
+                if selectedDate.map({ Calendar.current.isDate(date, inSameDayAs: $0) }) == true {
+                    selectedDate = nil
+                } else {
+                    selectedDate = Calendar.current.startOfDay(for: date)
+                }
             }
         } label: {
             Text(date.formatted(.dateTime.day()))
@@ -176,11 +180,13 @@ struct BillsView: View {
                 .overlay {
                     Circle().stroke(ringColor, lineWidth: isSelected ? 2 : 1)
                 }
+                .scaleEffect(isSelected ? 1.05 : 1.0)
+                .animation(.biloSelection, value: isSelected)
                 .frame(maxWidth: .infinity)
                 .frame(height: 40)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.biloSpring(scale: 0.90))
         .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).month(.wide).day()) + (hasBill ? (billCount == 1 ? ", 1 bill due" : ", \(billCount) bills due") : ""))
     }
 
@@ -188,11 +194,17 @@ struct BillsView: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Next 30 days").font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text("\(next30DaysBills.count) bills due").font(.cabin(size: 12, weight: .medium)).foregroundStyle(Palette.muted)
+                Text("\(next30DaysBills.count) bills due")
+                    .font(.cabin(size: 12, weight: .medium))
+                    .foregroundStyle(Palette.muted)
+                    .contentTransition(.numericText())
             }
             Spacer()
-            Text(next30DaysBills.reduce(0) { $0 + $1.amount }, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
+            let totalNext30 = next30DaysBills.reduce(0) { $0 + $1.amount }
+            Text(totalNext30, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
                 .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
+                .contentTransition(.numericText())
+                .animation(.biloData, value: totalNext30)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .biloCard(cornerRadius: 18)
@@ -207,6 +219,7 @@ struct BillsView: View {
             if let selectedDate {
                 Text(selectedDate.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                     .font(.cabin(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
+                    .transition(.opacity.combined(with: .offset(y: -2)))
             }
             let visibleBills = selectedDate == nil ? next30DaysBills : selectedDayBills
             Group {
@@ -215,6 +228,7 @@ struct BillsView: View {
                         icon: "calendar",
                         message: selectedDate == nil ? "No bills coming up" : "No bills on this day"
                     )
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
                 } else {
                     VStack(spacing: 10) {
                         ForEach(visibleBills) { bill in
@@ -229,15 +243,20 @@ struct BillsView: View {
                                 )
                             }
                             .buttonStyle(.biloSpring(scale: 0.98))
+                            .transition(.opacity.combined(with: .scale(scale: 0.98)))
                         }
                     }
                 }
             }
+            .animation(.biloData, value: visibleBills.map(\.persistentModelID))
+            .animation(.biloSelection, value: selectedDate)
         }
     }
 
     private func shiftCalendarMonth(_ offset: Int) {
-        displayedCycleDate = mondayCalendar.date(byAdding: .month, value: offset, to: cycleStart) ?? displayedCycleDate
+        withAnimation(.biloSelection) {
+            displayedCycleDate = mondayCalendar.date(byAdding: .month, value: offset, to: cycleStart) ?? displayedCycleDate
+        }
     }
 }
 

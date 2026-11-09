@@ -249,3 +249,17 @@ extension ButtonStyle where Self == BiloSpringButtonStyle {
     static var biloSpring: BiloSpringButtonStyle { BiloSpringButtonStyle() }
     static func biloSpring(scale: CGFloat) -> BiloSpringButtonStyle { BiloSpringButtonStyle(pressedScale: scale) }
 }
+
+// MARK: - Shared Motion Curves
+
+extension Animation {
+    /// Clean, non-bouncy transition for tab switches and screen-level state changes.
+    static var biloTab: Animation { .snappy(duration: 0.25, extraBounce: 0.0) }
+    /// Smooth directional step transition (e.g. Keypad <-> Details).
+    static var biloStep: Animation { .snappy(duration: 0.28, extraBounce: 0.0) }
+    /// Crisp transition for segmented controls, filter pills, and picker selections.
+    static var biloSelection: Animation { .snappy(duration: 0.22, extraBounce: 0.0) }
+    /// Smooth settle for numeric rollovers, progress bars, and list additions/removals.
+    static var biloData: Animation { .snappy(duration: 0.26, extraBounce: 0.0) }
+}
+

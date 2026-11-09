@@ -22,6 +22,7 @@ struct AddTransactionSheet: View {
     @State private var title = ""
     @State private var date = Date.now
     @State private var recurringFrequency: String? = nil
+    @Namespace private var pickerNamespace
 
     init(workspaceId: UUID? = nil, draft: DraftExpense? = nil) {
         self.workspaceId = workspaceId
@@ -114,11 +115,23 @@ struct AddTransactionSheet: View {
     }
 
     var body: some View {
-        Group {
+        ZStack {
             if showingDetails {
                 detailsStep
+                    .transition(
+                        .asymmetric(
+                            insertion: .move(edge: .trailing).combined(with: .opacity),
+                            removal: .move(edge: .trailing).combined(with: .opacity)
+                        )
+                    )
             } else {
                 amountStep
+                    .transition(
+                        .asymmetric(
+                            insertion: .move(edge: .leading).combined(with: .opacity),
+                            removal: .move(edge: .leading).combined(with: .opacity)
+                        )
+                    )
             }
         }
         .foregroundStyle(Palette.ink)
@@ -228,7 +241,11 @@ struct AddTransactionSheet: View {
             numberPad
                 .padding(.horizontal, 16)
 
-            Button { showingDetails = true } label: {
+            Button {
+                withAnimation(.biloStep) {
+                    showingDetails = true
+                }
+            } label: {
                 Text("Next")
                     .font(.cabin(size: 19, weight: .semibold))
                     .foregroundStyle(Palette.paper)
@@ -246,6 +263,7 @@ struct AddTransactionSheet: View {
             .buttonStyle(.biloSpring(scale: 0.96))
             .disabled(!isAmountValid)
             .opacity(isAmountValid ? 1.0 : 0.45)
+            .animation(.biloSelection, value: isAmountValid)
             .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 20)
         }
     }
@@ -265,7 +283,7 @@ struct AddTransactionSheet: View {
 
     private func typeTabButton(_ title: String, icon: String, tint: Color) -> some View {
         Button {
-            withAnimation(.snappy(duration: 0.25)) {
+            withAnimation(.biloSelection) {
                 kind = title
             }
         } label: {
@@ -279,16 +297,16 @@ struct AddTransactionSheet: View {
             .frame(maxWidth: .infinity)
             .frame(height: 38)
             .background(
-                Group {
+                ZStack {
                     if kind == title {
                         Capsule()
                             .fill(tint.opacity(0.24))
                             .overlay(Capsule().stroke(tint.opacity(0.7), lineWidth: 1.2))
-                    } else {
-                        Color.clear
+                            .matchedGeometryEffect(id: "addTxTypePill", in: pickerNamespace)
                     }
                 }
             )
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
     }
@@ -347,13 +365,17 @@ struct AddTransactionSheet: View {
                     if draft != nil {
                         dismiss()
                     } else {
-                        showingDetails = false
+                        withAnimation(.biloStep) {
+                            showingDetails = false
+                        }
                     }
                 }
                 Spacer()
                 if let draft {
                     Button {
-                        DraftExpenseStore.shared.removeDraft(id: draft.id)
+                        withAnimation(.biloData) {
+                            DraftExpenseStore.shared.removeDraft(id: draft.id)
+                        }
                         dismiss()
                     } label: {
                         Image(systemName: "trash").font(.system(size: 17, weight: .medium))
@@ -370,13 +392,15 @@ struct AddTransactionSheet: View {
             .padding(.horizontal, 16).padding(.top, 14)
 
             Button {
-                showingDetails = false
+                withAnimation(.biloStep) {
+                    showingDetails = false
+                }
             } label: {
                 Text("\(currencySymbol) \(formattedAmount)")
                     .font(.cabin(size: 35, weight: .semibold))
                     .tracking(-0.8)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.biloSpring(scale: 0.96))
             .padding(.top, 20).padding(.bottom, 17)
 
             ScrollView(showsIndicators: false) {
@@ -544,7 +568,7 @@ struct AddTransactionSheet: View {
             HStack(spacing: 6) {
                 ForEach(frequencyOptions, id: \.self) { opt in
                     Button {
-                        withAnimation(.snappy(duration: 0.25)) {
+                        withAnimation(.biloSelection) {
                             if recurringFrequency == opt {
                                 recurringFrequency = nil
                             } else {
@@ -558,16 +582,17 @@ struct AddTransactionSheet: View {
                             .frame(maxWidth: .infinity)
                             .frame(height: 38)
                             .background(
-                                Group {
+                                ZStack {
                                     if recurringFrequency == opt {
                                         Capsule()
                                             .fill(Palette.accent.opacity(0.24))
                                             .overlay(Capsule().stroke(Palette.accent.opacity(0.7), lineWidth: 1.2))
-                                    } else {
-                                        Color.clear
+                                            .matchedGeometryEffect(id: "addTxRecurringPill", in: pickerNamespace)
+                                            .transition(.opacity.combined(with: .scale(scale: 0.95)))
                                     }
                                 }
                             )
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
@@ -596,7 +621,7 @@ struct AddTransactionSheet: View {
     private func categoryButton(_ item: (name: String, icon: String, color: Color)) -> some View {
         let isSelected = category == item.name
         return Button {
-            withAnimation(.easeInOut(duration: 0.18)) {
+            withAnimation(.biloSelection) {
                 category = item.name
             }
         } label: {
@@ -633,6 +658,7 @@ struct AddTransactionSheet: View {
                         .font(.system(size: 20, weight: isSelected ? .bold : .semibold))
                         .foregroundStyle(isSelected ? .white : item.color)
                 }
+                .scaleEffect(isSelected ? 1.04 : 1.0)
 
                 Text(item.name)
                     .font(.cabin(size: 12, weight: isSelected ? .semibold : .medium))
@@ -641,7 +667,7 @@ struct AddTransactionSheet: View {
                     .frame(width: 64)
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.biloSpring(scale: 0.92))
     }
 
     // MARK: - Number Pad
@@ -662,21 +688,23 @@ struct AddTransactionSheet: View {
                     .frame(maxWidth: .infinity).frame(height: 57)
                     .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.biloSpring(scale: 0.94))
                 .accessibilityLabel(key == "delete.left" ? "Delete last digit" : key == "." ? "Decimal point" : key)
             }
         }
     }
 
     private func enterKey(_ key: String) {
-        if key == "delete.left" {
-            if amount.count > 1 { amount.removeLast() } else { amount = "0" }
-        } else if key == "." {
-            if !amount.contains(".") { amount += "." }
-        } else if amount == "0" {
-            amount = key
-        } else if amount.count < 12 {
-            amount += key
+        withAnimation(.biloSelection) {
+            if key == "delete.left" {
+                if amount.count > 1 { amount.removeLast() } else { amount = "0" }
+            } else if key == "." {
+                if !amount.contains(".") { amount += "." }
+            } else if amount == "0" {
+                amount = key
+            } else if amount.count < 12 {
+                amount += key
+            }
         }
     }
 

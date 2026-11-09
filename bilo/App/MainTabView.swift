@@ -68,15 +68,25 @@ struct MainTabView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
                     header
-                    if selectedTab == .overview {
-                        overviewContent
-                    } else {
-                        sectionContent
+                    Group {
+                        switch selectedTab {
+                        case .overview:
+                            overviewContent
+                        case .activity:
+                            ActivityView()
+                        case .bills:
+                            BillsView()
+                        case .accounts:
+                            accountsContent
+                        }
                     }
+                    .id(selectedTab)
+                    .transition(.opacity.combined(with: .offset(y: 4)))
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 14)
                 .padding(.bottom, 94)
+                .animation(.biloData, value: activeWorkspaceIdString)
             }
             bottomBar
         }
@@ -135,12 +145,21 @@ struct MainTabView: View {
         .onReceive(NotificationCenter.default.publisher(for: .openAddTransactionSheet)) { _ in
             showingAdd = true
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            BillSyncService.syncDueBills(modelContext: modelContext)
+            syncWidgetSnapshot()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            BillSyncService.syncDueBills(modelContext: modelContext)
+            syncWidgetSnapshot()
+        }
         .onChange(of: scenePhase) { _, newPhase in
+            if newPhase == .active {
+                BillSyncService.syncDueBills(modelContext: modelContext)
+                DraftExpenseStore.shared.reload()
+            }
             if newPhase == .active || newPhase == .background {
                 syncWidgetSnapshot()
-            }
-            if newPhase == .active {
-                DraftExpenseStore.shared.reload()
             }
         }
         .onChange(of: transactions) { _, _ in
@@ -178,7 +197,9 @@ struct MainTabView: View {
                     Menu {
                         ForEach(sortedWorkspaces) { ws in
                             Button {
-                                activeWorkspaceIdString = ws.id.uuidString
+                                withAnimation(.biloData) {
+                                    activeWorkspaceIdString = ws.id.uuidString
+                                }
                                 syncWidgetSnapshot()
                             } label: {
                                 if activeWorkspace?.id == ws.id {
@@ -272,7 +293,9 @@ struct MainTabView: View {
             )
 
             Button {
-                selectedTab = .bills
+                withAnimation(.biloTab) {
+                    selectedTab = .bills
+                }
             } label: {
                 UpcomingBillsBentoCard(
                     totalDue: upcomingBillsTotal,
@@ -352,8 +375,10 @@ struct MainTabView: View {
                             AccountCard(name: account.name, kind: "\(account.kind) · \(currencyCode)", balance: formattedBalance(account.balance), symbol: symbol(for: account.kind), tint: account.colorName.map { CategoryStyle.color(named: $0) } ?? accountTint(for: account.kind)) {
                                 editingAccount = AccountBalanceTarget(account: account)
                             }
+                            .transition(.opacity.combined(with: .scale(scale: 0.98)))
                         }
                     }
+                    .animation(.biloData, value: workspaceAccounts.map(\.persistentModelID))
                 }
             }
         }
@@ -368,6 +393,8 @@ struct MainTabView: View {
                     Text(totalAssets, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
                         .font(.cabin(size: 33, weight: .bold)).tracking(-0.6).foregroundStyle(Palette.ink)
                         .lineLimit(1).minimumScaleFactor(0.72)
+                        .contentTransition(.numericText())
+                        .animation(.biloData, value: totalAssets)
                 }
                 Spacer(minLength: 4)
             }
@@ -560,18 +587,21 @@ struct MainTabView: View {
     }
 
     private func tabButton(_ tab: AppTab) -> some View {
-        Button {
-            withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) {
+        let isSelected = selectedTab == tab
+        return Button {
+            withAnimation(.biloTab) {
                 selectedTab = tab
             }
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: tab.icon)
-                    .font(.system(size: 18, weight: selectedTab == tab ? .semibold : .regular))
+                    .font(.system(size: 18, weight: isSelected ? .semibold : .regular))
+                    .scaleEffect(isSelected ? 1.07 : 1.0)
                 Text(tab.rawValue)
-                    .font(.cabin(size: 10, weight: selectedTab == tab ? .semibold : .medium))
+                    .font(.cabin(size: 10, weight: isSelected ? .semibold : .medium))
             }
-            .foregroundStyle(selectedTab == tab ? Palette.ink : Palette.muted.opacity(0.70))
+            .foregroundStyle(isSelected ? Palette.ink : Palette.muted.opacity(0.70))
+            .animation(.biloSelection, value: isSelected)
             .frame(maxWidth: .infinity)
             .frame(height: 54)
             .contentShape(Rectangle())

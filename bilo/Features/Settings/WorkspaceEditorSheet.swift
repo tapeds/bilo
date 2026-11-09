@@ -85,6 +85,7 @@ struct WorkspaceEditorSheet: View {
             Image(systemName: selectedIcon)
                 .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(previewColor)
+                .contentTransition(.symbolEffect(.replace))
                 .frame(width: 50, height: 50)
                 .background(previewColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 15))
 
@@ -98,11 +99,15 @@ struct WorkspaceEditorSheet: View {
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(previewColor, in: Capsule())
+                    .contentTransition(.numericText())
             }
             Spacer()
         }
         .padding(16)
         .biloCard(cornerRadius: 18)
+        .animation(.biloSelection, value: selectedIcon)
+        .animation(.biloSelection, value: selectedColor)
+        .animation(.biloSelection, value: selectedCurrency)
     }
 
     private var nameSection: some View {
@@ -128,7 +133,9 @@ struct WorkspaceEditorSheet: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
                 ForEach(availableIcons, id: \.self) { icon in
                     Button {
-                        selectedIcon = icon
+                        withAnimation(.biloSelection) {
+                            selectedIcon = icon
+                        }
                     } label: {
                         Image(systemName: icon)
                             .font(.system(size: 18, weight: .semibold))
@@ -140,7 +147,7 @@ struct WorkspaceEditorSheet: View {
                                 in: RoundedRectangle(cornerRadius: 12)
                             )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.biloSpring(scale: 0.90))
                 }
             }
             .padding(12)
@@ -156,7 +163,9 @@ struct WorkspaceEditorSheet: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
                 ForEach(CategoryStyle.colors) { option in
                     Button {
-                        selectedColor = option.name
+                        withAnimation(.biloSelection) {
+                            selectedColor = option.name
+                        }
                     } label: {
                         ZStack {
                             Circle()
@@ -166,10 +175,11 @@ struct WorkspaceEditorSheet: View {
                                 Image(systemName: "checkmark")
                                     .font(.system(size: 14, weight: .bold))
                                     .foregroundStyle(Palette.paper)
+                                    .transition(.scale.combined(with: .opacity))
                             }
                         }
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.biloSpring(scale: 0.90))
                 }
             }
             .padding(14)
