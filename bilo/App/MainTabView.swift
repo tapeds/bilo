@@ -249,16 +249,14 @@ struct MainTabView: View {
 
     private var overviewContent: some View {
         VStack(alignment: .leading, spacing: 24) {
-            VStack(spacing: 0) {
-                Button {
-                    showingBudgets = true
-                } label: {
-                    BudgetCycleCard()
-                }
-                .buttonStyle(.biloSpring(scale: 0.99))
-
-                DraftExpenseReviewDropdown()
+            Button {
+                showingBudgets = true
+            } label: {
+                BudgetCycleCard()
             }
+            .buttonStyle(.biloSpring(scale: 0.99))
+
+            DraftExpenseReviewDropdown()
 
             overviewSummaryGrid
         }

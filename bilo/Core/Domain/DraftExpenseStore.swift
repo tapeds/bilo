@@ -6,6 +6,7 @@ struct DraftExpense: Identifiable, Codable, Equatable, Sendable {
     var id: UUID
     var title: String
     var amount: Double
+    var type: String
     var accountName: String
     var categoryName: String
     var date: Date
@@ -15,6 +16,7 @@ struct DraftExpense: Identifiable, Codable, Equatable, Sendable {
         id: UUID = UUID(),
         title: String = "",
         amount: Double,
+        type: String = "Expense",
         accountName: String = "",
         categoryName: String = "",
         date: Date = .now,
@@ -23,10 +25,27 @@ struct DraftExpense: Identifiable, Codable, Equatable, Sendable {
         self.id = id
         self.title = title
         self.amount = amount
+        self.type = type
         self.accountName = accountName
         self.categoryName = categoryName
         self.date = date
         self.workspaceId = workspaceId
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, amount, type, accountName, categoryName, date, workspaceId
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        title = try container.decodeIfPresent(String.self, forKey: .title) ?? ""
+        amount = try container.decode(Double.self, forKey: .amount)
+        type = try container.decodeIfPresent(String.self, forKey: .type) ?? "Expense"
+        accountName = try container.decodeIfPresent(String.self, forKey: .accountName) ?? ""
+        categoryName = try container.decodeIfPresent(String.self, forKey: .categoryName) ?? ""
+        date = try container.decodeIfPresent(Date.self, forKey: .date) ?? .now
+        workspaceId = try container.decodeIfPresent(UUID.self, forKey: .workspaceId)
     }
 }
 
@@ -100,6 +119,7 @@ final class DraftExpenseStore: ObservableObject {
         let draft = DraftExpense(
             title: parsed.merchantName,
             amount: parsed.amount,
+            type: parsed.type,
             accountName: (resolvedAccount?.isEmpty == false ? resolvedAccount : parsed.detectedAccountHint) ?? "",
             categoryName: resolvedCategory ?? "",
             date: date,
@@ -127,14 +147,17 @@ final class DraftExpenseStore: ObservableObject {
     func confirmDraft(
         _ draft: DraftExpense,
         title: String,
+        type: String? = nil,
         categoryName: String,
         accountName: String,
         workspaceId: UUID?,
         in modelContext: ModelContext
     ) -> FinanceTransaction {
+        let resolvedType = type ?? draft.type
         let cleanedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let defaultCategory = resolvedType == "Income" ? "Salary" : "Food & dining"
         let finalCategory = categoryName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? "Food & dining"
+            ? defaultCategory
             : categoryName.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalTitle = cleanedTitle.isEmpty ? finalCategory : cleanedTitle
         let resolvedWorkspaceId = workspaceId ?? draft.workspaceId
@@ -142,7 +165,7 @@ final class DraftExpenseStore: ObservableObject {
         let transaction = FinanceTransaction(
             title: finalTitle,
             amount: draft.amount,
-            type: "Expense",
+            type: resolvedType,
             accountName: accountName,
             categoryName: finalCategory,
             date: draft.date,

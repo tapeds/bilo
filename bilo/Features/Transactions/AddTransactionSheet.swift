@@ -11,6 +11,7 @@ struct AddTransactionSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var workspaceId: UUID? = nil
+    var draft: DraftExpense? = nil
 
     @State private var showingDetails = false
     @State private var amount = "0"
@@ -21,6 +22,22 @@ struct AddTransactionSheet: View {
     @State private var title = ""
     @State private var date = Date.now
     @State private var recurringFrequency: String? = nil
+
+    init(workspaceId: UUID? = nil, draft: DraftExpense? = nil) {
+        self.workspaceId = workspaceId
+        self.draft = draft
+        if let draft {
+            let amtString = draft.amount.truncatingRemainder(dividingBy: 1) == 0
+                ? String(Int(draft.amount.rounded()))
+                : String(draft.amount)
+            _showingDetails = State(initialValue: true)
+            _amount = State(initialValue: amtString)
+            _kind = State(initialValue: draft.type)
+            _account = State(initialValue: draft.accountName)
+            _title = State(initialValue: draft.title)
+            _date = State(initialValue: draft.date)
+        }
+    }
 
     private let frequencyOptions = ["Weekly", "Monthly", "Yearly"]
 
@@ -142,7 +159,16 @@ struct AddTransactionSheet: View {
     private func setupInitialAccounts() {
         if !scopedAccounts.isEmpty {
             if !scopedAccounts.contains(where: { $0.name == account }) {
-                account = scopedAccounts[0].name
+                if !account.isEmpty,
+                   let matched = scopedAccounts.first(where: {
+                       $0.name.localizedCaseInsensitiveCompare(account) == .orderedSame ||
+                       $0.name.localizedCaseInsensitiveContains(account) ||
+                       account.localizedCaseInsensitiveContains($0.name)
+                   }) {
+                    account = matched.name
+                } else {
+                    account = scopedAccounts[0].name
+                }
             }
             if targetAccount.isEmpty || targetAccount == account {
                 targetAccount = scopedAccounts.first(where: { $0.name != account })?.name ?? ""
@@ -168,7 +194,11 @@ struct AddTransactionSheet: View {
         VStack(spacing: 0) {
             // Top bar
             HStack {
-                roundButton("xmark", label: "Cancel") { dismiss() }
+                if draft != nil {
+                    roundButton("chevron.left", label: "Back") { showingDetails = true }
+                } else {
+                    roundButton("xmark", label: "Cancel") { dismiss() }
+                }
                 Spacer()
             }
             .padding(.horizontal, 16)
@@ -313,15 +343,41 @@ struct AddTransactionSheet: View {
     private var detailsStep: some View {
         VStack(spacing: 0) {
             HStack {
-                roundButton("chevron.left", label: "Back") { showingDetails = false }
+                roundButton("chevron.left", label: "Back") {
+                    if draft != nil {
+                        dismiss()
+                    } else {
+                        showingDetails = false
+                    }
+                }
                 Spacer()
-                Color.clear.frame(width: 46, height: 46)
+                if let draft {
+                    Button {
+                        DraftExpenseStore.shared.removeDraft(id: draft.id)
+                        dismiss()
+                    } label: {
+                        Image(systemName: "trash").font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(Palette.coral)
+                            .frame(width: 46, height: 46)
+                            .biloCard(cornerRadius: 23, strokeOpacity: 0.18)
+                    }
+                    .buttonStyle(.biloSpring(scale: 0.92))
+                    .accessibilityLabel("Discard draft")
+                } else {
+                    Color.clear.frame(width: 46, height: 46)
+                }
             }
             .padding(.horizontal, 16).padding(.top, 14)
 
-            Text("\(currencySymbol) \(formattedAmount)")
-                .font(.cabin(size: 35, weight: .semibold))
-                .tracking(-0.8).padding(.top, 20).padding(.bottom, 17)
+            Button {
+                showingDetails = false
+            } label: {
+                Text("\(currencySymbol) \(formattedAmount)")
+                    .font(.cabin(size: 35, weight: .semibold))
+                    .tracking(-0.8)
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 20).padding(.bottom, 17)
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
@@ -683,6 +739,9 @@ struct AddTransactionSheet: View {
         }
 
         FinanceSyncCoordinator.saveAndSync(modelContext)
+        if let draft {
+            DraftExpenseStore.shared.removeDraft(id: draft.id)
+        }
         dismiss()
     }
 

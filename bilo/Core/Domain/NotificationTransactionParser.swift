@@ -2,8 +2,21 @@ import Foundation
 
 struct ParsedNotificationExpense: Equatable, Sendable {
     let amount: Double
+    let type: String // "Expense" or "Income"
     let merchantName: String
     let detectedAccountHint: String?
+
+    init(
+        amount: Double,
+        type: String = "Expense",
+        merchantName: String = "",
+        detectedAccountHint: String? = nil
+    ) {
+        self.amount = amount
+        self.type = type
+        self.merchantName = merchantName
+        self.detectedAccountHint = detectedAccountHint
+    }
 }
 
 enum NotificationTransactionParser {
@@ -29,7 +42,21 @@ enum NotificationTransactionParser {
         "aktifkan sekarang"
     ]
 
-    private static let transactionKeywords: [String] = [
+    private static let incomeKeywords: [String] = [
+        "received",
+        "receive",
+        "terima",
+        "diterima",
+        "dana masuk",
+        "uang masuk",
+        "kredit",
+        "credited",
+        "incoming"
+    ]
+
+    private static let expenseKeywords: [String] = [
+        "spent",
+        "spend",
         "berhasil",
         "successful",
         "sukses",
@@ -42,7 +69,6 @@ enum NotificationTransactionParser {
         "debit",
         "autodebit",
         "transfer",
-        "spent",
         "purchase",
         "pembelian",
         "charged",
@@ -67,18 +93,25 @@ enum NotificationTransactionParser {
             }
         }
 
-        // 2. Require at least one transaction keyword
-        let hasTransactionKeyword = transactionKeywords.contains { keyword in
+        // 2. Require at least one transaction keyword (either income or expense)
+        let isIncome = incomeKeywords.contains { keyword in
             containsKeyword(keyword, in: lowercased)
         }
-        guard hasTransactionKeyword else { return nil }
+        let isExpense = expenseKeywords.contains { keyword in
+            containsKeyword(keyword, in: lowercased)
+        }
+        guard isIncome || isExpense else { return nil }
+
+        let transactionType = isIncome && !containsKeyword("spent", in: lowercased) && !containsKeyword("paid", in: lowercased)
+            ? "Income"
+            : "Expense"
 
         // 3. Extract a valid currency amount (> 0)
         guard let amount = extractAmount(from: normalized), amount > 0 else {
             return nil
         }
 
-        // 4. Determine merchant / expense name (empty string if not found)
+        // 4. Determine title / merchant from whatever comes after at / from / to / di / ke / dari
         let finalMerchant: String
         if let override = titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines), !override.isEmpty {
             finalMerchant = override
@@ -90,6 +123,7 @@ enum NotificationTransactionParser {
 
         return ParsedNotificationExpense(
             amount: amount,
+            type: transactionType,
             merchantName: finalMerchant,
             detectedAccountHint: accountHint
         )
@@ -102,7 +136,7 @@ enum NotificationTransactionParser {
     }
 
     static func extractAmount(from text: String) -> Double? {
-        // Pattern 1: Currency prefix followed by number (e.g. Rp 45.000, Rp45.000,00, IDR 1,250,000, $12.50, USD 25)
+        // Pattern 1: Currency prefix followed by number (e.g. IDR 33,000.00, Rp 45.000, Rp45.000,00, $12.50, USD 25)
         let prefixPattern = #"(?i)(?:rp\.?|idr|usd|sgd|eur|gbp|jpy|\$|€|£|¥)\s*([0-9][0-9.,]*)"#
         if let match = firstRegexCapture(pattern: prefixPattern, in: text, group: 1),
            let value = parseNumericAmount(match), value > 0 {
@@ -123,7 +157,6 @@ enum NotificationTransactionParser {
         var cleaned = raw.trimmingCharacters(in: CharacterSet(charactersIn: " .,;-"))
         guard !cleaned.isEmpty else { return nil }
 
-        // Remove trailing ",-" or ",00" / ".00" style suffixes carefully
         if cleaned.hasSuffix(",-") {
             cleaned = String(cleaned.dropLast(2))
         }
@@ -139,28 +172,23 @@ enum NotificationTransactionParser {
                 cleaned = cleaned.replacingOccurrences(of: ".", with: "")
                 cleaned = cleaned.replacingOccurrences(of: ",", with: ".")
             } else {
-                // US format: 1,250,000.50
+                // US / myBCA format: 33,000.00 or 1,250,000.50
                 cleaned = cleaned.replacingOccurrences(of: ",", with: "")
             }
         } else if dots > 1 {
-            // Multiple dots = thousand separators (e.g. 1.250.000)
             cleaned = cleaned.replacingOccurrences(of: ".", with: "")
         } else if commas > 1 {
-            // Multiple commas = thousand separators (e.g. 1,250,000)
             cleaned = cleaned.replacingOccurrences(of: ",", with: "")
         } else if dots == 1 {
             let parts = cleaned.split(separator: ".")
             if parts.count == 2 && parts[1].count == 3 {
-                // e.g. 45.000 -> 45000
                 cleaned = cleaned.replacingOccurrences(of: ".", with: "")
             }
         } else if commas == 1 {
             let parts = cleaned.split(separator: ",")
             if parts.count == 2 && parts[1].count == 3 {
-                // e.g. 45,000 -> 45000
                 cleaned = cleaned.replacingOccurrences(of: ",", with: "")
             } else {
-                // e.g. 45,50 -> 45.50
                 cleaned = cleaned.replacingOccurrences(of: ",", with: ".")
             }
         }
@@ -172,8 +200,8 @@ enum NotificationTransactionParser {
         let patterns: [String] = [
             // Explicit "Merchant: X" or "Outlet: X"
             #"(?i)\b(?:merchant|outlet|toko)\s*[:\-]\s*([^\n.,;()]+)"#,
-            // Preposition after transaction/amount context: "ke X", "di X", "to X", "at X"
-            #"(?i)\b(?:ke|di|to|at)\s+([A-Za-z0-9][A-Za-z0-9 &'\-\._/]{1,42})"#
+            // Preposition after transaction/amount context: "at X", "from X", "to X", "ke X", "di X", "dari X"
+            #"(?i)\b(?:at|from|to|where|ke|di|dari)\s+([A-Za-z0-9][A-Za-z0-9 &'\-\._/]{1,48})"#
         ]
 
         for pattern in patterns {
@@ -190,9 +218,10 @@ enum NotificationTransactionParser {
     private static func cleanMerchantCandidate(_ candidate: String) -> String? {
         var result = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // Strip trailing stop phrases (e.g. "Kopi Kenangan berhasil", "Indomaret sebesar Rp 50.000", "Starbucks pada 07/11")
+        // Strip trailing stop phrases (e.g. "Kopi Kenangan berhasil", "Miscellaneous category", "Starbucks pada 07/11")
         let stopPatterns = [
-            #"(?i)\s+\b(?:berhasil|sukses|successful|successfully|sebesar|senilai|sejumlah|pada|on|tanggal|tgl|jam|pukul|dengan|via|menggunakan|using|from|dari|ref|no\.?\s*ref|rp\.?|idr|usd|\$)\b.*$"#,
+            #"(?i)\s+\b(?:category|kategori)\b.*$"#,
+            #"(?i)\s+\b(?:berhasil|sukses|successful|successfully|sebesar|senilai|sejumlah|pada|on|tanggal|tgl|jam|pukul|dengan|via|menggunakan|using|ref|no\.?\s*ref|rp\.?|idr|usd|\$)\b.*$"#,
             #"\s+\d{1,2}[/\-]\d{1,2}(?:[/\-]\d{2,4})?.*$"#,
             #"\s+\d{1,2}:\d{2}.*$"#
         ]
@@ -205,7 +234,6 @@ enum NotificationTransactionParser {
 
         result = result.trimmingCharacters(in: CharacterSet(charactersIn: " .,;:-_()[]\"'"))
 
-        // Reject if candidate is just a generic word or number
         let genericWords: Set<String> = [
             "rekening", "account", "saldo", "balance", "anda", "you", "your",
             "kami", "transaksi", "pembayaran", "qris", "transfer", "berhasil", "sukses"

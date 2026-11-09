@@ -15,45 +15,23 @@ struct LogTransactionIntent: AppIntent {
 
 struct CreateExpenseFromNotificationIntent: AppIntent {
     static var title: LocalizedStringResource = "Create Expense from Notification"
-    static var description = IntentDescription("Filters a transaction notification and creates a draft expense in Bilo to review.")
+    static var description = IntentDescription("Filters a transaction notification body and creates a draft in Bilo to review.")
     static var openAppWhenRun: Bool = false
 
     @Parameter(
-        title: "Notification Text",
-        description: "The full notification text received from a banking or payment app."
+        title: "Notification Body",
+        description: "Pass the notification body text (e.g. 'You spent IDR 33,000.00 at Miscellaneous.')."
     )
-    var notificationText: String
+    var notificationBody: String
 
-    @Parameter(
-        title: "Expense Name (Optional)",
-        description: "Optional merchant or expense name. Leave blank to auto-detect from notification or review as a nameless draft."
-    )
-    var name: String?
-
-    @Parameter(
-        title: "Account Name (Optional)",
-        description: "Optional account name to pre-select when reviewing the draft."
-    )
-    var accountName: String?
-
-    @Parameter(
-        title: "Category Name (Optional)",
-        description: "Optional category name to pre-select when reviewing the draft."
-    )
-    var categoryName: String?
+    static var parameterSummary: some ParameterSummary {
+        Summary("Create draft from \(\.$notificationBody)")
+    }
 
     init() {}
 
-    init(
-        notificationText: String,
-        name: String? = nil,
-        accountName: String? = nil,
-        categoryName: String? = nil
-    ) {
-        self.notificationText = notificationText
-        self.name = name
-        self.accountName = accountName
-        self.categoryName = categoryName
+    init(notificationBody: String) {
+        self.notificationBody = notificationBody
     }
 
     @MainActor
@@ -62,10 +40,7 @@ struct CreateExpenseFromNotificationIntent: AppIntent {
         let activeWorkspaceId = UUID(uuidString: activeIdString)
 
         guard let draft = DraftExpenseStore.shared.addDraftFromNotification(
-            notificationText,
-            titleOverride: name,
-            accountName: accountName,
-            categoryName: categoryName,
+            notificationBody,
             date: .now,
             workspaceId: activeWorkspaceId
         ) else {
@@ -73,10 +48,11 @@ struct CreateExpenseFromNotificationIntent: AppIntent {
         }
 
         let formattedAmount = Int(draft.amount.rounded()).formatted(.number.locale(Locale(identifier: "id_ID")))
+        let kindLabel = draft.type.lowercased()
         if draft.title.isEmpty {
-            return .result(dialog: "Saved draft expense of \(formattedAmount) for review in Bilo.")
+            return .result(dialog: "Saved draft \(kindLabel) of \(formattedAmount) for review in Bilo.")
         } else {
-            return .result(dialog: "Saved draft expense '\(draft.title)' (\(formattedAmount)) for review in Bilo.")
+            return .result(dialog: "Saved draft \(kindLabel) '\(draft.title)' (\(formattedAmount)) for review in Bilo.")
         }
     }
 }
