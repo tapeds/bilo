@@ -16,29 +16,22 @@ extension TodayWidgetDataManager {
         let startDay = preferences?.cycleStartDay ?? 1
         let currencyCode = currencyOverride ?? preferences?.currencyCode ?? "IDR"
 
-        // Today's total expense
-        let todayExpenses = transactions
-            .filter {
-                $0.type == "Expense"
-                    && $0.title != "Balance adjustment"
-                    && $0.title != "Initial balance"
-                    && calendar.isDate($0.date, inSameDayAs: referenceDate)
-            }
-            .reduce(0.0) { $0 + $1.amount }
-
         // Cycle calculations for Safe-to-Spend
         let cycleStart = FinanceMonthCycle.start(containing: referenceDate, startDay: startDay, calendar: calendar)
         let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, startDay: startDay, calendar: calendar)
         let daysRemaining = max(calendar.dateComponents([.day], from: today, to: nextCycle).day ?? 1, 1)
 
-        let cycleTransactions = transactions.filter {
-            FinanceMonthCycle.contains($0.date, cycleStarting: cycleStart, startDay: startDay, calendar: calendar)
+        var todayExpenses = 0.0
+        var totalCycleExpenses = 0.0
+        for tx in transactions where tx.isRegularExpense {
+            if tx.date >= cycleStart && tx.date < nextCycle {
+                totalCycleExpenses += tx.amount
+            }
+            if calendar.isDate(tx.date, inSameDayAs: referenceDate) {
+                todayExpenses += tx.amount
+            }
         }
-        let cycleExpenses = Int(cycleTransactions.filter {
-            $0.type == "Expense"
-                && $0.title != "Balance adjustment"
-                && $0.title != "Initial balance"
-        }.reduce(0.0) { $0 + $1.amount }.rounded())
+        let cycleExpenses = Int(totalCycleExpenses.rounded())
         let totalBudget = categories.reduce(0) { $0 + $1.budget }
         let safePerDay = Double(max(totalBudget - cycleExpenses, 0) / daysRemaining)
 
@@ -57,31 +50,17 @@ extension TodayWidgetDataManager {
     }
 
     public func update(from context: ModelContext) {
-        let descriptorPref = FetchDescriptor<FinancePreferences>()
-        let preferences = (try? context.fetch(descriptorPref))?.first
-        let descriptorWs = FetchDescriptor<FinanceWorkspace>()
-        let workspaces = (try? context.fetch(descriptorWs)) ?? []
+        let preferences = (try? context.fetch(FetchDescriptor<FinancePreferences>()))?.first
+        let workspaces = (try? context.fetch(FetchDescriptor<FinanceWorkspace>())) ?? []
 
         let activeId = UserDefaults.standard.string(forKey: WorkspaceManager.activeWorkspaceKey) ?? ""
         let activeWs = WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeId)
 
-        let descriptorCat = FetchDescriptor<FinanceCategory>()
-        let allCategories = (try? context.fetch(descriptorCat)) ?? []
-        let categories = allCategories.filter { cat in
-            if let activeWs {
-                return cat.workspaceId == activeWs.id || (cat.workspaceId == nil && activeWs.isDefault)
-            }
-            return true
-        }
+        let allCategories = (try? context.fetch(FetchDescriptor<FinanceCategory>())) ?? []
+        let categories = allCategories.filter { activeWs?.matches(workspaceId: $0.workspaceId) ?? true }
 
-        let descriptorTx = FetchDescriptor<FinanceTransaction>()
-        let allTransactions = (try? context.fetch(descriptorTx)) ?? []
-        let transactions = allTransactions.filter { tx in
-            if let activeWs {
-                return tx.workspaceId == activeWs.id || (tx.workspaceId == nil && activeWs.isDefault)
-            }
-            return true
-        }
+        let allTransactions = (try? context.fetch(FetchDescriptor<FinanceTransaction>())) ?? []
+        let transactions = allTransactions.filter { activeWs?.matches(workspaceId: $0.workspaceId) ?? true }
 
         update(
             transactions: transactions,

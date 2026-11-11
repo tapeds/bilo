@@ -52,4 +52,87 @@ enum CategoryStyle {
             return Color(red: 0.55, green: 0.58, blue: 0.65)
         }
     }
+
+    static func accountIcon(forKind kind: String) -> String {
+        switch kind {
+        case "Cash": "banknote.fill"
+        case "E-wallet": "wallet.pass.fill"
+        case "Savings": "building.columns.fill"
+        default: "creditcard.fill"
+        }
+    }
+
+    static func accountTint(forKind kind: String, colorName: String? = nil) -> Color {
+        if let colorName { return color(named: colorName) }
+        return switch kind {
+        case "Cash": Palette.lime
+        case "E-wallet": Palette.coral
+        case "Savings": Palette.green
+        default: Palette.system
+        }
+    }
+
+    static let fallbackExpenseCategories: [(name: String, icon: String, color: Color)] = [
+        ("Food & dining", "fork.knife", Color(red: 0.91, green: 0.39, blue: 0.39)),
+        ("Transport", "car.fill", Color(red: 0.23, green: 0.70, blue: 0.65)),
+        ("Shopping", "bag.fill", Color(red: 0.22, green: 0.65, blue: 0.72)),
+        ("Bills & Utilities", "bolt.fill", Color(red: 0.79, green: 0.67, blue: 0.32)),
+        ("Subscriptions", "arrow.triangle.2.circlepath", Color(red: 0.67, green: 0.49, blue: 0.75)),
+        ("Rent", "house.fill", Color(red: 0.35, green: 0.58, blue: 0.78)),
+        ("Others", "ellipsis", Palette.muted)
+    ]
+
+    static let fallbackIncomeCategories: [(name: String, icon: String, color: Color)] = [
+        ("Salary", "banknote.fill", Palette.green),
+        ("Freelance", "laptopcomputer", Color(red: 0.35, green: 0.65, blue: 0.95)),
+        ("Investments", "chart.line.uptrend.xyaxis", Color(red: 0.72, green: 0.58, blue: 0.92)),
+        ("Gift", "gift.fill", Color(red: 0.95, green: 0.55, blue: 0.65)),
+        ("Side hustle", "sparkles", Color(red: 0.94, green: 0.65, blue: 0.30)),
+        ("Others", "ellipsis", Palette.muted)
+    ]
+}
+
+struct CategoryOptionButton: View {
+    let item: (name: String, icon: String, color: Color)
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                ZStack {
+                    Circle()
+                        .fill(
+                            LinearGradient(
+                                colors: isSelected
+                                    ? [item.color, item.color.opacity(0.88)]
+                                    : [item.color.opacity(0.24), item.color.opacity(0.12)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                        .overlay(
+                            Circle()
+                                .strokeBorder(
+                                    isSelected ? Color.clear : item.color.opacity(0.25),
+                                    lineWidth: 1
+                                )
+                        )
+                        .frame(width: 52, height: 52)
+
+                    Image(systemName: item.icon)
+                        .font(.system(size: 20, weight: isSelected ? .bold : .semibold))
+                        .foregroundStyle(isSelected ? .white : item.color)
+                }
+                .scaleEffect(isSelected ? 1.04 : 1.0)
+
+                Text(item.name)
+                    .font(.cabin(size: 12, weight: isSelected ? .semibold : .medium))
+                    .foregroundStyle(isSelected ? Palette.ink : Palette.muted)
+                    .lineLimit(1)
+                    .frame(width: 64)
+            }
+        }
+        .buttonStyle(.biloSpring(scale: 0.92))
+    }
 }

@@ -35,25 +35,16 @@ struct CreateExpenseFromNotificationIntent: AppIntent {
     }
 
     @MainActor
-    func perform() async throws -> some IntentResult & ProvidesDialog {
+    func perform() async throws -> some IntentResult {
         let activeIdString = UserDefaults.standard.string(forKey: WorkspaceManager.activeWorkspaceKey) ?? ""
         let activeWorkspaceId = UUID(uuidString: activeIdString)
 
-        guard let draft = DraftExpenseStore.shared.addDraftFromNotification(
+        _ = DraftExpenseStore.shared.addDraftFromNotification(
             notificationBody,
             date: .now,
             workspaceId: activeWorkspaceId
-        ) else {
-            return .result(dialog: "Skipped: Notification is not a valid transaction.")
-        }
-
-        let formattedAmount = Int(draft.amount.rounded()).formatted(.number.locale(Locale(identifier: "id_ID")))
-        let kindLabel = draft.type.lowercased()
-        if draft.title.isEmpty {
-            return .result(dialog: "Saved draft \(kindLabel) of \(formattedAmount) for review in Bilo.")
-        } else {
-            return .result(dialog: "Saved draft \(kindLabel) '\(draft.title)' (\(formattedAmount)) for review in Bilo.")
-        }
+        )
+        return .result()
     }
 }
 

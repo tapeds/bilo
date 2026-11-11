@@ -181,22 +181,17 @@ final class DraftExpenseStore: ObservableObject {
     }
 
     private func loadFromDisk() -> [DraftExpense] {
-        if let fileURL = sharedFileURL,
-           let data = try? Data(contentsOf: fileURL),
-           let decoded = try? JSONDecoder().decode([DraftExpense].self, from: data) {
-            return decoded
+        let decoder = JSONDecoder()
+        let candidates: [Data?] = [
+            sharedFileURL.flatMap { try? Data(contentsOf: $0) },
+            suiteDefaults?.data(forKey: Self.storageKey),
+            UserDefaults.standard.data(forKey: Self.storageKey)
+        ]
+        for case let data? in candidates {
+            if let decoded = try? decoder.decode([DraftExpense].self, from: data) {
+                return decoded
+            }
         }
-
-        if let data = suiteDefaults?.data(forKey: Self.storageKey),
-           let decoded = try? JSONDecoder().decode([DraftExpense].self, from: data) {
-            return decoded
-        }
-
-        if let data = UserDefaults.standard.data(forKey: Self.storageKey),
-           let decoded = try? JSONDecoder().decode([DraftExpense].self, from: data) {
-            return decoded
-        }
-
         return []
     }
 

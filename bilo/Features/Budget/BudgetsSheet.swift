@@ -30,19 +30,26 @@ struct BudgetsSheet: View {
     private var currencyCode: String {
         targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
     }
-    private var currencyLocale: Locale { currencyCode == "IDR" ? Locale(identifier: "id_ID") : .current }
 
     private var cycleStart: Date {
         FinanceMonthCycle.start(containing: .now, startDay: startDay)
     }
 
+    private var nextCycle: Date {
+        FinanceMonthCycle.nextStart(after: cycleStart, startDay: startDay)
+    }
+
     private var cycleExpenses: [FinanceTransaction] {
-        scopedTransactions.filter {
-            $0.type == "Expense"
-                && $0.title != "Balance adjustment"
-                && $0.title != "Initial balance"
-                && FinanceMonthCycle.contains($0.date, cycleStarting: cycleStart, startDay: startDay)
+        let start = cycleStart
+        let end = nextCycle
+        return scopedTransactions.filter {
+            $0.isRegularExpense && $0.date >= start && $0.date < end
         }
+    }
+
+    private var spentByCategory: [String: Int] {
+        Dictionary(grouping: cycleExpenses, by: \.categoryName)
+            .mapValues { Int($0.reduce(0.0) { $0 + $1.amount }.rounded()) }
     }
 
     private var totalBudget: Int {
@@ -58,16 +65,14 @@ struct BudgetsSheet: View {
     }
 
     private var overBudgetCount: Int {
-        scopedCategories.filter { category in
-            guard category.budget > 0 else { return false }
-            let spent = cycleExpenses.filter { $0.categoryName == category.name }.reduce(0.0) { $0 + $1.amount }
-            return Int(spent.rounded()) > category.budget
+        let map = spentByCategory
+        return scopedCategories.filter { category in
+            category.budget > 0 && (map[category.name] ?? 0) > category.budget
         }.count
     }
 
     private var cycleLength: Int {
-        let cycleEnd = FinanceMonthCycle.end(after: cycleStart, startDay: startDay)
-        return max(Calendar.current.dateComponents([.day], from: cycleStart, to: cycleEnd).day.map { $0 + 1 } ?? 30, 1)
+        max(Calendar.current.dateComponents([.day], from: cycleStart, to: nextCycle).day ?? 30, 1)
     }
 
     private var elapsedDays: Int {
@@ -113,7 +118,7 @@ struct BudgetsSheet: View {
     }
 
     private func formattedBalance(_ amount: Int) -> String {
-        amount.formatted(.currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
+        TodayWidgetFormatter.formatCurrency(amount, code: currencyCode)
     }
 
     private func categoryColor(_ category: FinanceCategory) -> Color {
@@ -251,10 +256,10 @@ struct BudgetsSheet: View {
             if scopedCategories.isEmpty {
                 EmptyStateCard(icon: "tag", message: "No categories yet")
             } else {
+                let map = spentByCategory
                 VStack(spacing: 11) {
                     ForEach(scopedCategories) { category in
-                        let catSpent = Int(cycleExpenses.filter { $0.categoryName == category.name }.reduce(0.0) { $0 + $1.amount }.rounded())
-                        categoryRow(category: category, spent: catSpent)
+                        categoryRow(category: category, spent: map[category.name] ?? 0)
                     }
                 }
             }

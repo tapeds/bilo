@@ -1,38 +1,5 @@
 import SwiftUI
 
-struct OverviewSummaryCard: View {
-    let title: String
-    let value: String
-    let detail: String
-    let tint: Color
-
-    var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(title)
-                    .font(.cabin(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                Text(detail)
-                    .font(.cabin(size: 13, weight: .medium))
-                    .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            Spacer(minLength: 0)
-            Text(value)
-                .font(.cabin(size: 18, weight: .semibold))
-                .foregroundStyle(Palette.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .biloCard(cornerRadius: 18)
-    }
-}
-
 struct EmptyStateCard: View {
     let icon: String
     let message: String

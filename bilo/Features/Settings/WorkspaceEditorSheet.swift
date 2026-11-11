@@ -22,10 +22,6 @@ struct WorkspaceEditorSheet: View {
         "sparkles", "building.2.fill", "wallet.pass.fill", "chart.pie.fill"
     ]
 
-    private let currencies = [
-        "IDR", "USD", "EUR", "JPY", "GBP", "SGD", "AUD", "CAD", "CHF", "CNY", "KRW", "MYR", "THB"
-    ]
-
     private var isEditing: Bool { workspace != nil }
 
     var body: some View {
@@ -193,7 +189,7 @@ struct WorkspaceEditorSheet: View {
                 .font(.cabin(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
 
             Menu {
-                ForEach(currencies, id: \.self) { curr in
+                ForEach(WorkspaceManager.availableCurrencies, id: \.self) { curr in
                     Button {
                         selectedCurrency = curr
                     } label: {
@@ -249,7 +245,6 @@ struct WorkspaceEditorSheet: View {
         }
 
         FinanceSyncCoordinator.saveAndSync(modelContext)
-        TodayWidgetDataManager.shared.update(from: modelContext)
         onSaved?(targetWorkspace)
         dismiss()
     }

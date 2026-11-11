@@ -38,11 +38,7 @@ struct CategoryEditorSheet: View {
         targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
     }
     private var currencySymbol: String {
-        switch currencyCode {
-        case "IDR": return "Rp"
-        case "JPY": return "¥"
-        default: return "$"
-        }
+        TodayWidgetFormatter.currencySymbol(for: currencyCode)
     }
 
     private var selectedColor: Color {

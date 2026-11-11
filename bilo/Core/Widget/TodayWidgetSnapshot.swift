@@ -49,9 +49,9 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
         let resolvedCycleExpenses: Int?
 
         if let totalBudget, let cycleExpenses, let cycleStartDay {
-            let snapshotCycleStart = Self.cycleStart(containing: snapshotDay, startDay: cycleStartDay, calendar: calendar)
-            let targetCycleStart = Self.cycleStart(containing: targetDay, startDay: cycleStartDay, calendar: calendar)
-            let targetNextCycle = Self.nextCycleStart(after: targetCycleStart, startDay: cycleStartDay, calendar: calendar)
+            let snapshotCycleStart = FinanceMonthCycle.start(containing: snapshotDay, startDay: cycleStartDay, calendar: calendar)
+            let targetCycleStart = FinanceMonthCycle.start(containing: targetDay, startDay: cycleStartDay, calendar: calendar)
+            let targetNextCycle = FinanceMonthCycle.nextStart(after: targetCycleStart, startDay: cycleStartDay, calendar: calendar)
             let daysRemaining = max(calendar.dateComponents([.day], from: targetDay, to: targetNextCycle).day ?? 1, 1)
 
             let isSameCycle = calendar.isDate(snapshotCycleStart, inSameDayAs: targetCycleStart)
@@ -74,34 +74,6 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
             cycleExpenses: resolvedCycleExpenses,
             cycleStartDay: cycleStartDay
         )
-    }
-
-    private static func cycleStart(containing date: Date, startDay: Int, calendar: Calendar) -> Date {
-        let safeDay = min(max(startDay, 1), 31)
-        func cycleDate(in month: Date) -> Date {
-            let range = calendar.range(of: .day, in: .month, for: month)
-            var components = calendar.dateComponents([.year, .month], from: month)
-            components.day = min(safeDay, range?.count ?? 28)
-            return calendar.date(from: components) ?? month
-        }
-
-        let currentMonthStart = calendar.dateInterval(of: .month, for: date)?.start ?? date
-        let candidate = cycleDate(in: currentMonthStart)
-        guard date < candidate,
-              let previousMonth = calendar.date(byAdding: .month, value: -1, to: currentMonthStart) else {
-            return candidate
-        }
-        return cycleDate(in: previousMonth)
-    }
-
-    private static func nextCycleStart(after start: Date, startDay: Int, calendar: Calendar) -> Date {
-        let safeDay = min(max(startDay, 1), 31)
-        let monthStart = calendar.dateInterval(of: .month, for: start)?.start ?? start
-        let nextMonth = calendar.date(byAdding: .month, value: 1, to: monthStart) ?? monthStart
-        let lastDay = calendar.range(of: .day, in: .month, for: nextMonth)?.count ?? 28
-        var components = calendar.dateComponents([.year, .month], from: nextMonth)
-        components.day = min(safeDay, lastDay)
-        return calendar.date(from: components) ?? nextMonth
     }
 
     public static let placeholder = TodayWidgetSnapshot(
@@ -163,6 +135,14 @@ public enum TodayWidgetFormatter {
         let absFormatted = formatCompactNumber(abs(value))
         return "\(sign)\(symbol) \(absFormatted)"
     }
+
+    public static func locale(for code: String) -> Locale {
+        code == "IDR" ? Locale(identifier: "id_ID") : .current
+    }
+
+    public static func formatCurrency(_ amount: Int, code: String) -> String {
+        amount.formatted(.currency(code: code).locale(locale(for: code)).precision(.fractionLength(0)))
+    }
 }
 
 public final class TodayWidgetDataManager {
@@ -181,34 +161,31 @@ public final class TodayWidgetDataManager {
         UserDefaults(suiteName: Self.appGroupID)
     }
 
+    private var lastSavedData: Data?
+
     private init() {}
 
     public func loadSnapshot(for targetDate: Date = .now, calendar: Calendar = .current) -> TodayWidgetSnapshot {
-        // 1. Try reading from shared App Group directory file
-        if let fileURL = sharedFileURL,
-           let data = try? Data(contentsOf: fileURL),
-           let snapshot = try? JSONDecoder().decode(TodayWidgetSnapshot.self, from: data) {
-            return snapshot.resolved(for: targetDate, calendar: calendar)
+        let decoder = JSONDecoder()
+        let candidates: [Data?] = [
+            sharedFileURL.flatMap { try? Data(contentsOf: $0) },
+            suiteDefaults?.data(forKey: Self.snapshotKey),
+            UserDefaults.standard.data(forKey: Self.snapshotKey)
+        ]
+        for case let data? in candidates {
+            if let snapshot = try? decoder.decode(TodayWidgetSnapshot.self, from: data) {
+                return snapshot.resolved(for: targetDate, calendar: calendar)
+            }
         }
-
-        // 2. Try reading from shared App Group UserDefaults suite
-        if let data = suiteDefaults?.data(forKey: Self.snapshotKey),
-           let snapshot = try? JSONDecoder().decode(TodayWidgetSnapshot.self, from: data) {
-            return snapshot.resolved(for: targetDate, calendar: calendar)
-        }
-
-        // 3. Try reading from standard UserDefaults
-        if let data = UserDefaults.standard.data(forKey: Self.snapshotKey),
-           let snapshot = try? JSONDecoder().decode(TodayWidgetSnapshot.self, from: data) {
-            return snapshot.resolved(for: targetDate, calendar: calendar)
-        }
-
-        // 4. Fallback to clean real zero-state (never fake placeholder numbers!)
         return TodayWidgetSnapshot(spentToday: 0, safePerDay: 0, currencyCode: "IDR", date: targetDate)
     }
 
     public func saveSnapshot(_ snapshot: TodayWidgetSnapshot) {
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        if let lastSavedData, lastSavedData == data {
+            return
+        }
+        lastSavedData = data
 
         // 1. Write to shared App Group directory file
         if let fileURL = sharedFileURL {

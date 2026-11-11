@@ -26,9 +26,9 @@ struct BudgetCycleCard: View {
     }
     private var budgetLimit: Int { scopedCategories.reduce(0) { $0 + $1.budget } }
     private var cycleStart: Date { FinanceMonthCycle.start(containing: .now, startDay: startDay) }
-    private var cycleEnd: Date { FinanceMonthCycle.end(after: cycleStart, startDay: startDay) }
+    private var nextCycle: Date { FinanceMonthCycle.nextStart(after: cycleStart, startDay: startDay) }
     private var cycleLength: Int {
-        max(Calendar.current.dateComponents([.day], from: cycleStart, to: cycleEnd).day.map { $0 + 1 } ?? 30, 1)
+        max(Calendar.current.dateComponents([.day], from: cycleStart, to: nextCycle).day ?? 30, 1)
     }
     private var elapsedDays: Int {
         let dayCount = Calendar.current.dateComponents([.day], from: cycleStart, to: Calendar.current.startOfDay(for: .now)).day ?? 0
@@ -36,17 +36,19 @@ struct BudgetCycleCard: View {
     }
     private var daysRemaining: Int { max(cycleLength - elapsedDays, 0) }
     private var cycleExpenses: [FinanceTransaction] {
-        scopedTransactions.filter {
-            $0.type == "Expense"
-                && $0.title != "Balance adjustment"
-                && $0.title != "Initial balance"
-                && FinanceMonthCycle.contains($0.date, cycleStarting: cycleStart, startDay: startDay)
+        let start = cycleStart
+        let end = nextCycle
+        return scopedTransactions.filter {
+            $0.isRegularExpense && $0.date >= start && $0.date < end
         }
     }
     private var dailySpending: [Int] {
-        var spending = Array(repeating: 0, count: cycleLength)
+        let length = cycleLength
+        let start = cycleStart
+        let calendar = Calendar.current
+        var spending = Array(repeating: 0, count: length)
         for transaction in cycleExpenses {
-            let day = Calendar.current.dateComponents([.day], from: cycleStart, to: transaction.date).day ?? -1
+            let day = calendar.dateComponents([.day], from: start, to: transaction.date).day ?? -1
             if spending.indices.contains(day) { spending[day] += Int(transaction.amount.rounded()) }
         }
         return spending
@@ -57,9 +59,13 @@ struct BudgetCycleCard: View {
     private var expectedSpend: Int { budgetLimit * elapsedDays / cycleLength }
     private var overPace: Int { max(spent - expectedSpend, 0) }
     private var overPaceCount: Int {
-        scopedCategories.filter { category in
-            let actual = cycleExpenses.filter { $0.categoryName == category.name }.reduce(0) { $0 + $1.amount }
-            return category.budget > 0 && actual > Double(category.budget * elapsedDays / cycleLength)
+        let elapsed = elapsedDays
+        let length = cycleLength
+        let spentByCategory = Dictionary(grouping: cycleExpenses, by: \.categoryName)
+            .mapValues { $0.reduce(0.0) { $0 + $1.amount } }
+        return scopedCategories.filter { category in
+            let actual = spentByCategory[category.name] ?? 0
+            return category.budget > 0 && actual > Double(category.budget * elapsed / length)
         }.count
     }
     private var activeBudgetCount: Int { scopedCategories.filter { $0.budget > 0 }.count }
@@ -172,13 +178,13 @@ struct BudgetCycleCard: View {
                     .padding(.vertical, 18)
             }
             HStack(spacing: 0) {
-                metric(title: "Remaining", formattedText: formatCompactCurrency(remaining), tint: remainingColor)
+                metric(title: "Remaining", formattedText: TodayWidgetFormatter.formatCompactCurrency(remaining, code: currencyCode), tint: remainingColor)
                 metricDivider
-                metric(title: "Daily average", formattedText: formatCompactCurrency(dailyAverage), tint: Palette.ink)
+                metric(title: "Daily average", formattedText: TodayWidgetFormatter.formatCompactCurrency(dailyAverage, code: currencyCode), tint: Palette.ink)
                 metricDivider
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Days left").font(.cabin(size: 11, weight: .bold)).foregroundStyle(Palette.muted)
-                    Text(formatCompactNumber(daysRemaining))
+                    Text(TodayWidgetFormatter.formatCompactNumber(daysRemaining))
                         .font(.cabin(size: 17, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
@@ -189,42 +195,6 @@ struct BudgetCycleCard: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .biloCard(cornerRadius: 22)
-    }
-
-    private var currencySymbol: String {
-        switch currencyCode {
-        case "IDR": return "Rp"
-        case "JPY": return "¥"
-        case "EUR": return "€"
-        case "GBP": return "£"
-        default: return "$"
-        }
-    }
-
-    private func formatCompactNumber(_ value: Int) -> String {
-        let absVal = abs(value)
-        let sign = value < 0 ? "−" : ""
-        if absVal >= 1_000_000_000 {
-            let formatted = String(format: absVal < 10_000_000_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000_000_000.0)
-                .replacingOccurrences(of: ".0", with: "")
-            return "\(sign)\(formatted)b"
-        } else if absVal >= 1_000_000 {
-            let formatted = String(format: absVal < 10_000_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000_000.0)
-                .replacingOccurrences(of: ".0", with: "")
-            return "\(sign)\(formatted)m"
-        } else if absVal >= 1_000 {
-            let formatted = String(format: absVal < 100_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000.0)
-                .replacingOccurrences(of: ".0", with: "")
-            return "\(sign)\(formatted)k"
-        } else {
-            return "\(sign)\(absVal)"
-        }
-    }
-
-    private func formatCompactCurrency(_ value: Int) -> String {
-        let sign = value < 0 ? "−" : ""
-        let absFormatted = formatCompactNumber(abs(value))
-        return "\(sign)\(currencySymbol) \(absFormatted)"
     }
 
     private var metricDivider: some View {

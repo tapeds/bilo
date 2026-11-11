@@ -29,7 +29,16 @@ struct BillsView: View {
     private var currencyCode: String {
         activeWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
     }
-    private var currencyLocale: Locale { currencyCode == "IDR" ? Locale(identifier: "id_ID") : .current }
+    private var currencyLocale: Locale { TodayWidgetFormatter.locale(for: currencyCode) }
+
+    private var billCountsByDay: [Date: Int] {
+        let calendar = Calendar.current
+        var counts: [Date: Int] = [:]
+        for bill in scopedBills {
+            counts[calendar.startOfDay(for: bill.dueDate), default: 0] += 1
+        }
+        return counts
+    }
 
     private var mondayCalendar: Calendar {
         var calendar = Calendar.current
@@ -91,10 +100,11 @@ struct BillsView: View {
     }
 
     var body: some View {
+        let upcoming = next30DaysBills
         VStack(alignment: .leading, spacing: 20) {
             calendarCard
-            nextDueSummary
-            timeline
+            nextDueSummary(upcoming)
+            timeline(upcoming)
         }
         .onAppear {
             BillSyncService.syncDueBills(modelContext: modelContext)
@@ -135,13 +145,14 @@ struct BillsView: View {
 
             let allWeekdays = Calendar.current.veryShortStandaloneWeekdaySymbols
             let weekdays = Array(allWeekdays.dropFirst()) + [allWeekdays[0]]
+            let countsByDay = billCountsByDay
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 3) {
                 ForEach(Array(weekdays.enumerated()), id: \.offset) { _, day in
                     Text(day.capitalized).font(.cabin(size: 12, weight: .bold)).foregroundStyle(Palette.muted).frame(maxWidth: .infinity)
                 }
                 ForEach(Array(calendarDays.enumerated()), id: \.offset) { _, date in
                     if let date {
-                        calendarDay(date)
+                        calendarDay(date, billCount: countsByDay[Calendar.current.startOfDay(for: date)] ?? 0)
                     } else {
                         Color.clear.frame(height: 40)
                     }
@@ -152,10 +163,9 @@ struct BillsView: View {
         .biloCard(cornerRadius: 22)
     }
 
-    private func calendarDay(_ date: Date) -> some View {
+    private func calendarDay(_ date: Date, billCount: Int) -> some View {
         let isSelected = selectedDate.map { Calendar.current.isDate(date, inSameDayAs: $0) } ?? false
         let isToday = Calendar.current.isDateInToday(date)
-        let billCount = scopedBills.filter { Calendar.current.isDate($0.dueDate, inSameDayAs: date) }.count
         let hasBill = billCount > 0
         let ringColor: Color = isSelected ? Palette.system : (isToday ? Palette.accent : .clear)
         return Button {
@@ -190,17 +200,17 @@ struct BillsView: View {
         .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).month(.wide).day()) + (hasBill ? (billCount == 1 ? ", 1 bill due" : ", \(billCount) bills due") : ""))
     }
 
-    private var nextDueSummary: some View {
+    private func nextDueSummary(_ upcoming: [FinanceBill]) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Next 30 days").font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text("\(next30DaysBills.count) bills due")
+                Text("\(upcoming.count) bills due")
                     .font(.cabin(size: 12, weight: .medium))
                     .foregroundStyle(Palette.muted)
                     .contentTransition(.numericText())
             }
             Spacer()
-            let totalNext30 = next30DaysBills.reduce(0) { $0 + $1.amount }
+            let totalNext30 = upcoming.reduce(0) { $0 + $1.amount }
             Text(totalNext30, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
                 .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
                 .contentTransition(.numericText())
@@ -210,7 +220,7 @@ struct BillsView: View {
         .biloCard(cornerRadius: 18)
     }
 
-    private var timeline: some View {
+    private func timeline(_ upcoming: [FinanceBill]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Coming up").font(.cabin(size: 18, weight: .semibold)).foregroundStyle(Palette.ink)
@@ -221,7 +231,7 @@ struct BillsView: View {
                     .font(.cabin(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
                     .transition(.opacity.combined(with: .offset(y: -2)))
             }
-            let visibleBills = selectedDate == nil ? next30DaysBills : selectedDayBills
+            let visibleBills = selectedDate == nil ? upcoming : selectedDayBills
             Group {
                 if visibleBills.isEmpty {
                     EmptyStateCard(

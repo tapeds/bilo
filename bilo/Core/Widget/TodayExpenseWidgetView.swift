@@ -15,10 +15,6 @@ public struct TodayExpenseWidgetView: View {
         return snapshot.spentToday > snapshot.safePerDay
     }
 
-    private var isZeroSpend: Bool {
-        snapshot.spentToday <= 0
-    }
-
     private var ambientColors: Palette.AmbientColors {
         if isOverPace {
             return Palette.AmbientColors(

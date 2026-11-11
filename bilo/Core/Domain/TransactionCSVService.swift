@@ -58,11 +58,43 @@ enum TransactionCSVService {
         "others": ("ellipsis", "grey")
     ]
 
-    static func defaultExportFilename(asOf date: Date = .now) -> String {
+    private static let exportFilenameFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
-        return "bilo-transactions-\(formatter.string(from: date)).csv"
+        return formatter
+    }()
+
+    private static let isoStandardFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime]
+        return formatter
+    }()
+
+    private static let isoFractionalFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    private static let fallbackDateFormatters: [DateFormatter] = [
+        "yyyy-MM-dd'T'HH:mm:ss",
+        "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-dd HH:mm",
+        "yyyy-MM-dd",
+        "dd/MM/yyyy HH:mm",
+        "dd/MM/yyyy",
+        "MM/dd/yyyy HH:mm",
+        "MM/dd/yyyy"
+    ].map { format in
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = format
+        return formatter
+    }
+
+    static func defaultExportFilename(asOf date: Date = .now) -> String {
+        "bilo-transactions-\(exportFilenameFormatter.string(from: date)).csv"
     }
 
     // MARK: - Export
@@ -77,14 +109,11 @@ enum TransactionCSVService {
         )
         let transactions = (try? context.fetch(descriptor)) ?? []
 
-        let isoFormatter = ISO8601DateFormatter()
-        isoFormatter.formatOptions = [.withInternetDateTime]
-
         var rows: [String] = [headers.joined(separator: ",")]
         rows.reserveCapacity(transactions.count + 1)
 
         for tx in transactions {
-            let dateString = isoFormatter.string(from: tx.date)
+            let dateString = isoStandardFormatter.string(from: tx.date)
             let amountString = formatAmount(tx.amount)
             let toAccount = FinanceSyncCoordinator.targetAccountName(for: tx) ?? ""
             let workspaceName: String
@@ -128,27 +157,11 @@ enum TransactionCSVService {
         var categories = (try? context.fetch(FetchDescriptor<FinanceCategory>())) ?? []
         var existingTransactions = (try? context.fetch(FetchDescriptor<FinanceTransaction>())) ?? []
 
-        // Determine if first row is a header row
         let firstRowLower = parsedRows[0].map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         let hasHeader = firstRowLower.contains("date") && firstRowLower.contains("amount")
-        let columnIndexMap: [String: Int]
-        let startRowIndex: Int
-
-        if hasHeader {
-            var map: [String: Int] = [:]
-            for (index, colName) in firstRowLower.enumerated() {
-                map[colName] = index
-            }
-            columnIndexMap = map
-            startRowIndex = 1
-        } else {
-            var map: [String: Int] = [:]
-            for (index, colName) in headers.enumerated() {
-                map[colName] = index
-            }
-            columnIndexMap = map
-            startRowIndex = 0
-        }
+        let columnNames = hasHeader ? firstRowLower : headers
+        let columnIndexMap = Dictionary( columnNames.enumerated().map { ($1, $0) }, uniquingKeysWith: { _, last in last })
+        let startRowIndex = hasHeader ? 1 : 0
 
         guard startRowIndex < parsedRows.count else { return summary }
 
@@ -243,40 +256,24 @@ enum TransactionCSVService {
             }
 
             // 4. Auto-create missing accounts in targetWorkspace
-            if !accountName.isEmpty {
-                let accountExists = accounts.contains { acc in
-                    targetWorkspace.matches(workspaceId: acc.workspaceId) && acc.name == accountName
-                }
-                if !accountExists {
-                    let newAccount = FinanceAccount(
-                        name: accountName,
-                        kind: accountName.caseInsensitiveCompare("Cash") == .orderedSame ? "Cash" : "Bank",
-                        balance: 0,
-                        colorName: "mint",
-                        workspaceId: targetWorkspace.id
-                    )
-                    context.insert(newAccount)
-                    accounts.append(newAccount)
-                    summary.createdAccountsCount += 1
-                }
+            func ensureAccountExists(named name: String) {
+                guard !name.isEmpty,
+                      !accounts.contains(where: { targetWorkspace.matches(workspaceId: $0.workspaceId) && $0.name == name }) else { return }
+                let newAccount = FinanceAccount(
+                    name: name,
+                    kind: name.caseInsensitiveCompare("Cash") == .orderedSame ? "Cash" : "Bank",
+                    balance: 0,
+                    colorName: "mint",
+                    workspaceId: targetWorkspace.id
+                )
+                context.insert(newAccount)
+                accounts.append(newAccount)
+                summary.createdAccountsCount += 1
             }
 
-            if normalizedType == "Transfer", !resolvedToAccount.isEmpty {
-                let targetAccountExists = accounts.contains { acc in
-                    targetWorkspace.matches(workspaceId: acc.workspaceId) && acc.name == resolvedToAccount
-                }
-                if !targetAccountExists {
-                    let newTargetAccount = FinanceAccount(
-                        name: resolvedToAccount,
-                        kind: resolvedToAccount.caseInsensitiveCompare("Cash") == .orderedSame ? "Cash" : "Bank",
-                        balance: 0,
-                        colorName: "mint",
-                        workspaceId: targetWorkspace.id
-                    )
-                    context.insert(newTargetAccount)
-                    accounts.append(newTargetAccount)
-                    summary.createdAccountsCount += 1
-                }
+            ensureAccountExists(named: accountName)
+            if normalizedType == "Transfer" {
+                ensureAccountExists(named: resolvedToAccount)
             }
 
             // 5. Auto-create missing expense category in targetWorkspace
@@ -315,7 +312,7 @@ enum TransactionCSVService {
             context.insert(newTx)
             existingTransactions.append(newTx)
 
-            FinanceSyncCoordinator.applyBalanceChange(for: newTx, in: context)
+            FinanceSyncCoordinator.applyBalanceChange(for: newTx, accounts: accounts, in: context)
             summary.importedCount += 1
         }
 
@@ -427,38 +424,17 @@ enum TransactionCSVService {
     private static func parseDate(_ raw: String) -> Date? {
         guard !raw.isEmpty else { return nil }
 
-        let isoWithFractional = ISO8601DateFormatter()
-        isoWithFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = isoWithFractional.date(from: raw) {
+        if let date = isoFractionalFormatter.date(from: raw) {
             return date
         }
-
-        let isoStandard = ISO8601DateFormatter()
-        isoStandard.formatOptions = [.withInternetDateTime]
-        if let date = isoStandard.date(from: raw) {
+        if let date = isoStandardFormatter.date(from: raw) {
             return date
         }
-
-        let fallbackFormats = [
-            "yyyy-MM-dd'T'HH:mm:ss",
-            "yyyy-MM-dd HH:mm:ss",
-            "yyyy-MM-dd HH:mm",
-            "yyyy-MM-dd",
-            "dd/MM/yyyy HH:mm",
-            "dd/MM/yyyy",
-            "MM/dd/yyyy HH:mm",
-            "MM/dd/yyyy"
-        ]
-
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        for format in fallbackFormats {
-            formatter.dateFormat = format
+        for formatter in fallbackDateFormatters {
             if let date = formatter.date(from: raw) {
                 return date
             }
         }
-
         return nil
     }
 }

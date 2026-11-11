@@ -38,24 +38,11 @@ struct BiloApp: App {
         TodayWidgetDataManager.shared.update(from: sharedModelContainer.mainContext)
     }
 
-    @Environment(\.scenePhase) private var scenePhase
-
     var body: some Scene {
         WindowGroup {
             MainTabView()
-                .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
-                    TodayWidgetDataManager.shared.update(from: sharedModelContainer.mainContext)
-                }
-                .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
-                    TodayWidgetDataManager.shared.update(from: sharedModelContainer.mainContext)
-                }
         }
         .modelContainer(sharedModelContainer)
-        .onChange(of: scenePhase) { _, newPhase in
-            if newPhase == .active || newPhase == .background {
-                TodayWidgetDataManager.shared.update(from: sharedModelContainer.mainContext)
-            }
-        }
     }
 
     /// Applies the Cabin typeface to native navigation bar titles and bar buttons.

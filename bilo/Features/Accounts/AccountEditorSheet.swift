@@ -39,20 +39,11 @@ struct AccountEditorSheet: View {
         targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
     }
     private var currencySymbol: String {
-        switch currencyCode {
-        case "IDR": "Rp"
-        case "JPY": "¥"
-        default: "$"
-        }
+        TodayWidgetFormatter.currencySymbol(for: currencyCode)
     }
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var accountSymbol: String {
-        switch kind {
-        case "Cash": "banknote.fill"
-        case "E-wallet": "wallet.pass.fill"
-        case "Savings": "building.columns.fill"
-        default: "creditcard.fill"
-        }
+        CategoryStyle.accountIcon(forKind: kind)
     }
 
     private var selectedColor: Color {
@@ -60,12 +51,7 @@ struct AccountEditorSheet: View {
     }
 
     private func iconForKind(_ option: String) -> String {
-        switch option {
-        case "Cash": "banknote.fill"
-        case "E-wallet": "wallet.pass.fill"
-        case "Savings": "building.columns.fill"
-        default: "creditcard.fill"
-        }
+        CategoryStyle.accountIcon(forKind: option)
     }
 
     var body: some View {
@@ -256,12 +242,16 @@ struct AccountEditorSheet: View {
             if oldName != trimmedName {
                 FinanceSyncCoordinator.cascadeAccountRename(from: oldName, to: trimmedName, in: modelContext)
             }
-            FinanceSyncCoordinator.adjustAccountBalance(
-                account: account,
-                newBalance: targetBalance,
-                workspaceId: targetWorkspace?.id,
-                in: modelContext
-            )
+            if account.balance != targetBalance {
+                FinanceSyncCoordinator.adjustAccountBalance(
+                    account: account,
+                    newBalance: targetBalance,
+                    workspaceId: targetWorkspace?.id,
+                    in: modelContext
+                )
+            } else {
+                FinanceSyncCoordinator.saveAndSync(modelContext)
+            }
         } else {
             _ = FinanceSyncCoordinator.createAccount(
                 name: trimmedName,
@@ -272,7 +262,6 @@ struct AccountEditorSheet: View {
                 in: modelContext
             )
         }
-        FinanceSyncCoordinator.saveAndSync(modelContext)
         dismiss()
     }
 

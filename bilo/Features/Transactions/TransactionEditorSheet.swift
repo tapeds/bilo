@@ -61,37 +61,14 @@ struct TransactionEditorSheet: View {
         targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
     }
     private var currencySymbol: String {
-        switch currencyCode {
-        case "IDR": return "Rp"
-        case "JPY": return "¥"
-        default: return "$"
-        }
+        TodayWidgetFormatter.currencySymbol(for: currencyCode)
     }
-
-    private let fallbackExpenseCategories: [(name: String, icon: String, color: Color)] = [
-        ("Food & dining", "fork.knife", Color(red: 0.91, green: 0.39, blue: 0.39)),
-        ("Transport", "car.fill", Color(red: 0.23, green: 0.70, blue: 0.65)),
-        ("Shopping", "bag.fill", Color(red: 0.22, green: 0.65, blue: 0.72)),
-        ("Bills & Utilities", "bolt.fill", Color(red: 0.79, green: 0.67, blue: 0.32)),
-        ("Subscriptions", "arrow.triangle.2.circlepath", Color(red: 0.67, green: 0.49, blue: 0.75)),
-        ("Rent", "house.fill", Color(red: 0.35, green: 0.58, blue: 0.78)),
-        ("Others", "ellipsis", Palette.muted)
-    ]
-
-    private let fallbackIncomeCategories: [(name: String, icon: String, color: Color)] = [
-        ("Salary", "banknote.fill", Palette.green),
-        ("Freelance", "laptopcomputer", Color(red: 0.35, green: 0.65, blue: 0.95)),
-        ("Investments", "chart.line.uptrend.xyaxis", Color(red: 0.72, green: 0.58, blue: 0.92)),
-        ("Gift", "gift.fill", Color(red: 0.95, green: 0.55, blue: 0.65)),
-        ("Side hustle", "sparkles", Color(red: 0.94, green: 0.65, blue: 0.30)),
-        ("Others", "ellipsis", Palette.muted)
-    ]
 
     private var categories: [(name: String, icon: String, color: Color)] {
         if kind == "Income" {
-            return fallbackIncomeCategories
+            return CategoryStyle.fallbackIncomeCategories
         }
-        if scopedFinanceCategories.isEmpty { return fallbackExpenseCategories }
+        if scopedFinanceCategories.isEmpty { return CategoryStyle.fallbackExpenseCategories }
         return scopedFinanceCategories.map { item in
             (item.name, item.icon, CategoryStyle.color(named: item.colorName, categoryName: item.name))
         }
@@ -103,23 +80,12 @@ struct TransactionEditorSheet: View {
 
     private func accountTint(for accountName: String) -> Color {
         guard let acc = scopedAccounts.first(where: { $0.name == accountName }) else { return Palette.system }
-        if let colorName = acc.colorName { return CategoryStyle.color(named: colorName) }
-        switch acc.kind {
-        case "Cash": return Palette.lime
-        case "E-wallet": return Palette.coral
-        case "Savings": return Palette.green
-        default: return Palette.system
-        }
+        return CategoryStyle.accountTint(forKind: acc.kind, colorName: acc.colorName)
     }
 
     private func accountIcon(for accountName: String) -> String {
         guard let acc = scopedAccounts.first(where: { $0.name == accountName }) else { return "creditcard.fill" }
-        switch acc.kind {
-        case "Cash": return "banknote.fill"
-        case "E-wallet": return "wallet.pass.fill"
-        case "Savings": return "building.columns.fill"
-        default: return "creditcard.fill"
-        }
+        return CategoryStyle.accountIcon(forKind: acc.kind)
     }
 
     var body: some View {
@@ -402,55 +368,11 @@ struct TransactionEditorSheet: View {
     }
 
     private func categoryButton(_ item: (name: String, icon: String, color: Color)) -> some View {
-        let isSelected = category == item.name
-        return Button {
+        CategoryOptionButton(item: item, isSelected: category == item.name) {
             withAnimation(.biloSelection) {
                 category = item.name
             }
-        } label: {
-            VStack(spacing: 6) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            isSelected
-                                ? AnyShapeStyle(
-                                    LinearGradient(
-                                        colors: [item.color, item.color.opacity(0.88)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                                : AnyShapeStyle(
-                                    LinearGradient(
-                                        colors: [item.color.opacity(0.24), item.color.opacity(0.12)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
-                        )
-                        .overlay(
-                            Circle()
-                                .strokeBorder(
-                                    isSelected ? Color.clear : item.color.opacity(0.25),
-                                    lineWidth: 1
-                                )
-                        )
-                        .frame(width: 52, height: 52)
-
-                    Image(systemName: item.icon)
-                        .font(.system(size: 20, weight: isSelected ? .bold : .semibold))
-                        .foregroundStyle(isSelected ? .white : item.color)
-                }
-                .scaleEffect(isSelected ? 1.04 : 1.0)
-
-                Text(item.name)
-                    .font(.cabin(size: 12, weight: isSelected ? .semibold : .medium))
-                    .foregroundStyle(isSelected ? Palette.ink : Palette.muted)
-                    .lineLimit(1)
-                    .frame(width: 64)
-            }
         }
-        .buttonStyle(.biloSpring(scale: 0.92))
     }
 
     private var dateSection: some View {
@@ -563,7 +485,7 @@ struct TransactionEditorSheet: View {
         let oldCategory = transaction.categoryName
 
         // 1. Reverse old balance effect
-        FinanceSyncCoordinator.reverseBalanceChange(for: transaction, in: modelContext)
+        FinanceSyncCoordinator.reverseBalanceChange(for: transaction, accounts: scopedAccounts, in: modelContext)
 
         // 2. Update transaction properties
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -583,7 +505,7 @@ struct TransactionEditorSheet: View {
         }
 
         // 3. Apply new balance effect
-        FinanceSyncCoordinator.applyBalanceChange(for: transaction, in: modelContext)
+        FinanceSyncCoordinator.applyBalanceChange(for: transaction, accounts: scopedAccounts, in: modelContext)
 
         // Sync recurring bill
         let newTitle = transaction.title
@@ -631,7 +553,7 @@ struct TransactionEditorSheet: View {
 
     private func deleteTransaction() {
         // 1. Reverse balance effect
-        FinanceSyncCoordinator.reverseBalanceChange(for: transaction, in: modelContext)
+        FinanceSyncCoordinator.reverseBalanceChange(for: transaction, accounts: scopedAccounts, in: modelContext)
 
         // 2. Remove matching recurring bill if this was recurring
         if transaction.isRecurring {

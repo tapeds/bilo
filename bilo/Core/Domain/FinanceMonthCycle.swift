@@ -1,30 +1,26 @@
 import Foundation
 
 enum FinanceMonthCycle {
-    static func start(containing date: Date, startDay: Int, calendar: Calendar = .current) -> Date {
+    private static func cycleDate(in month: Date, startDay: Int, calendar: Calendar) -> Date {
         let safeDay = min(max(startDay, 1), 31)
-        func cycleDate(in month: Date) -> Date {
-            let range = calendar.range(of: .day, in: .month, for: month)
-            var components = calendar.dateComponents([.year, .month], from: month)
-            components.day = min(safeDay, range?.count ?? 28)
-            return calendar.date(from: components) ?? month
-        }
+        let lastDay = calendar.range(of: .day, in: .month, for: month)?.count ?? 28
+        var components = calendar.dateComponents([.year, .month], from: month)
+        components.day = min(safeDay, lastDay)
+        return calendar.date(from: components) ?? month
+    }
 
+    static func start(containing date: Date, startDay: Int, calendar: Calendar = .current) -> Date {
         let currentMonthStart = calendar.dateInterval(of: .month, for: date)?.start ?? date
-        let candidate = cycleDate(in: currentMonthStart)
+        let candidate = cycleDate(in: currentMonthStart, startDay: startDay, calendar: calendar)
         guard date < candidate,
               let previousMonth = calendar.date(byAdding: .month, value: -1, to: currentMonthStart) else { return candidate }
-        return cycleDate(in: previousMonth)
+        return cycleDate(in: previousMonth, startDay: startDay, calendar: calendar)
     }
 
     static func nextStart(after start: Date, startDay: Int, calendar: Calendar = .current) -> Date {
-        let safeDay = min(max(startDay, 1), 31)
         let monthStart = calendar.dateInterval(of: .month, for: start)?.start ?? start
         let nextMonth = calendar.date(byAdding: .month, value: 1, to: monthStart) ?? monthStart
-        let lastDay = calendar.range(of: .day, in: .month, for: nextMonth)?.count ?? 28
-        var components = calendar.dateComponents([.year, .month], from: nextMonth)
-        components.day = min(safeDay, lastDay)
-        return calendar.date(from: components) ?? nextMonth
+        return cycleDate(in: nextMonth, startDay: startDay, calendar: calendar)
     }
 
     static func end(after start: Date, startDay: Int, calendar: Calendar = .current) -> Date {
@@ -39,12 +35,10 @@ enum FinanceMonthCycle {
 
     static func title(for start: Date, startDay: Int, includeYear: Bool = false, calendar: Calendar = .current) -> String {
         let end = end(after: start, startDay: startDay, calendar: calendar)
-        let startText = includeYear
-            ? "\(start.formatted(.dateTime.month(.abbreviated).day())), \(calendar.component(.year, from: start))"
-            : start.formatted(.dateTime.month(.abbreviated).day())
-        let endText = includeYear
-            ? "\(end.formatted(.dateTime.month(.abbreviated).day())), \(calendar.component(.year, from: end))"
-            : end.formatted(.dateTime.month(.abbreviated).day())
-        return "\(startText) – \(endText)"
+        func format(_ date: Date) -> String {
+            let base = date.formatted(.dateTime.month(.abbreviated).day())
+            return includeYear ? "\(base), \(calendar.component(.year, from: date))" : base
+        }
+        return "\(format(start)) – \(format(end))"
     }
 }

@@ -63,8 +63,14 @@ struct ActivityView: View {
         FinanceMonthCycle.start(containing: cycleDate, startDay: monthStartDay)
     }
 
+    private var nextCycle: Date {
+        FinanceMonthCycle.nextStart(after: cycleStart, startDay: monthStartDay)
+    }
+
     private var entries: [ActivityEntry] {
-        scopedTransactions.map { transaction in
+        let categoriesByName = Dictionary(scopedCategories.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let code = currencyCode
+        return scopedTransactions.map { transaction in
             let isInitialBalance = transaction.title == "Initial balance"
             let isBalanceAdjustment = transaction.title == "Balance adjustment"
 
@@ -73,7 +79,7 @@ struct ActivityView: View {
             case "Transfer": .transfer
             default: .expense
             }
-            let category = scopedCategories.first { $0.name == transaction.categoryName }
+            let category = categoriesByName[transaction.categoryName]
 
             let symbol: String
             let tint: Color
@@ -100,7 +106,7 @@ struct ActivityView: View {
                 account: transaction.accountName,
                 date: transaction.date,
                 amount: transaction.amount,
-                currencyCode: currencyCode,
+                currencyCode: code,
                 kind: kind,
                 symbol: symbol,
                 tint: tint
@@ -109,33 +115,39 @@ struct ActivityView: View {
     }
 
     private var filteredEntries: [ActivityEntry] {
-        entries.filter { entry in
-            FinanceMonthCycle.contains(entry.date, cycleStarting: cycleStart, startDay: monthStartDay)
+        let start = cycleStart
+        let end = nextCycle
+        return entries.filter { entry in
+            entry.date >= start && entry.date < end
                 && (categoryFilter == "All categories" || entry.category == categoryFilter)
                 && (accountFilter == "All accounts" || entry.account == accountFilter)
         }.sorted { $0.date > $1.date }
     }
 
-    private var spent: Double { filteredEntries.filter { $0.kind == .expense }.reduce(0) { $0 + $1.amount } }
-    private var received: Double { filteredEntries.filter { $0.kind == .income }.reduce(0) { $0 + $1.amount } }
-    private var groupedEntries: [ActivityDayGroup] {
-        let groups = Dictionary(grouping: filteredEntries) { Calendar.current.startOfDay(for: $0.date) }
-        return groups.keys.sorted(by: >).map { ActivityDayGroup(date: $0, entries: groups[$0] ?? []) }
+    private var categories: [String] {
+        ["All categories"] + Array(Set(scopedTransactions.map(\.categoryName).filter { !$0.isEmpty })).sorted()
     }
-    private var categories: [String] { ["All categories"] + Array(Set(entries.map(\.category).filter { !$0.isEmpty })).sorted() }
-    private var accounts: [String] { ["All accounts"] + Array(Set(entries.map(\.account))).sorted() }
+    private var accounts: [String] {
+        ["All accounts"] + Array(Set(scopedTransactions.map(\.accountName).filter { !$0.isEmpty })).sorted()
+    }
 
     var body: some View {
+        let currentFiltered = filteredEntries
+        let spent = currentFiltered.filter { $0.kind == .expense }.reduce(0) { $0 + $1.amount }
+        let received = currentFiltered.filter { $0.kind == .income }.reduce(0) { $0 + $1.amount }
+        let groups = Dictionary(grouping: currentFiltered) { Calendar.current.startOfDay(for: $0.date) }
+        let grouped = groups.keys.sorted(by: >).map { ActivityDayGroup(date: $0, entries: groups[$0] ?? []) }
+
         VStack(alignment: .leading, spacing: 20) {
             monthSelector
-            totalsCard
+            totalsCard(spent: spent, received: received)
             filterBar
-            if groupedEntries.isEmpty {
+            if grouped.isEmpty {
                 EmptyStateCard(icon: "arrow.left.arrow.right", message: "No activity yet")
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
             } else {
                 VStack(alignment: .leading, spacing: 19) {
-                    ForEach(groupedEntries) { group in
+                    ForEach(grouped) { group in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text(group.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
@@ -165,7 +177,7 @@ struct ActivityView: View {
                 }
             }
         }
-        .animation(.biloData, value: filteredEntries.map(\.id))
+        .animation(.biloData, value: currentFiltered.map(\.id))
         .sheet(isPresented: $showingDatePicker) {
             NavigationStack {
                 VStack(spacing: 8) {
@@ -298,7 +310,7 @@ struct ActivityView: View {
         return "\(startDate) \(String(startYear)) – \(endDate) \(String(endYear))"
     }
 
-    private var totalsCard: some View {
+    private func totalsCard(spent: Double, received: Double) -> some View {
         HStack(spacing: 0) {
             ActivityTotal(title: "Spent", amount: spent, symbol: "arrow.up.right", color: Palette.coral, currencyCode: currencyCode)
             Rectangle().fill(Palette.line).frame(width: 1, height: 37).padding(.horizontal, 14)

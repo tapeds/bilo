@@ -4,39 +4,15 @@ import Foundation
 
 struct CompactFormattingTests {
     private func currencySymbol(for code: String) -> String {
-        switch code {
-        case "IDR": return "Rp"
-        case "JPY": return "¥"
-        case "EUR": return "€"
-        case "GBP": return "£"
-        default: return "$"
-        }
+        TodayWidgetFormatter.currencySymbol(for: code)
     }
 
     private func formatCompactNumber(_ value: Int) -> String {
-        let absVal = abs(value)
-        let sign = value < 0 ? "−" : ""
-        if absVal >= 1_000_000_000 {
-            let formatted = String(format: absVal < 10_000_000_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000_000_000.0)
-                .replacingOccurrences(of: ".0", with: "")
-            return "\(sign)\(formatted)b"
-        } else if absVal >= 1_000_000 {
-            let formatted = String(format: absVal < 10_000_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000_000.0)
-                .replacingOccurrences(of: ".0", with: "")
-            return "\(sign)\(formatted)m"
-        } else if absVal >= 1_000 {
-            let formatted = String(format: absVal < 100_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000.0)
-                .replacingOccurrences(of: ".0", with: "")
-            return "\(sign)\(formatted)k"
-        } else {
-            return "\(sign)\(absVal)"
-        }
+        TodayWidgetFormatter.formatCompactNumber(value)
     }
 
     private func formatCompactCurrency(_ value: Int, code: String) -> String {
-        let sign = value < 0 ? "−" : ""
-        let absFormatted = formatCompactNumber(abs(value))
-        return "\(sign)\(currencySymbol(for: code)) \(absFormatted)"
+        TodayWidgetFormatter.formatCompactCurrency(value, code: code)
     }
 
     @Test func currencySymbolsMapCorrectly() {

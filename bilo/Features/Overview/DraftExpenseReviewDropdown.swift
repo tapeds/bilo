@@ -138,7 +138,7 @@ struct DraftExpenseReviewDropdown: View {
 
                 Spacer(minLength: 6)
 
-                Text("\(isIncome ? "+" : "−") \(formatCurrency(Int(draft.amount.rounded())))")
+                Text("\(isIncome ? "+" : "−") \(TodayWidgetFormatter.formatCurrency(Int(draft.amount.rounded()), code: currencyCode))")
                     .font(.cabin(size: 14, weight: .semibold))
                     .foregroundStyle(isIncome ? Palette.green : Palette.ink)
                     .lineLimit(1)
@@ -157,11 +157,6 @@ struct DraftExpenseReviewDropdown: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.biloSpring(scale: 0.98))
-    }
-
-    private func formatCurrency(_ amount: Int) -> String {
-        let locale = currencyCode == "IDR" ? Locale(identifier: "id_ID") : .current
-        return amount.formatted(.currency(code: currencyCode).locale(locale).precision(.fractionLength(0)))
     }
 
     private func formatDraftDate(_ date: Date) -> String {

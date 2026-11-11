@@ -169,13 +169,9 @@ struct SettingsSheet: View {
         .presentationDragIndicator(.hidden)
     }
 
-    private let availableCurrencies = [
-        "IDR", "USD", "EUR", "JPY", "GBP", "SGD", "AUD", "CAD", "CHF", "CNY", "KRW", "MYR", "THB"
-    ]
-
     private var currencyPickerSection: some View {
         Menu {
-            ForEach(availableCurrencies, id: \.self) { code in
+            ForEach(WorkspaceManager.availableCurrencies, id: \.self) { code in
                 Button {
                     updateCurrency(code)
                 } label: {
@@ -241,7 +237,6 @@ struct SettingsSheet: View {
         }
 
         FinanceSyncCoordinator.saveAndSync(modelContext)
-        TodayWidgetDataManager.shared.update(from: modelContext)
     }
 
     private func updateCycleDay(_ day: Int) {

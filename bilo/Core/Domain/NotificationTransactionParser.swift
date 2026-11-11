@@ -77,6 +77,39 @@ enum NotificationTransactionParser {
         "bayar"
     ]
 
+    private static let knownAccounts = [
+        "BCA", "Mandiri", "BRI", "BNI", "Jago", "Jenius", "Seabank", "GoPay", "OVO", "DANA", "ShopeePay", "Cash"
+    ]
+
+    private static let keywordRegexes: [String: NSRegularExpression] = {
+        let allKeywords = Set(rejectionKeywords + incomeKeywords + expenseKeywords + knownAccounts.map { $0.lowercased() })
+        var dict: [String: NSRegularExpression] = [:]
+        for kw in allKeywords {
+            let escaped = NSRegularExpression.escapedPattern(for: kw)
+            if let regex = try? NSRegularExpression(pattern: "(?:^|[^a-z0-9])\(escaped)(?:$|[^a-z0-9])", options: [.caseInsensitive]) {
+                dict[kw] = regex
+            }
+        }
+        return dict
+    }()
+
+    private static let prefixAmountRegex = try! NSRegularExpression(
+        pattern: #"(?i)(?:rp\.?|idr|usd|sgd|eur|gbp|jpy|\$|€|£|¥)\s*([0-9][0-9.,]*)"#
+    )
+    private static let suffixAmountRegex = try! NSRegularExpression(
+        pattern: #"(?i)\b([0-9][0-9.,]*)\s*(?:idr|usd|sgd|eur|gbp|jpy|rupiah)\b"#
+    )
+    private static let merchantRegexes: [NSRegularExpression] = [
+        try! NSRegularExpression(pattern: #"(?i)\b(?:merchant|outlet|toko)\s*[:\-]\s*([^\n.,;()]+)"#),
+        try! NSRegularExpression(pattern: #"(?i)\b(?:at|from|to|where|ke|di|dari)\s+([A-Za-z0-9][A-Za-z0-9 &'\-\._/]{1,48})"#)
+    ]
+    private static let stopRegexes: [NSRegularExpression] = [
+        try! NSRegularExpression(pattern: #"(?i)\s+\b(?:category|kategori)\b.*$"#),
+        try! NSRegularExpression(pattern: #"(?i)\s+\b(?:berhasil|sukses|successful|successfully|sebesar|senilai|sejumlah|pada|on|tanggal|tgl|jam|pukul|dengan|via|menggunakan|using|ref|no\.?\s*ref|rp\.?|idr|usd|\$)\b.*$"#),
+        try! NSRegularExpression(pattern: #"\s+\d{1,2}[/\-]\d{1,2}(?:[/\-]\d{2,4})?.*$"#),
+        try! NSRegularExpression(pattern: #"\s+\d{1,2}:\d{2}.*$"#)
+    ]
+
     static func parse(_ notificationText: String, titleOverride: String? = nil) -> ParsedNotificationExpense? {
         let normalized = notificationText
             .replacingOccurrences(of: "\r\n", with: "\n")
@@ -130,6 +163,10 @@ enum NotificationTransactionParser {
     }
 
     private static func containsKeyword(_ keyword: String, in text: String) -> Bool {
+        if let regex = keywordRegexes[keyword] {
+            let nsRange = NSRange(text.startIndex..<text.endIndex, in: text)
+            return regex.firstMatch(in: text, range: nsRange) != nil
+        }
         let escaped = NSRegularExpression.escapedPattern(for: keyword)
         let pattern = "(?:^|[^a-z0-9])\(escaped)(?:$|[^a-z0-9])"
         return text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
@@ -137,15 +174,13 @@ enum NotificationTransactionParser {
 
     static func extractAmount(from text: String) -> Double? {
         // Pattern 1: Currency prefix followed by number (e.g. IDR 33,000.00, Rp 45.000, Rp45.000,00, $12.50, USD 25)
-        let prefixPattern = #"(?i)(?:rp\.?|idr|usd|sgd|eur|gbp|jpy|\$|€|£|¥)\s*([0-9][0-9.,]*)"#
-        if let match = firstRegexCapture(pattern: prefixPattern, in: text, group: 1),
+        if let match = firstRegexCapture(regex: prefixAmountRegex, in: text, group: 1),
            let value = parseNumericAmount(match), value > 0 {
             return value
         }
 
         // Pattern 2: Number followed by currency code (e.g. 45.000 IDR, 25.50 USD)
-        let suffixPattern = #"(?i)\b([0-9][0-9.,]*)\s*(?:idr|usd|sgd|eur|gbp|jpy|rupiah)\b"#
-        if let match = firstRegexCapture(pattern: suffixPattern, in: text, group: 1),
+        if let match = firstRegexCapture(regex: suffixAmountRegex, in: text, group: 1),
            let value = parseNumericAmount(match), value > 0 {
             return value
         }
@@ -197,21 +232,12 @@ enum NotificationTransactionParser {
     }
 
     static func extractMerchant(from text: String) -> String? {
-        let patterns: [String] = [
-            // Explicit "Merchant: X" or "Outlet: X"
-            #"(?i)\b(?:merchant|outlet|toko)\s*[:\-]\s*([^\n.,;()]+)"#,
-            // Preposition after transaction/amount context: "at X", "from X", "to X", "ke X", "di X", "dari X"
-            #"(?i)\b(?:at|from|to|where|ke|di|dari)\s+([A-Za-z0-9][A-Za-z0-9 &'\-\._/]{1,48})"#
-        ]
-
-        for pattern in patterns {
-            if let rawCandidate = firstRegexCapture(pattern: pattern, in: text, group: 1) {
-                if let cleaned = cleanMerchantCandidate(rawCandidate), !cleaned.isEmpty {
-                    return cleaned
-                }
+        for regex in merchantRegexes {
+            if let rawCandidate = firstRegexCapture(regex: regex, in: text, group: 1),
+               let cleaned = cleanMerchantCandidate(rawCandidate), !cleaned.isEmpty {
+                return cleaned
             }
         }
-
         return nil
     }
 
@@ -219,15 +245,10 @@ enum NotificationTransactionParser {
         var result = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
 
         // Strip trailing stop phrases (e.g. "Kopi Kenangan berhasil", "Miscellaneous category", "Starbucks pada 07/11")
-        let stopPatterns = [
-            #"(?i)\s+\b(?:category|kategori)\b.*$"#,
-            #"(?i)\s+\b(?:berhasil|sukses|successful|successfully|sebesar|senilai|sejumlah|pada|on|tanggal|tgl|jam|pukul|dengan|via|menggunakan|using|ref|no\.?\s*ref|rp\.?|idr|usd|\$)\b.*$"#,
-            #"\s+\d{1,2}[/\-]\d{1,2}(?:[/\-]\d{2,4})?.*$"#,
-            #"\s+\d{1,2}:\d{2}.*$"#
-        ]
-
-        for stopPattern in stopPatterns {
-            if let range = result.range(of: stopPattern, options: .regularExpression) {
+        for stopRegex in stopRegexes {
+            let nsRange = NSRange(result.startIndex..<result.endIndex, in: result)
+            if let match = stopRegex.firstMatch(in: result, range: nsRange),
+               let range = Range(match.range, in: result) {
                 result = String(result[..<range.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
             }
         }
@@ -249,17 +270,11 @@ enum NotificationTransactionParser {
     }
 
     private static func extractAccountHint(from text: String) -> String? {
-        let knownAccounts = ["BCA", "Mandiri", "BRI", "BNI", "Jago", "Jenius", "Seabank", "GoPay", "OVO", "DANA", "ShopeePay", "Cash"]
-        for acc in knownAccounts {
-            if containsKeyword(acc.lowercased(), in: text.lowercased()) {
-                return acc
-            }
-        }
-        return nil
+        let lowercased = text.lowercased()
+        return knownAccounts.first { containsKeyword($0.lowercased(), in: lowercased) }
     }
 
-    private static func firstRegexCapture(pattern: String, in text: String, group: Int) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
+    private static func firstRegexCapture(regex: NSRegularExpression, in text: String, group: Int) -> String? {
         let nsRange = NSRange(text.startIndex..<text.endIndex, in: text)
         guard let match = regex.firstMatch(in: text, range: nsRange),
               match.numberOfRanges > group,

@@ -3,6 +3,9 @@ import SwiftData
 
 struct WorkspaceManager {
     static let activeWorkspaceKey = "activeWorkspaceId"
+    static let availableCurrencies = [
+        "IDR", "USD", "EUR", "JPY", "GBP", "SGD", "AUD", "CAD", "CHF", "CNY", "KRW", "MYR", "THB"
+    ]
 
     @discardableResult
     static func ensureDefaultWorkspace(in context: ModelContext, fallbackCurrency: String = "IDR") -> FinanceWorkspace {

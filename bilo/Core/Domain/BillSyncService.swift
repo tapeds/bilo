@@ -10,8 +10,10 @@ struct BillSyncService {
             let billDescriptor = FetchDescriptor<FinanceBill>()
             var bills = try modelContext.fetch(billDescriptor)
 
+            var hasChanges = false
             let accountDescriptor = FetchDescriptor<FinanceAccount>()
             let accounts = try modelContext.fetch(accountDescriptor)
+            let accountsByName = Dictionary(accounts.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
 
             // If no bills exist yet, migrate any existing recurring transactions into FinanceBill
             if bills.isEmpty {
@@ -35,6 +37,7 @@ struct BillSyncService {
                         )
                         modelContext.insert(newBill)
                         bills.append(newBill)
+                        hasChanges = true
                     }
                     tx.isRecurring = false
                 }
@@ -43,22 +46,34 @@ struct BillSyncService {
             let allTxDescriptor = FetchDescriptor<FinanceTransaction>()
             let existingTxs = try modelContext.fetch(allTxDescriptor)
 
+            struct BillTxKey: Hashable {
+                let titleLower: String
+                let amount: Int
+                let day: Date
+            }
+
+            var recordedTxKeys = Set<BillTxKey>(
+                existingTxs.map {
+                    BillTxKey(
+                        titleLower: $0.title.lowercased(),
+                        amount: Int($0.amount.rounded()),
+                        day: calendar.startOfDay(for: $0.date)
+                    )
+                }
+            )
+
             // Process any bills that have reached their due date
             for bill in bills {
                 // Prevent infinite loop if dueDate is far in the past: process at most 12 cycles
                 var cycleCount = 0
                 while calendar.startOfDay(for: bill.dueDate) <= today && cycleCount < 12 {
                     cycleCount += 1
-                    let targetAccount = accounts.first(where: { $0.name == bill.accountName }) ?? accounts.first
+                    let targetAccount = accountsByName[bill.accountName] ?? accounts.first
                     let accountName = targetAccount?.name ?? bill.accountName
                     let billDay = calendar.startOfDay(for: bill.dueDate)
 
-                    // Check if an expense transaction for this bill occurrence was already recorded on billDay
-                    let alreadyRecorded = existingTxs.contains { tx in
-                        tx.title.lowercased() == bill.title.lowercased() &&
-                        Int(tx.amount.rounded()) == bill.amount &&
-                        calendar.startOfDay(for: tx.date) == billDay
-                    }
+                    let key = BillTxKey(titleLower: bill.title.lowercased(), amount: bill.amount, day: billDay)
+                    let alreadyRecorded = recordedTxKeys.contains(key)
 
                     // If bill was already recorded today, keep it visible on today's calendar until today passes
                     if billDay == today && alreadyRecorded {
@@ -77,11 +92,13 @@ struct BillSyncService {
                             isRecurring: true
                         )
                         modelContext.insert(tx)
+                        recordedTxKeys.insert(key)
 
                         // Deduct amount from account balance
                         if let targetAccount {
                             targetAccount.balance -= bill.amount
                         }
+                        hasChanges = true
                     }
 
                     // Advance dueDate to next recurrence
@@ -95,9 +112,12 @@ struct BillSyncService {
                         nextDue = calendar.date(byAdding: .month, value: 1, to: bill.dueDate) ?? bill.dueDate
                     }
                     bill.dueDate = nextDue
+                    hasChanges = true
                 }
             }
-            FinanceSyncCoordinator.saveAndSync(modelContext)
+            if hasChanges {
+                FinanceSyncCoordinator.saveAndSync(modelContext)
+            }
         } catch {
             print("Error syncing due bills: \(error)")
         }

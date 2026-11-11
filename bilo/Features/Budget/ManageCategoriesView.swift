@@ -27,10 +27,9 @@ struct ManageCategoriesView: View {
     private var currencyCode: String {
         targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
     }
-    private var currencyLocale: Locale { currencyCode == "IDR" ? Locale(identifier: "id_ID") : .current }
 
     private func formattedBalance(_ amount: Int) -> String {
-        amount.formatted(.currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
+        TodayWidgetFormatter.formatCurrency(amount, code: currencyCode)
     }
 
     private func categoryColor(_ category: FinanceCategory) -> Color {
@@ -135,10 +134,5 @@ struct ManageCategoriesView: View {
         }) { cat in
             CategoryEditorSheet(category: cat, workspaceId: targetWorkspace?.id)
         }
-    }
-
-    private func deleteCategory(_ category: FinanceCategory) {
-        modelContext.delete(category)
-        FinanceSyncCoordinator.saveAndSync(modelContext)
     }
 }

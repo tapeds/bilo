@@ -36,52 +36,47 @@ struct FinanceSyncCoordinator {
         return accounts.first(where: { $0.name == name })
     }
 
-    static func applyBalanceChange(for transaction: FinanceTransaction, in modelContext: ModelContext) {
-        let accounts = (try? modelContext.fetch(FetchDescriptor<FinanceAccount>())) ?? []
-        let amount = Int(transaction.amount.rounded())
-
-        switch transaction.type {
-        case "Expense":
-            if let account = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: accounts) {
-                account.balance -= amount
-            }
-        case "Income":
-            if let account = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: accounts) {
-                account.balance += amount
-            }
-        case "Transfer":
-            if let source = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: accounts) {
-                source.balance -= amount
-            }
-            if let targetName = targetAccountName(for: transaction),
-               let target = matchingAccount(named: targetName, workspaceId: transaction.workspaceId, in: accounts) {
-                target.balance += amount
-            }
-        default:
-            break
-        }
+    static func applyBalanceChange(
+        for transaction: FinanceTransaction,
+        accounts: [FinanceAccount]? = nil,
+        in modelContext: ModelContext
+    ) {
+        adjustBalance(for: transaction, multiplier: 1, accounts: accounts, in: modelContext)
     }
 
-    static func reverseBalanceChange(for transaction: FinanceTransaction, in modelContext: ModelContext) {
-        let accounts = (try? modelContext.fetch(FetchDescriptor<FinanceAccount>())) ?? []
-        let amount = Int(transaction.amount.rounded())
+    static func reverseBalanceChange(
+        for transaction: FinanceTransaction,
+        accounts: [FinanceAccount]? = nil,
+        in modelContext: ModelContext
+    ) {
+        adjustBalance(for: transaction, multiplier: -1, accounts: accounts, in: modelContext)
+    }
+
+    private static func adjustBalance(
+        for transaction: FinanceTransaction,
+        multiplier: Int,
+        accounts: [FinanceAccount]?,
+        in modelContext: ModelContext
+    ) {
+        let resolvedAccounts = accounts ?? (try? modelContext.fetch(FetchDescriptor<FinanceAccount>())) ?? []
+        let delta = Int(transaction.amount.rounded()) * multiplier
 
         switch transaction.type {
         case "Expense":
-            if let account = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: accounts) {
-                account.balance += amount
+            if let account = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: resolvedAccounts) {
+                account.balance -= delta
             }
         case "Income":
-            if let account = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: accounts) {
-                account.balance -= amount
+            if let account = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: resolvedAccounts) {
+                account.balance += delta
             }
         case "Transfer":
-            if let source = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: accounts) {
-                source.balance += amount
+            if let source = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: resolvedAccounts) {
+                source.balance -= delta
             }
             if let targetName = targetAccountName(for: transaction),
-               let target = matchingAccount(named: targetName, workspaceId: transaction.workspaceId, in: accounts) {
-                target.balance -= amount
+               let target = matchingAccount(named: targetName, workspaceId: transaction.workspaceId, in: resolvedAccounts) {
+                target.balance += delta
             }
         default:
             break

@@ -118,6 +118,12 @@ struct MainTabView: View {
                 activeWorkspaceIdString = def.id.uuidString
             }
             BillSyncService.syncDueBills(modelContext: modelContext)
+            syncWidgetSnapshot()
+            DraftExpenseStore.shared.reload()
+            if appState.showingAddTransaction {
+                showingAdd = true
+                appState.showingAddTransaction = false
+            }
         }
         .onOpenURL { url in
             if url.scheme == "bilo" {
@@ -126,14 +132,6 @@ struct MainTabView: View {
                 } else if url.host == "add" || url.host == "log-transaction" || url.host == "add-expense" {
                     showingAdd = true
                 }
-            }
-        }
-        .onAppear {
-            syncWidgetSnapshot()
-            DraftExpenseStore.shared.reload()
-            if appState.showingAddTransaction {
-                showingAdd = true
-                appState.showingAddTransaction = false
             }
         }
         .onChange(of: appState.showingAddTransaction) { _, newValue in
@@ -283,78 +281,122 @@ struct MainTabView: View {
         }
     }
 
-    private var safeToSpendAndUpcomingRow: some View {
-        HStack(spacing: 12) {
-            SafeToSpendBentoCard(
-                safePerDay: safeToSpendPerDay,
-                dailyAverage: dailyAverage,
-                currencyCode: currencyCode,
-                totalBudget: totalBudget
-            )
+    private var overviewSummaryGrid: some View {
+        let wsTxs = workspaceTransactions
+        let wsCats = workspaceCategories
+        let wsAccs = workspaceAccounts
+        let wsBills = workspaceBills
+        let code = currencyCode
+        let start = cycleStart
+        let next = nextCycle
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
 
-            Button {
-                withAnimation(.biloTab) {
-                    selectedTab = .bills
+        let assets = wsAccs.reduce(0) { $0 + $1.balance }
+        let budget = wsCats.reduce(0) { $0 + $1.budget }
+
+        var expensesTotal = 0.0
+        var incomeTotal = 0.0
+        var expensesList: [FinanceTransaction] = []
+        var cycleTxs: [FinanceTransaction] = []
+
+        for tx in wsTxs where tx.date >= start && tx.date < next {
+            cycleTxs.append(tx)
+            if tx.isRegularExpense {
+                expensesTotal += tx.amount
+                expensesList.append(tx)
+            } else if tx.isRegularIncome {
+                incomeTotal += tx.amount
+            }
+        }
+
+        let expenses = Int(expensesTotal.rounded())
+        let income = Int(incomeTotal.rounded())
+        let netFlow = income - expenses
+
+        let daysLeft = max(calendar.dateComponents([.day], from: today, to: next).day ?? 1, 1)
+        let elapsed = max((calendar.dateComponents([.day], from: start, to: today).day ?? 0) + 1, 1)
+        let dailyAvg = expenses / elapsed
+        let safeDaily = max(budget - expenses, 0) / daysLeft
+
+        let history = NetWorthHistoryCalculator.calculateDailyNetWorth(
+            currentTotalAssets: assets,
+            cycleStart: start,
+            transactions: cycleTxs
+        )
+
+        var topItems: [TopCategoryItem] = []
+        if expensesTotal > 0 {
+            let categoriesByName = Dictionary(wsCats.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+            let byCategory = Dictionary(grouping: expensesList, by: \.categoryName)
+            for (name, entries) in byCategory {
+                let amount = Int(entries.reduce(0.0) { $0 + $1.amount }.rounded())
+                let catModel = categoriesByName[name]
+                let icon = catModel?.icon ?? "tag.fill"
+                let color = CategoryStyle.color(named: catModel?.colorName, categoryName: name)
+                let pct = Double(amount) / expensesTotal
+                topItems.append(TopCategoryItem(name: name, amount: amount, icon: icon, color: color, percentage: pct))
+            }
+            topItems.sort { $0.amount > $1.amount }
+        }
+
+        let endBills = calendar.date(byAdding: .day, value: 35, to: today) ?? today
+        let next30Bills = wsBills.filter { bill in
+            let due = calendar.startOfDay(for: bill.dueDate)
+            return due >= today && due <= endBills
+        }.sorted { $0.dueDate < $1.dueDate }
+        let upcomingTotal = next30Bills.reduce(0) { $0 + $1.amount }
+
+        return VStack(spacing: 12) {
+            HStack(spacing: 12) {
+                SafeToSpendBentoCard(
+                    safePerDay: safeDaily,
+                    dailyAverage: dailyAvg,
+                    currencyCode: code,
+                    totalBudget: budget
+                )
+
+                Button {
+                    withAnimation(.biloTab) {
+                        selectedTab = .bills
+                    }
+                } label: {
+                    UpcomingBillsBentoCard(
+                        totalDue: upcomingTotal,
+                        billCount: next30Bills.count,
+                        earliestBill: next30Bills.first,
+                        currencyCode: code
+                    )
                 }
-            } label: {
-                UpcomingBillsBentoCard(
-                    totalDue: upcomingBillsTotal,
-                    billCount: next30DaysBills.count,
-                    earliestBill: next30DaysBills.first,
-                    currencyCode: currencyCode
+                .buttonStyle(.biloSpring(scale: 0.98))
+            }
+
+            HStack(spacing: 12) {
+                CashFlowBentoCard(
+                    netAmount: netFlow,
+                    income: income,
+                    expenses: expenses,
+                    currencyCode: code
+                )
+
+                NetWorthBentoCard(
+                    totalAssets: assets,
+                    accountCount: wsAccs.count,
+                    currencyCode: code,
+                    history: history
                 )
             }
-            .buttonStyle(.biloSpring(scale: 0.98))
-        }
-    }
 
-    private var cashFlowAndNetWorthRow: some View {
-        HStack(spacing: 12) {
-            CashFlowBentoCard(
-                netAmount: netCashFlow,
-                income: cycleIncome,
-                expenses: cycleExpenses,
-                currencyCode: currencyCode
-            )
-
-            NetWorthBentoCard(
-                totalAssets: totalAssets,
-                accountCount: workspaceAccounts.count,
-                currencyCode: currencyCode,
-                history: netWorthHistory
-            )
-        }
-    }
-
-    private var topCategoriesCard: some View {
-        Button {
-            showingBudgets = true
-        } label: {
-            TopCategoriesBentoCard(
-                items: topCategoryItems,
-                totalExpenses: cycleExpenses,
-                currencyCode: currencyCode
-            )
-        }
-        .buttonStyle(.biloSpring(scale: 0.99))
-    }
-
-    private var overviewSummaryGrid: some View {
-        VStack(spacing: 12) {
-            safeToSpendAndUpcomingRow
-            cashFlowAndNetWorthRow
-            topCategoriesCard
-        }
-    }
-
-    private var sectionContent: some View {
-        VStack(alignment: .leading, spacing: 22) {
-            switch selectedTab {
-            case .overview: overviewContent
-            case .activity: ActivityView()
-            case .bills: BillsView()
-            case .accounts: accountsContent
+            Button {
+                showingBudgets = true
+            } label: {
+                TopCategoriesBentoCard(
+                    items: topItems,
+                    totalExpenses: expenses,
+                    currencyCode: code
+                )
             }
+            .buttonStyle(.biloSpring(scale: 0.99))
         }
     }
 
@@ -372,7 +414,13 @@ struct MainTabView: View {
 
                     VStack(spacing: 11) {
                         ForEach(workspaceAccounts) { account in
-                            AccountCard(name: account.name, kind: "\(account.kind) · \(currencyCode)", balance: formattedBalance(account.balance), symbol: symbol(for: account.kind), tint: account.colorName.map { CategoryStyle.color(named: $0) } ?? accountTint(for: account.kind)) {
+                            AccountCard(
+                                name: account.name,
+                                kind: "\(account.kind) · \(currencyCode)",
+                                balance: TodayWidgetFormatter.formatCurrency(account.balance, code: currencyCode),
+                                symbol: CategoryStyle.accountIcon(forKind: account.kind),
+                                tint: CategoryStyle.accountTint(forKind: account.kind, colorName: account.colorName)
+                            ) {
                                 editingAccount = AccountBalanceTarget(account: account)
                             }
                             .transition(.opacity.combined(with: .scale(scale: 0.98)))
@@ -390,7 +438,7 @@ struct MainTabView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     Text("Total assets")
                         .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.muted)
-                    Text(totalAssets, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
+                    Text(totalAssets, format: .currency(code: currencyCode).locale(TodayWidgetFormatter.locale(for: currencyCode)).precision(.fractionLength(0)))
                         .font(.cabin(size: 33, weight: .bold)).tracking(-0.6).foregroundStyle(Palette.ink)
                         .lineLimit(1).minimumScaleFactor(0.72)
                         .contentTransition(.numericText())
@@ -404,124 +452,16 @@ struct MainTabView: View {
     }
 
     private var totalAssets: Int { workspaceAccounts.reduce(0) { $0 + $1.balance } }
+    private var startDay: Int { preferences.first?.cycleStartDay ?? 1 }
     private var cycleStart: Date {
-        FinanceMonthCycle.start(containing: .now, startDay: preferences.first?.cycleStartDay ?? 1)
+        FinanceMonthCycle.start(containing: .now, startDay: startDay)
     }
-
-    private var netWorthHistory: [Int] {
-        NetWorthHistoryCalculator.calculateDailyNetWorth(
-            currentTotalAssets: totalAssets,
-            cycleStart: cycleStart,
-            transactions: cycleTransactions
-        )
-    }
-
-    private var cycleTransactions: [FinanceTransaction] {
-        workspaceTransactions.filter {
-            FinanceMonthCycle.contains($0.date, cycleStarting: cycleStart, startDay: preferences.first?.cycleStartDay ?? 1)
-        }
-    }
-
-    private var cycleExpenses: Int {
-        Int(cycleTransactions.filter {
-            $0.type == "Expense" && $0.title != "Balance adjustment" && $0.title != "Initial balance"
-        }.reduce(0) { $0 + $1.amount }.rounded())
-    }
-
-    private var cycleIncome: Int {
-        Int(cycleTransactions.filter {
-            $0.type == "Income" && $0.title != "Balance adjustment" && $0.title != "Initial balance"
-        }.reduce(0) { $0 + $1.amount }.rounded())
-    }
-
-    private var netCashFlow: Int { cycleIncome - cycleExpenses }
-
-    private var daysRemaining: Int {
-        let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, startDay: preferences.first?.cycleStartDay ?? 1)
-        return max(Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now), to: nextCycle).day ?? 1, 1)
-    }
-
-    private var cycleLength: Int {
-        let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, startDay: preferences.first?.cycleStartDay ?? 1)
-        return max(Calendar.current.dateComponents([.day], from: cycleStart, to: nextCycle).day ?? 30, 1)
-    }
-
-    private var elapsedDays: Int {
-        let dayCount = Calendar.current.dateComponents([.day], from: cycleStart, to: Calendar.current.startOfDay(for: .now)).day ?? 0
-        return max(dayCount + 1, 1)
-    }
-
-    private var dailyAverage: Int {
-        cycleExpenses / max(elapsedDays, 1)
-    }
-
-    private var totalBudget: Int {
-        workspaceCategories.reduce(0) { $0 + $1.budget }
-    }
-
-    private var safeToSpendPerDay: Int {
-        return max(totalBudget - cycleExpenses, 0) / daysRemaining
-    }
-
-    private var next30DaysBills: [FinanceBill] {
-        let calendar = Calendar.current
-        let start = calendar.startOfDay(for: .now)
-        let end = calendar.date(byAdding: .day, value: 35, to: start) ?? start
-        return workspaceBills.filter { bill in
-            let due = calendar.startOfDay(for: bill.dueDate)
-            return due >= start && due <= end
-        }.sorted { $0.dueDate < $1.dueDate }
-    }
-
-    private var upcomingBillsTotal: Int {
-        next30DaysBills.reduce(0) { $0 + $1.amount }
-    }
-
-    private var topCategoryItems: [TopCategoryItem] {
-        let expensesList = cycleTransactions.filter {
-            $0.type == "Expense" && $0.title != "Balance adjustment" && $0.title != "Initial balance"
-        }
-        let total = expensesList.reduce(0.0) { $0 + $1.amount }
-        guard total > 0 else { return [] }
-
-        let byCategory = Dictionary(grouping: expensesList, by: \.categoryName)
-        var list: [TopCategoryItem] = []
-        for (name, entries) in byCategory {
-            let amount = Int(entries.reduce(0.0) { $0 + $1.amount }.rounded())
-            let catModel = workspaceCategories.first { $0.name == name }
-            let icon = catModel?.icon ?? "tag.fill"
-            let color = CategoryStyle.color(named: catModel?.colorName, categoryName: name)
-            let pct = Double(amount) / total
-            list.append(TopCategoryItem(name: name, amount: amount, icon: icon, color: color, percentage: pct))
-        }
-        return list.sorted { $0.amount > $1.amount }
-    }
-
-    private func formattedBalance(_ amount: Int) -> String {
-        amount.formatted(.currency(code: currencyCode).locale(currencyCode == "IDR" ? Locale(identifier: "id_ID") : .current).precision(.fractionLength(0)))
+    private var nextCycle: Date {
+        FinanceMonthCycle.nextStart(after: cycleStart, startDay: startDay)
     }
 
     private var currencyCode: String {
         activeWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
-    }
-    private var currencyLocale: Locale { currencyCode == "IDR" ? Locale(identifier: "id_ID") : .current }
-
-    private func accountTint(for kind: String) -> Color {
-        switch kind {
-        case "Cash": Palette.lime
-        case "E-wallet": Palette.coral
-        case "Savings": Palette.green
-        default: Palette.system
-        }
-    }
-
-    private func symbol(for kind: String) -> String {
-        switch kind {
-        case "Cash": return "banknote.fill"
-        case "E-wallet": return "wallet.pass.fill"
-        case "Savings": return "building.columns.fill"
-        default: return "creditcard.fill"
-        }
     }
 
     private var bottomBar: some View {

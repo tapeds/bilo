@@ -24,4 +24,12 @@ final class FinanceTransaction {
         self.isRecurring = isRecurring
         self.workspaceId = workspaceId
     }
+
+    var isRegularExpense: Bool {
+        type == "Expense" && title != "Balance adjustment" && title != "Initial balance"
+    }
+
+    var isRegularIncome: Bool {
+        type == "Income" && title != "Balance adjustment" && title != "Initial balance"
+    }
 }

@@ -105,10 +105,6 @@ struct ManageWorkspacesSheet: View {
         .presentationDragIndicator(.hidden)
     }
 
-    private let availableCurrencies = [
-        "IDR", "USD", "EUR", "JPY", "GBP", "SGD", "AUD", "CAD", "CHF", "CNY", "KRW", "MYR", "THB"
-    ]
-
     private func workspaceRow(_ workspace: FinanceWorkspace) -> some View {
         let isSelected = activeWorkspace?.id == workspace.id
         let color = CategoryStyle.color(named: workspace.colorName)
@@ -202,7 +198,7 @@ struct ManageWorkspacesSheet: View {
 
     private func currencySelector(for workspace: FinanceWorkspace) -> some View {
         Menu {
-            ForEach(availableCurrencies, id: \.self) { code in
+            ForEach(WorkspaceManager.availableCurrencies, id: \.self) { code in
                 Button {
                     updateCurrency(for: workspace, to: code)
                 } label: {
@@ -242,7 +238,6 @@ struct ManageWorkspacesSheet: View {
         }
 
         FinanceSyncCoordinator.saveAndSync(modelContext)
-        TodayWidgetDataManager.shared.update(from: modelContext)
     }
 
     private func selectWorkspace(_ workspace: FinanceWorkspace) {

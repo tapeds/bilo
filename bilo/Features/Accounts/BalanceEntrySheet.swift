@@ -127,5 +127,3 @@ struct BalanceEntrySheet: View {
         .accessibilityLabel(label)
     }
 }
-
-typealias MoneyEntrySheet = BalanceEntrySheet

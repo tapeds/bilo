@@ -10,45 +10,11 @@ struct TopCategoryItem: Identifiable {
 }
 
 private func formatCurrency(_ amount: Int, code: String) -> String {
-    let locale = code == "IDR" ? Locale(identifier: "id_ID") : .current
-    return amount.formatted(.currency(code: code).locale(locale).precision(.fractionLength(0)))
-}
-
-private func currencySymbol(for code: String) -> String {
-    switch code {
-    case "IDR": return "Rp"
-    case "JPY": return "¥"
-    case "EUR": return "€"
-    case "GBP": return "£"
-    default: return "$"
-    }
-}
-
-private func formatCompactNumber(_ value: Int) -> String {
-    let absVal = abs(value)
-    let sign = value < 0 ? "−" : ""
-    if absVal >= 1_000_000_000 {
-        let formatted = String(format: absVal < 10_000_000_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000_000_000.0)
-            .replacingOccurrences(of: ".0", with: "")
-        return "\(sign)\(formatted)b"
-    } else if absVal >= 1_000_000 {
-        let formatted = String(format: absVal < 10_000_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000_000.0)
-            .replacingOccurrences(of: ".0", with: "")
-        return "\(sign)\(formatted)m"
-    } else if absVal >= 1_000 {
-        let formatted = String(format: absVal < 100_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000.0)
-            .replacingOccurrences(of: ".0", with: "")
-        return "\(sign)\(formatted)k"
-    } else {
-        return "\(sign)\(absVal)"
-    }
+    TodayWidgetFormatter.formatCurrency(amount, code: code)
 }
 
 private func formatCompact(_ amount: Int, code: String) -> String {
-    let symbol = currencySymbol(for: code)
-    let sign = amount < 0 ? "−" : ""
-    let absFormatted = formatCompactNumber(abs(amount))
-    return "\(sign)\(symbol) \(absFormatted)"
+    TodayWidgetFormatter.formatCompactCurrency(amount, code: code)
 }
 
 // MARK: - Safe To Spend Compact Tile
