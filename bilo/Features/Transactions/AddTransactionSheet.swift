@@ -35,7 +35,7 @@ struct AddTransactionSheet: View {
             _amount = State(initialValue: amtString)
             _kind = State(initialValue: draft.type)
             _account = State(initialValue: draft.accountName)
-            _title = State(initialValue: draft.title)
+            _title = State(initialValue: "")
             _date = State(initialValue: draft.date)
         }
     }
