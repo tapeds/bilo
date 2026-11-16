@@ -2,9 +2,70 @@ import Foundation
 import SwiftData
 
 extension TodayWidgetDataManager {
+    static func projectBillAmounts(
+        bills: [FinanceBill],
+        from referenceDate: Date,
+        days: Int = 14,
+        calendar: Calendar = .current
+    ) -> [String: Double] {
+        let startOfDay = calendar.startOfDay(for: referenceDate)
+        guard let endOfDay = calendar.date(byAdding: .day, value: days, to: startOfDay) else {
+            return [:]
+        }
+
+        var results: [String: Double] = [:]
+
+        for bill in bills {
+            guard bill.amount > 0 else { continue }
+            var cursor = calendar.startOfDay(for: bill.dueDate)
+
+            // Advance cursor if due date is in the past
+            var loopGuard = 0
+            while cursor < startOfDay && loopGuard < 365 {
+                loopGuard += 1
+                let next: Date?
+                switch bill.frequency.lowercased() {
+                case "weekly":
+                    next = calendar.date(byAdding: .weekOfYear, value: 1, to: cursor)
+                case "yearly":
+                    next = calendar.date(byAdding: .year, value: 1, to: cursor)
+                default: // monthly
+                    next = calendar.date(byAdding: .month, value: 1, to: cursor)
+                }
+                guard let n = next, n > cursor else { break }
+                cursor = calendar.startOfDay(for: n)
+            }
+
+            // Project occurrences within [startOfDay, endOfDay]
+            var occurrenceGuard = 0
+            while cursor <= endOfDay && occurrenceGuard < 60 {
+                occurrenceGuard += 1
+                if cursor >= startOfDay {
+                    let key = TodayWidgetSnapshot.dayKey(for: cursor, calendar: calendar)
+                    results[key, default: 0] += Double(bill.amount)
+                }
+
+                let next: Date?
+                switch bill.frequency.lowercased() {
+                case "weekly":
+                    next = calendar.date(byAdding: .weekOfYear, value: 1, to: cursor)
+                case "yearly":
+                    next = calendar.date(byAdding: .year, value: 1, to: cursor)
+                default: // monthly
+                    next = calendar.date(byAdding: .month, value: 1, to: cursor)
+                }
+                guard let n = next, n > cursor else { break }
+                cursor = calendar.startOfDay(for: n)
+            }
+        }
+
+        return results
+    }
+
     func update(
         transactions: [FinanceTransaction],
         categories: [FinanceCategory],
+        bills: [FinanceBill] = [],
         preferences: FinancePreferences?,
         currencyOverride: String? = nil,
         workspaceColorName: String? = nil,
@@ -35,6 +96,30 @@ extension TodayWidgetDataManager {
         let totalBudget = categories.reduce(0) { $0 + $1.budget }
         let safePerDay = Double(max(totalBudget - cycleExpenses, 0) / daysRemaining)
 
+        // Build 14-day upcoming daily expenses lookup
+        let projectedBills = Self.projectBillAmounts(bills: bills, from: referenceDate, days: 14, calendar: calendar)
+
+        var upcomingDailyExpenses: [String: Double] = [:]
+        var upcomingDailyBills: [String: Double] = [:]
+
+        let todayKey = TodayWidgetSnapshot.dayKey(for: today, calendar: calendar)
+        upcomingDailyExpenses[todayKey] = todayExpenses
+        upcomingDailyBills[todayKey] = 0
+
+        for offset in 1...14 {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today) else { continue }
+            let dayKey = TodayWidgetSnapshot.dayKey(for: day, calendar: calendar)
+
+            var dayTxTotal = 0.0
+            for tx in transactions where tx.isRegularExpense && calendar.isDate(tx.date, inSameDayAs: day) {
+                dayTxTotal += tx.amount
+            }
+
+            let billTotal = projectedBills[dayKey] ?? 0
+            upcomingDailyExpenses[dayKey] = dayTxTotal + billTotal
+            upcomingDailyBills[dayKey] = billTotal
+        }
+
         let snapshot = TodayWidgetSnapshot(
             spentToday: todayExpenses,
             safePerDay: safePerDay,
@@ -44,7 +129,9 @@ extension TodayWidgetDataManager {
             workspaceId: workspaceId,
             totalBudget: totalBudget,
             cycleExpenses: cycleExpenses,
-            cycleStartDay: startDay
+            cycleStartDay: startDay,
+            upcomingDailyExpenses: upcomingDailyExpenses,
+            upcomingDailyBills: upcomingDailyBills
         )
         saveSnapshot(snapshot)
     }
@@ -62,9 +149,13 @@ extension TodayWidgetDataManager {
         let allTransactions = (try? context.fetch(FetchDescriptor<FinanceTransaction>())) ?? []
         let transactions = allTransactions.filter { activeWs?.matches(workspaceId: $0.workspaceId) ?? true }
 
+        let allBills = (try? context.fetch(FetchDescriptor<FinanceBill>())) ?? []
+        let bills = allBills.filter { activeWs?.matches(workspaceId: $0.workspaceId) ?? true }
+
         update(
             transactions: transactions,
             categories: categories,
+            bills: bills,
             preferences: preferences,
             currencyOverride: activeWs?.currencyCode,
             workspaceColorName: activeWs?.colorName,

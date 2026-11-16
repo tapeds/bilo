@@ -1,7 +1,55 @@
-# Xcode user and build files
-**/xcuserdata/
+# Xcode
+#
+build/
 DerivedData/
+*.moved-builder
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+xcuserdata/
 *.xcuserstate
+*.xccheckout
+*.xcscmblueprint
+*.hmap
+*.ipa
+*.dSYM.zip
+*.dSYM
+*.xcresult
+*.xcresult/
+*.xccolortheme
+timeline.xctimeline
+playground.xcworkspace
+
+# Xcode workspace and project user state
+project.xcworkspace/xcuserdata/
+project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings
+**/xcuserdata/
+**/*.xcuserstate
+
+# Swift Package Manager / Build artifacts
+.build/
 
 # macOS
 .DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+.AppleDouble
+.LSOverride
+.DocumentRevisions-V100
+.fseventsd
+.TemporaryItems
+.VolumeIcon.icns
+.com.apple.timemachine.donotpresent
+
+# Local environments / IDEs
+.idea/
+.vscode/
+*.swp
+*~

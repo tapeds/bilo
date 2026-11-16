@@ -11,6 +11,8 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
     public var totalBudget: Int?
     public var cycleExpenses: Int?
     public var cycleStartDay: Int?
+    public var upcomingDailyExpenses: [String: Double]?
+    public var upcomingDailyBills: [String: Double]?
 
     public init(
         spentToday: Double = 0,
@@ -21,7 +23,9 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
         workspaceId: UUID? = nil,
         totalBudget: Int? = nil,
         cycleExpenses: Int? = nil,
-        cycleStartDay: Int? = nil
+        cycleStartDay: Int? = nil,
+        upcomingDailyExpenses: [String: Double]? = nil,
+        upcomingDailyBills: [String: Double]? = nil
     ) {
         self.spentToday = spentToday
         self.safePerDay = safePerDay
@@ -32,11 +36,22 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
         self.totalBudget = totalBudget
         self.cycleExpenses = cycleExpenses
         self.cycleStartDay = cycleStartDay
+        self.upcomingDailyExpenses = upcomingDailyExpenses
+        self.upcomingDailyBills = upcomingDailyBills
+    }
+
+    public static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
+        let comps = calendar.dateComponents([.year, .month, .day], from: date)
+        let year = comps.year ?? 0
+        let month = comps.month ?? 0
+        let day = comps.day ?? 0
+        return String(format: "%04d-%02d-%02d", year, month, day)
     }
 
     /// Returns a snapshot resolved for `targetDate`. When `targetDate` is on a subsequent calendar day
-    /// after the snapshot's recorded `date`, `spentToday` resets to `0` and `safePerDay` is recalculated
-    /// for the new day (or new budget cycle) without requiring the app to be opened.
+    /// after the snapshot's recorded `date`, `spentToday` calculates that day's scheduled spending
+    /// (from upcomingDailyExpenses) instead of 0, and `safePerDay` is recalculated with intermediate
+    /// passed expenses rolled forward without requiring the app to be opened.
     public func resolved(for targetDate: Date, calendar: Calendar = .current) -> TodayWidgetSnapshot {
         let snapshotDay = calendar.startOfDay(for: date)
         let targetDay = calendar.startOfDay(for: targetDate)
@@ -44,6 +59,9 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
         guard targetDay > snapshotDay else {
             return self
         }
+
+        let targetKey = Self.dayKey(for: targetDay, calendar: calendar)
+        let resolvedSpentToday = upcomingDailyExpenses?[targetKey] ?? 0
 
         let resolvedSafePerDay: Double
         let resolvedCycleExpenses: Int?
@@ -55,7 +73,30 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
             let daysRemaining = max(calendar.dateComponents([.day], from: targetDay, to: targetNextCycle).day ?? 1, 1)
 
             let isSameCycle = calendar.isDate(snapshotCycleStart, inSameDayAs: targetCycleStart)
-            let effectiveExpenses = isSameCycle ? cycleExpenses : 0
+
+            // Roll forward intermediate expenses that have passed between snapshotDay and targetDay
+            var intermediateExpenses = 0.0
+            var cursor = calendar.date(byAdding: .day, value: 1, to: snapshotDay) ?? targetDay
+            while cursor < targetDay {
+                let cursorCycleStart = FinanceMonthCycle.start(containing: cursor, startDay: cycleStartDay, calendar: calendar)
+                let inSameCycleAsTarget = calendar.isDate(cursorCycleStart, inSameDayAs: targetCycleStart)
+                if inSameCycleAsTarget {
+                    let key = Self.dayKey(for: cursor, calendar: calendar)
+                    if isSameCycle {
+                        // In the same cycle, only bills need to be added because future transactions
+                        // were already included in the snapshot's base cycleExpenses.
+                        intermediateExpenses += upcomingDailyBills?[key] ?? 0
+                    } else {
+                        // In a new cycle, all expenses (tx + bills) on passed days belong to the new cycle.
+                        intermediateExpenses += upcomingDailyExpenses?[key] ?? 0
+                    }
+                }
+                guard let next = calendar.date(byAdding: .day, value: 1, to: cursor) else { break }
+                cursor = next
+            }
+
+            let baseExpenses = isSameCycle ? cycleExpenses : 0
+            let effectiveExpenses = baseExpenses + Int(intermediateExpenses.rounded())
             resolvedSafePerDay = Double(max(totalBudget - effectiveExpenses, 0) / daysRemaining)
             resolvedCycleExpenses = effectiveExpenses
         } else {
@@ -64,7 +105,7 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
         }
 
         return TodayWidgetSnapshot(
-            spentToday: 0,
+            spentToday: resolvedSpentToday,
             safePerDay: resolvedSafePerDay,
             currencyCode: currencyCode,
             date: targetDate,
@@ -72,7 +113,9 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
             workspaceId: workspaceId,
             totalBudget: totalBudget,
             cycleExpenses: resolvedCycleExpenses,
-            cycleStartDay: cycleStartDay
+            cycleStartDay: cycleStartDay,
+            upcomingDailyExpenses: upcomingDailyExpenses,
+            upcomingDailyBills: upcomingDailyBills
         )
     }
 

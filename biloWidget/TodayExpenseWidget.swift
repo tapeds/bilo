@@ -26,11 +26,11 @@ struct TodayExpenseProvider: TimelineProvider {
             TodayExpenseEntry(date: currentDate, snapshot: baseSnapshot)
         ]
 
-        // Pre-schedule exact midnight (00:00) entries for the next 7 days so WidgetKit
-        // automatically flips Today's Spend to 0 and recalculates Safe-to-Spend at day
+        // Pre-schedule exact midnight (00:00) entries for the next 14 days so WidgetKit
+        // automatically calculates Today's Spend and recalculates Safe-to-Spend at day
         // change without requiring the user to open Bilo first.
         let todayStart = calendar.startOfDay(for: currentDate)
-        for dayOffset in 1...7 {
+        for dayOffset in 1...14 {
             if let midnight = calendar.date(byAdding: .day, value: dayOffset, to: todayStart) {
                 let daySnapshot = baseSnapshot.resolved(for: midnight, calendar: calendar)
                 entries.append(TodayExpenseEntry(date: midnight, snapshot: daySnapshot))

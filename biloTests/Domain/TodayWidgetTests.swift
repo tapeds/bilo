@@ -184,4 +184,150 @@ struct TodayWidgetTests {
         // Dec has 31 days, and new cycle starts fresh with 0 expenses: 3,100,000 / 31 = 100,000
         #expect(Int(resolvedForNewCycle.safePerDay) == 100_000)
     }
+
+    @Test func snapshotCalculatesScheduledExpensesOnNextDayFromFutureTransactionsAndBills() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let nov10Evening = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 18, minute: 30)))
+        let nov11Midnight = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 11, hour: 0, minute: 0)))
+        let nov11Afternoon = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 11, hour: 14, minute: 0)))
+
+        let transactions = [
+            FinanceTransaction(
+                title: "Nov 10 Dinner",
+                amount: 100_000,
+                type: "Expense",
+                accountName: "Cash",
+                categoryName: "Food",
+                date: nov10Evening
+            ),
+            FinanceTransaction(
+                title: "Nov 11 Pre-booked Train",
+                amount: 60_000,
+                type: "Expense",
+                accountName: "Bank",
+                categoryName: "Transport",
+                date: nov11Afternoon
+            )
+        ]
+
+        let bills = [
+            FinanceBill(
+                title: "Internet Subscription",
+                amount: 90_000,
+                dueDate: nov11Midnight,
+                frequency: "Monthly",
+                categoryName: "Utilities",
+                accountName: "Bank"
+            )
+        ]
+
+        let categories = [
+            FinanceCategory(name: "Food", icon: "fork.knife", budget: 1_500_000),
+            FinanceCategory(name: "Transport", icon: "car.fill", budget: 1_000_000),
+            FinanceCategory(name: "Utilities", icon: "bolt.fill", budget: 500_000)
+        ]
+        let preferences = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
+
+        TodayWidgetDataManager.shared.update(
+            transactions: transactions,
+            categories: categories,
+            bills: bills,
+            preferences: preferences,
+            referenceDate: nov10Evening,
+            calendar: calendar
+        )
+
+        // Same day check (Nov 10): spentToday = 100,000
+        let sameDaySnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Evening, calendar: calendar)
+        #expect(sameDaySnapshot.spentToday == 100_000)
+
+        // Next day at 00:00 (Nov 11) WITHOUT opening the app:
+        // Calculates scheduled spending for Nov 11 (60,000 tx + 90,000 bill = 150,000) instead of resetting to 0!
+        let nextDaySnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov11Midnight, calendar: calendar)
+        #expect(nextDaySnapshot.spentToday == 150_000)
+    }
+
+    @Test func snapshotRollsForwardIntermediateExpensesAcrossMultipleDays() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let nov10Evening = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 18, minute: 30)))
+        let nov11Midnight = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 11, hour: 0, minute: 0)))
+        let nov12Midnight = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 12, hour: 0, minute: 0)))
+
+        let bills = [
+            FinanceBill(
+                title: "Nov 11 Bill",
+                amount: 100_000,
+                dueDate: nov11Midnight,
+                frequency: "Monthly"
+            ),
+            FinanceBill(
+                title: "Nov 12 Bill",
+                amount: 50_000,
+                dueDate: nov12Midnight,
+                frequency: "Monthly"
+            )
+        ]
+
+        let categories = [
+            FinanceCategory(name: "General", icon: "tag", budget: 3_000_000)
+        ]
+        let preferences = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
+
+        TodayWidgetDataManager.shared.update(
+            transactions: [],
+            categories: categories,
+            bills: bills,
+            preferences: preferences,
+            referenceDate: nov10Evening,
+            calendar: calendar
+        )
+
+        // Day 1 (Nov 11): spentToday is 100,000
+        let day1Snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov11Midnight, calendar: calendar)
+        #expect(day1Snapshot.spentToday == 100_000)
+        // Nov 11 has 20 days remaining (Nov 11..Nov 30 = 20 days). Cycle expenses at start of Nov 11 = 0 -> safePerDay = 3,000,000 / 20 = 150,000
+        #expect(Int(day1Snapshot.safePerDay) == 150_000)
+
+        // Day 2 (Nov 12): spentToday is 50,000
+        let day2Snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov12Midnight, calendar: calendar)
+        #expect(day2Snapshot.spentToday == 50_000)
+        // Nov 12 has 19 days remaining. Nov 11's 100,000 bill rolled into cycle expenses!
+        // Remaining budget = 3,000,000 - 100,000 = 2,900,000 across 19 days -> 152,631
+        #expect(day2Snapshot.cycleExpenses == 100_000)
+        #expect(Int(day2Snapshot.safePerDay) == 2_900_000 / 19)
+    }
+
+    @Test func projectBillAmountsProjectsWeeklyBillsAccurately() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let nov10 = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 0, minute: 0)))
+        let nov12 = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 12, hour: 0, minute: 0)))
+
+        let weeklyBill = FinanceBill(
+            title: "Weekly Grocery",
+            amount: 40_000,
+            dueDate: nov12,
+            frequency: "Weekly"
+        )
+
+        let projections = TodayWidgetDataManager.projectBillAmounts(
+            bills: [weeklyBill],
+            from: nov10,
+            days: 14,
+            calendar: calendar
+        )
+
+        // Nov 12 is day 2, next weekly occurrence is Nov 19 (day 9)
+        let nov12Key = TodayWidgetSnapshot.dayKey(for: nov12, calendar: calendar)
+        let nov19 = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 19, hour: 0, minute: 0)))
+        let nov19Key = TodayWidgetSnapshot.dayKey(for: nov19, calendar: calendar)
+
+        #expect(projections[nov12Key] == 40_000)
+        #expect(projections[nov19Key] == 40_000)
+    }
 }

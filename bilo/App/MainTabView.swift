@@ -169,6 +169,9 @@ struct MainTabView: View {
         .onChange(of: categories) { _, _ in
             syncWidgetSnapshot()
         }
+        .onChange(of: bills) { _, _ in
+            syncWidgetSnapshot()
+        }
         .onChange(of: preferences) { _, _ in
             syncWidgetSnapshot()
         }
@@ -181,6 +184,7 @@ struct MainTabView: View {
         TodayWidgetDataManager.shared.update(
             transactions: workspaceTransactions,
             categories: workspaceCategories,
+            bills: workspaceBills,
             preferences: preferences.first,
             currencyOverride: currencyCode,
             workspaceColorName: activeWorkspace?.colorName,
