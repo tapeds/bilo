@@ -16,7 +16,6 @@ struct AccountEditorSheet: View {
     @State private var balanceText: String
     @State private var colorName: String
     @State private var showingBalanceEntry = false
-    @State private var showingDeleteAlert = false
     @Namespace private var pickerNamespace
 
     init(account: FinanceAccount? = nil, workspaceId: UUID? = nil) {
@@ -29,17 +28,14 @@ struct AccountEditorSheet: View {
     }
 
     private var targetWorkspace: FinanceWorkspace? {
-        if let wid = workspaceId ?? account?.workspaceId {
-            return workspaces.first { $0.id == wid }
-        }
-        return WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
+        WorkspaceManager.resolveWorkspace(id: workspaceId ?? account?.workspaceId, from: workspaces, activeIdString: activeWorkspaceIdString)
     }
 
     private var currencyCode: String {
-        targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+        WorkspaceManager.resolvedCurrency(workspace: targetWorkspace, preferences: preferences.first)
     }
     private var currencySymbol: String {
-        TodayWidgetFormatter.currencySymbol(for: currencyCode)
+        MoneyFormatter.currencySymbol(for: currencyCode)
     }
     private var trimmedName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var accountSymbol: String {
@@ -50,10 +46,6 @@ struct AccountEditorSheet: View {
         CategoryStyle.color(named: colorName)
     }
 
-    private func iconForKind(_ option: String) -> String {
-        CategoryStyle.accountIcon(forKind: option)
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
@@ -62,40 +54,16 @@ struct AccountEditorSheet: View {
                         Text("Type")
                             .font(.cabin(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.muted)
-                        HStack(spacing: 6) {
-                            ForEach(["Bank", "E-wallet", "Cash"], id: \.self) { option in
-                                Button {
-                                    withAnimation(.biloSelection) {
-                                        kind = option
-                                    }
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Image(systemName: iconForKind(option))
-                                            .font(.system(size: 13, weight: .semibold))
-                                        Text(option)
-                                            .font(.cabin(size: 14, weight: .semibold))
-                                    }
-                                    .foregroundStyle(kind == option ? .white : Palette.muted)
-                                    .frame(maxWidth: .infinity)
-                                    .frame(height: 38)
-                                    .background(
-                                        ZStack {
-                                            if kind == option {
-                                                Capsule()
-                                                    .fill(selectedColor.opacity(0.24))
-                                                    .overlay(Capsule().stroke(selectedColor.opacity(0.7), lineWidth: 1.2))
-                                                    .matchedGeometryEffect(id: "accountTypePill", in: pickerNamespace)
-                                            }
-                                        }
-                                    )
-                                    .contentShape(Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(5)
-                        .background(Palette.card, in: Capsule())
-                        .overlay(Capsule().stroke(Palette.line.opacity(0.45), lineWidth: 1))
+                        SegmentedPillPicker(
+                            options: ["Bank", "E-wallet", "Cash"],
+                            selection: kind,
+                            namespace: pickerNamespace,
+                            pillId: "accountTypePill",
+                            label: { $0 },
+                            icon: { CategoryStyle.accountIcon(forKind: $0) },
+                            activeTint: { _ in selectedColor },
+                            onSelect: { kind = $0 }
+                        )
                     }
 
                     VStack(alignment: .leading, spacing: 6) {
@@ -115,31 +83,12 @@ struct AccountEditorSheet: View {
                         .biloCard(cornerRadius: 14)
                     }
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Current balance")
-                            .font(.cabin(size: 13, weight: .semibold))
-                            .foregroundStyle(Palette.muted)
-                        Button { showingBalanceEntry = true } label: {
-                            HStack(spacing: 10) {
-                                Text(currencySymbol)
-                                    .font(.cabin(size: 16, weight: .semibold))
-                                    .foregroundStyle(Palette.muted)
-                                Text(Int(balanceText)?.formatted(.number.locale(Locale(identifier: "id_ID"))) ?? "0")
-                                    .font(.cabin(size: 16, weight: .semibold))
-                                    .foregroundStyle(Palette.ink)
-                                    .contentTransition(.numericText())
-                                    .animation(.biloData, value: balanceText)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(Palette.muted)
-                            }
-                            .padding(.horizontal, 14)
-                            .frame(height: 48)
-                            .biloCard(cornerRadius: 14)
-                        }
-                        .buttonStyle(.biloSpring(scale: 0.98))
-                    }
+                    AmountTriggerCard(
+                        label: "Current balance",
+                        currencySymbol: currencySymbol,
+                        formattedValue: MoneyFormatter.formatPlainNumber(MoneyFormatter.parseInt(balanceText), code: currencyCode),
+                        action: { showingBalanceEntry = true }
+                    )
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Color")
@@ -172,31 +121,13 @@ struct AccountEditorSheet: View {
                     Spacer(minLength: 0)
 
                     if let account {
-                        Button {
-                            showingDeleteAlert = true
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "trash")
-                                Text("Delete Account")
-                            }
-                            .font(.cabin(size: 15, weight: .semibold))
-                            .foregroundStyle(Palette.coral)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                            .background(Palette.coral.opacity(0.12), in: Capsule())
-                        }
-                        .buttonStyle(.biloSpring(scale: 0.96))
-                        .confirmationDialog(
-                            "Delete '\(account.name)'?",
-                            isPresented: $showingDeleteAlert,
-                            titleVisibility: .visible
+                        DestructiveDeleteButton(
+                            label: "Delete Account",
+                            dialogTitle: "Delete '\(account.name)'?",
+                            dialogMessage: "This will remove the account. Past transactions will remain intact.",
+                            confirmLabel: "Delete Account"
                         ) {
-                            Button("Delete Account", role: .destructive) {
-                                deleteAccount(account)
-                            }
-                            Button("Cancel", role: .cancel) { }
-                        } message: {
-                            Text("This will remove the account. Past transactions will remain intact.")
+                            deleteAccount(account)
                         }
                     }
                 }
@@ -205,34 +136,26 @@ struct AccountEditorSheet: View {
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle(account == nil ? "New account" : "Edit account")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
-                        .foregroundStyle(Palette.ink)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(account == nil ? "Add" : "Save") {
-                        saveAccount()
-                    }
-                    .font(.cabin(size: 16, weight: .semibold))
-                    .foregroundStyle(trimmedName.isEmpty ? Palette.muted : Palette.system)
-                    .disabled(trimmedName.isEmpty)
-                    .accessibilityIdentifier("accountEditor.saveButton")
-                }
-            }
+            .biloEditorToolbar(
+                saveTitle: account == nil ? "Add" : "Save",
+                saveDisabled: trimmedName.isEmpty,
+                saveAccessibilityIdentifier: "accountEditor.saveButton",
+                onCancel: { dismiss() },
+                onSave: { saveAccount() }
+            )
         }
         .foregroundStyle(Palette.ink)
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .presentationBackground(Palette.paper)
         .sheet(isPresented: $showingBalanceEntry) {
-            BalanceEntrySheet(balanceText: $balanceText, currencySymbol: currencySymbol)
+            BalanceEntrySheet(balanceText: $balanceText, currencySymbol: currencySymbol, currencyCode: currencyCode)
         }
     }
 
     private func saveAccount() {
         guard !trimmedName.isEmpty else { return }
-        let targetBalance = Int(balanceText) ?? 0
+        let targetBalance = MoneyFormatter.parseInt(balanceText)
 
         if let account {
             let oldName = account.name

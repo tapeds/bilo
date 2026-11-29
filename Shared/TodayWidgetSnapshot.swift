@@ -67,11 +67,7 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
     }
 
     public static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
-        let comps = calendar.dateComponents([.year, .month, .day], from: date)
-        let year = comps.year ?? 0
-        let month = comps.month ?? 0
-        let day = comps.day ?? 0
-        return String(format: "%04d-%02d-%02d", year, month, day)
+        CycleRule.dateKey(for: date, calendar: calendar)
     }
 
     /// Returns a snapshot resolved for `targetDate`. When `targetDate` is on a subsequent calendar day
@@ -134,8 +130,8 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
             }
 
             let baseExpenses = isSameCycle ? cycleExpenses : 0
-            let effectiveExpenses = baseExpenses + Int(intermediateExpenses.rounded())
-            resolvedSafePerDay = Double(max(totalBudget - effectiveExpenses, 0) / daysRemaining)
+            let effectiveExpenses = baseExpenses + intermediateExpenses.roundedInt
+            resolvedSafePerDay = Double(FinanceMath.dailyAllowance(budget: totalBudget, baselineExpenses: effectiveExpenses, daysRemaining: daysRemaining))
             resolvedCycleExpenses = effectiveExpenses
         } else {
             resolvedSafePerDay = safePerDay
@@ -184,79 +180,6 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
         currencyCode: "IDR",
         date: .now
     )
-}
-
-public enum TodayWidgetFormatter {
-    public static func currencySymbol(for code: String) -> String {
-        switch code.uppercased() {
-        case "IDR": return "Rp"
-        case "JPY": return "¥"
-        case "EUR": return "€"
-        case "GBP": return "£"
-        default: return "$"
-        }
-    }
-
-    public static func formatCompactNumber(_ value: Int) -> String {
-        let absVal = abs(value)
-        let sign = value < 0 ? "−" : ""
-        if absVal >= 1_000_000_000 {
-            let formatted = String(format: absVal < 10_000_000_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000_000_000.0)
-                .replacingOccurrences(of: ".0", with: "")
-            return "\(sign)\(formatted)b"
-        } else if absVal >= 1_000_000 {
-            let formatted = String(format: absVal < 10_000_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000_000.0)
-                .replacingOccurrences(of: ".0", with: "")
-            return "\(sign)\(formatted)m"
-        } else if absVal >= 1_000 {
-            let formatted = String(format: absVal < 100_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000.0)
-                .replacingOccurrences(of: ".0", with: "")
-            return "\(sign)\(formatted)k"
-        } else {
-            return "\(sign)\(absVal)"
-        }
-    }
-
-    public static func formatCompactCurrency(_ value: Int, code: String) -> String {
-        let sign = value < 0 ? "−" : ""
-        let symbol = currencySymbol(for: code)
-        let absFormatted = formatCompactNumber(abs(value))
-        return "\(sign)\(symbol) \(absFormatted)"
-    }
-
-    public static func locale(for code: String) -> Locale {
-        code == "IDR" ? Locale(identifier: "id_ID") : .current
-    }
-
-    public static func formatCurrency(_ amount: Int, code: String) -> String {
-        amount.formatted(.currency(code: code).locale(locale(for: code)).precision(.fractionLength(0)))
-    }
-
-    public static func categoryColor(named name: String?, categoryName: String? = nil) -> Color {
-        switch name?.lowercased() {
-        case "mint": return Palette.green
-        case "coral": return Palette.coral
-        case "lime": return Palette.lime
-        case "blue": return Color(red: 0.22, green: 0.55, blue: 0.95)
-        case "violet": return Color(red: 0.70, green: 0.53, blue: 0.92)
-        case "amber": return Color(red: 0.95, green: 0.68, blue: 0.28)
-        case "sky": return Color(red: 0.30, green: 0.72, blue: 0.96)
-        case "indigo": return Color(red: 0.40, green: 0.43, blue: 0.93)
-        case "rose": return Color(red: 0.94, green: 0.42, blue: 0.62)
-        case "teal": return Color(red: 0.10, green: 0.72, blue: 0.68)
-        case "orange": return Color(red: 0.98, green: 0.53, blue: 0.22)
-        case "grey", "slate": return Color(red: 0.55, green: 0.58, blue: 0.65)
-        default:
-            switch categoryName?.lowercased() {
-            case "food & dining", "food": return Palette.coral
-            case "transport", "transportation": return Color(red: 0.22, green: 0.55, blue: 0.95)
-            case "shopping": return Palette.green
-            case "bills & utilities", "utilities": return Palette.lime
-            case "subscriptions": return Palette.muted
-            default: return Color(red: 0.55, green: 0.58, blue: 0.65)
-            }
-        }
-    }
 }
 
 public final class TodayWidgetDataManager {

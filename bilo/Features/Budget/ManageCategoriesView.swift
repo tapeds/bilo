@@ -15,29 +15,19 @@ struct ManageCategoriesView: View {
     @State private var showingAddCategory = false
 
     private var targetWorkspace: FinanceWorkspace? {
-        if let workspaceId {
-            return workspaces.first { $0.id == workspaceId }
-        }
-        return WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
+        WorkspaceManager.resolveWorkspace(id: workspaceId, from: workspaces, activeIdString: activeWorkspaceIdString)
     }
 
-    private var scopedCategories: [FinanceCategory] {
-        categories.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
+    private var scopedCategories: [FinanceCategory] { categories.scoped(to: targetWorkspace) }
 
-    private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
     private var cycleRule: CycleRule {
-        targetWorkspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+        WorkspaceManager.resolvedCycleRule(workspace: targetWorkspace, preferences: preferences.first)
     }
-    private var cycleStart: Date {
-        FinanceMonthCycle.start(containing: .now, rule: cycleRule)
-    }
-    private var nextCycle: Date {
-        FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule)
-    }
+    private var cycleStart: Date { FinanceMonthCycle.start(containing: .now, rule: cycleRule) }
+    private var nextCycle: Date { FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule) }
 
     private var currencyCode: String {
-        targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+        WorkspaceManager.resolvedCurrency(workspace: targetWorkspace, preferences: preferences.first)
     }
 
     private func effectiveBudget(for category: FinanceCategory) -> Int {
@@ -111,28 +101,41 @@ struct ManageCategoriesView: View {
                                     let effective = effectiveBudget(for: category)
                                     let hasBudget = category.budget > 0 || effective > 0
                                     VStack(alignment: .leading, spacing: 3) {
-                                        Text(category.name)
-                                            .font(.cabin(size: 16, weight: .semibold))
-                                            .foregroundStyle(Palette.ink)
+                                        HStack(spacing: 6) {
+                                            Text(category.name)
+                                                .font(.cabin(size: 16, weight: .semibold))
+                                                .foregroundStyle(Palette.ink)
+
+                                            if adjustment != 0 {
+                                                let isIncoming = adjustment > 0
+                                                let sign = isIncoming ? "+" : "-"
+                                                let compact = TodayWidgetFormatter.formatCompactCurrency(abs(adjustment), code: currencyCode)
+                                                HStack(spacing: 2) {
+                                                    Image(systemName: isIncoming ? "arrow.down.left" : "arrow.up.right")
+                                                        .font(.system(size: 9, weight: .bold))
+                                                    Text("\(sign)\(compact)")
+                                                        .font(.cabin(size: 11, weight: .semibold))
+                                                }
+                                                .foregroundStyle(isIncoming ? Palette.accent : Palette.muted)
+                                            }
+                                        }
+
                                         if hasBudget {
-                                            VStack(alignment: .leading, spacing: 2) {
-                                                HStack(spacing: 6) {
+                                            HStack(spacing: 6) {
+                                                if adjustment != 0 {
+                                                    Text("Budget: \(formattedBalance(category.budget)) · \(formattedBalance(effective)) this cycle")
+                                                        .font(.cabin(size: 13, weight: .medium))
+                                                        .foregroundStyle(Palette.muted)
+                                                } else {
                                                     Text("Budget: \(formattedBalance(category.budget))")
                                                         .font(.cabin(size: 13, weight: .medium))
                                                         .foregroundStyle(Palette.muted)
-                                                    if category.trackInSafeToSpend {
-                                                        Text("• Safe to spend")
-                                                            .font(.cabin(size: 11, weight: .semibold))
-                                                            .foregroundStyle(Palette.accent)
-                                                    }
                                                 }
 
-                                                if adjustment != 0 {
-                                                    let sign = adjustment > 0 ? "+" : "-"
-                                                    let compactAdj = TodayWidgetFormatter.formatCompactCurrency(abs(adjustment), code: currencyCode)
-                                                    Text("\(formattedBalance(effective)) this cycle (\(sign)\(compactAdj))")
-                                                        .font(.cabin(size: 12, weight: .semibold))
-                                                        .foregroundStyle(adjustment > 0 ? Palette.accent : Palette.muted)
+                                                if category.trackInSafeToSpend {
+                                                    Text("• Safe to spend")
+                                                        .font(.cabin(size: 11, weight: .semibold))
+                                                        .foregroundStyle(Palette.accent)
                                                 }
                                             }
                                         } else {

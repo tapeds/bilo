@@ -59,7 +59,7 @@ struct FinanceSyncCoordinator {
         in modelContext: ModelContext
     ) {
         let resolvedAccounts = accounts ?? (try? modelContext.fetch(FetchDescriptor<FinanceAccount>())) ?? []
-        let delta = Int(transaction.amount.rounded()) * multiplier
+        let delta = transaction.amount.roundedInt * multiplier
 
         switch transaction.type {
         case "Expense":
@@ -283,7 +283,7 @@ struct NetWorthHistoryCalculator {
             let txDay = calendar.startOfDay(for: tx.date)
             let offset = calendar.dateComponents([.day], from: start, to: txDay).day ?? 0
             if offset >= 0 && offset < dayCount {
-                let amount = Int(tx.amount.rounded())
+                let amount = tx.amount.roundedInt
                 if tx.type == "Income" || tx.type == "Reimbursement" {
                     dailyDelta[offset] += amount
                 } else if tx.type == "Expense" {

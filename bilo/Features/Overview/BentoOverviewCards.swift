@@ -10,11 +10,11 @@ struct TopCategoryItem: Identifiable {
 }
 
 private func formatCurrency(_ amount: Int, code: String) -> String {
-    TodayWidgetFormatter.formatCurrency(amount, code: code)
+    MoneyFormatter.formatCurrency(amount, code: code)
 }
 
 private func formatCompact(_ amount: Int, code: String) -> String {
-    TodayWidgetFormatter.formatCompactCurrency(amount, code: code)
+    MoneyFormatter.formatCompactCurrency(amount, code: code)
 }
 
 // MARK: - Safe To Spend Compact Tile
@@ -47,7 +47,7 @@ struct SafeToSpendBentoCard: View {
     }
 
     private var clampedIndex: Int {
-        min(max(selectedIndex, 0), max(totalPages - 1, 0))
+        selectedIndex.clamped(to: 0...max(totalPages - 1, 0))
     }
 
     private var isCategorySelected: Bool {
@@ -58,59 +58,17 @@ struct SafeToSpendBentoCard: View {
         isCategorySelected ? categories[clampedIndex - 1] : nil
     }
 
-    private var isOverDailyToday: Bool {
-        safePerDay > 0 && spentToday > safePerDay
+    private var overallStatus: SafeToSpendStatus {
+        SafeToSpendStatus.evaluate(
+            totalBudget: totalBudget,
+            safePerDay: safePerDay,
+            spentToday: spentToday
+        )
     }
 
-    private var leftToday: Int {
-        max(safePerDay - spentToday, 0)
-    }
-
-    private var isOutOfBudget: Bool {
-        totalBudget > 0 && safePerDay == 0
-    }
-
-    private var isAtDailyLimit: Bool {
-        safePerDay > 0 && spentToday == safePerDay
-    }
-
-    private var paceColor: Color {
-        if totalBudget == 0 {
-            return Palette.muted
-        } else if isOutOfBudget || isOverDailyToday {
-            return Palette.coral
-        } else if isAtDailyLimit {
-            return Palette.yellow
-        } else {
-            return Palette.green
-        }
-    }
-
-    private var statusIcon: String {
-        if totalBudget == 0 {
-            return "minus"
-        } else if isOutOfBudget || isOverDailyToday {
-            return "exclamationmark.circle"
-        } else if isAtDailyLimit {
-            return "minus.circle"
-        } else {
-            return "checkmark.circle"
-        }
-    }
-
-    private var statusText: String {
-        if totalBudget == 0 {
-            return "No budget set"
-        } else if isOutOfBudget {
-            return "Budget exhausted"
-        } else if isOverDailyToday {
-            return "\(formatCompact(spentToday - safePerDay, code: currencyCode)) over today"
-        } else if isAtDailyLimit {
-            return "Daily limit reached"
-        } else {
-            return "\(formatCompact(leftToday, code: currencyCode)) left today"
-        }
-    }
+    private var paceColor: Color { overallStatus.color }
+    private var statusIcon: String { overallStatus.icon }
+    private var statusText: String { overallStatus.label(currencyCode: currencyCode) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -175,26 +133,30 @@ struct SafeToSpendBentoCard: View {
                             .foregroundStyle(Palette.muted)
                     }
 
-                    let isOverToday = cat.safePerDay > 0 && cat.spentToday > cat.safePerDay
-                    let isExhausted = cat.totalBudget > 0 && cat.remainingBudget <= 0
-                    let isUnderSafe = cat.remainingBudget < cat.safePerDay
-                    let catColor: Color = (isOverToday || isExhausted) ? Palette.coral : (isUnderSafe ? Palette.yellow : Palette.green)
-                    let catIcon: String = (isOverToday || isExhausted) ? "exclamationmark.circle" : (isUnderSafe ? "arrow.down.right" : "arrow.up.right")
-                    let catText: String = isOverToday
-                        ? "\(formatCompact(cat.spentToday - cat.safePerDay, code: currencyCode)) over daily"
-                        : (isExhausted
-                            ? "Budget exhausted"
-                            : "\(formatCompact(cat.remainingBudget, code: currencyCode)) left of \(formatCompact(cat.totalBudget, code: currencyCode))")
+                    let catStatus = SafeToSpendStatus.evaluate(
+                        totalBudget: cat.totalBudget,
+                        safePerDay: cat.safePerDay,
+                        spentToday: cat.spentToday,
+                        remainingBudget: cat.remainingBudget
+                    )
+                    let catText: String = switch catStatus {
+                    case .overToday(let over):
+                        "\(formatCompact(over, code: currencyCode)) over daily"
+                    case .exhausted:
+                        "Budget exhausted"
+                    default:
+                        "\(formatCompact(cat.remainingBudget, code: currencyCode)) left of \(formatCompact(cat.totalBudget, code: currencyCode))"
+                    }
 
                     HStack(spacing: 4) {
-                        Image(systemName: catIcon)
+                        Image(systemName: catStatus.icon)
                             .font(.system(size: 10, weight: .bold))
                         Text(catText)
                             .font(.cabin(size: 11, weight: .medium))
                             .lineLimit(1)
                             .contentTransition(.numericText())
                     }
-                    .foregroundStyle(catColor)
+                    .foregroundStyle(catStatus.color)
                     .animation(.biloData, value: catText)
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -345,12 +307,6 @@ struct CashFlowBentoCard: View {
     let currencyCode: String
 
     private var hasActivity: Bool { income > 0 || expenses > 0 }
-    private var isPositive: Bool { netAmount > 0 }
-
-    private var savingsRate: Int {
-        guard income > 0 else { return 0 }
-        return Int(round(Double(netAmount) / Double(income) * 100))
-    }
 
     private var netAmountText: String {
         guard hasActivity && netAmount != 0 else {
@@ -364,29 +320,15 @@ struct CashFlowBentoCard: View {
     }
 
     private var netAmountColor: Color {
-        guard hasActivity && netAmount != 0 else {
-            return Palette.muted
-        }
-        return netAmount > 0 ? Palette.green : Palette.coral
+        guard hasActivity else { return Palette.muted }
+        return SemanticTone.signedColor(for: netAmount)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Cash flow")
-                    .font(.cabin(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
-                Spacer()
-                if income > 0 {
-                    HStack(spacing: 3) {
-                        Image(systemName: isPositive ? "arrow.up.right" : (netAmount < 0 ? "arrow.down.right" : "minus"))
-                            .font(.system(size: 9, weight: .bold))
-                        Text("\(savingsRate)% saved")
-                            .font(.cabin(size: 11, weight: .semibold))
-                    }
-                    .foregroundStyle(isPositive ? Palette.green : (netAmount < 0 ? Palette.coral : Palette.muted))
-                }
-            }
+            Text("Cash flow")
+                .font(.cabin(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.muted)
 
             Text(netAmountText)
                 .font(.cabin(size: 20, weight: .bold))
@@ -431,7 +373,7 @@ private struct CashFlowRatioBar: View {
     private var inFraction: Double {
         guard hasIncome && hasExpenses else { return hasIncome ? 1.0 : 0.0 }
         let total = Double(income + expenses)
-        return min(max(Double(income) / total, 0.05), 0.95)
+        return (Double(income) / total).clamped(to: 0.05...0.95)
     }
 
     var body: some View {

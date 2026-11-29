@@ -128,8 +128,9 @@ struct CoverOverspendSheet: View {
                 TextField("Amount", text: $customAmountInput)
                     .keyboardType(.numberPad)
                 Button("Set") {
-                    if let val = Int(customAmountInput.filter(\.isNumber)) {
-                        let clamped = min(max(val, 0), editingCategorySurplus)
+                    let val = MoneyFormatter.parseInt(customAmountInput)
+                    if !customAmountInput.filter(\.isNumber).isEmpty {
+                        let clamped = val.clamped(to: 0...editingCategorySurplus)
                         withAnimation(.biloSelection) {
                             contributions[editingCategoryName] = clamped
                         }
@@ -212,18 +213,12 @@ struct CoverOverspendSheet: View {
                 }
             }
 
-            // Progress bar
-            GeometryReader { proxy in
-                let fraction = min(Double(totalAllocated) / Double(max(deficitAmount, 1)), 1.0)
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Palette.line.opacity(0.4))
-                    Capsule()
-                        .fill(isFullyCovered ? Palette.green : (totalAllocated > 0 ? Palette.yellow : Palette.coral))
-                        .frame(width: max(proxy.size.width * CGFloat(fraction), totalAllocated > 0 ? 6 : 0))
-                }
-            }
-            .frame(height: 6)
+            LinearProgressBar(
+                progress: FinanceMath.progressFraction(totalAllocated, of: max(deficitAmount, 1)),
+                tint: isFullyCovered ? Palette.green : (totalAllocated > 0 ? Palette.yellow : Palette.coral),
+                height: 6,
+                trackOpacity: 0.4
+            )
         }
         .padding(14)
         .biloCard(cornerRadius: 16)

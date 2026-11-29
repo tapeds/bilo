@@ -116,4 +116,42 @@ struct WorkspaceManager {
         }
         return workspaces.first(where: { $0.isDefault }) ?? workspaces.first
     }
+
+    static func resolveWorkspace(
+        id: UUID?,
+        from workspaces: [FinanceWorkspace],
+        activeIdString: String
+    ) -> FinanceWorkspace? {
+        if let id, let matched = workspaces.first(where: { $0.id == id }) {
+            return matched
+        }
+        return resolveActiveWorkspace(from: workspaces, activeIdString: activeIdString)
+    }
+
+    static func resolvedCurrency(workspace: FinanceWorkspace?, preferences: FinancePreferences?) -> String {
+        workspace?.currencyCode ?? preferences?.currencyCode ?? "IDR"
+    }
+
+    static func resolvedCycleRule(workspace: FinanceWorkspace?, preferences: FinancePreferences?) -> CycleRule {
+        let fallbackStartDay = preferences?.cycleStartDay ?? 1
+        return workspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+    }
+}
+
+protocol WorkspaceScoped {
+    var workspaceId: UUID? { get }
+}
+
+extension FinanceTransaction: WorkspaceScoped {}
+extension FinanceCategory: WorkspaceScoped {}
+extension FinanceAccount: WorkspaceScoped {}
+extension FinanceBill: WorkspaceScoped {}
+extension FinanceExpenseSplit: WorkspaceScoped {}
+extension BudgetShift: WorkspaceScoped {}
+
+extension Sequence where Element: WorkspaceScoped {
+    func scoped(to workspace: FinanceWorkspace?) -> [Element] {
+        guard let workspace else { return Array(self) }
+        return filter { workspace.matches(workspaceId: $0.workspaceId) }
+    }
 }

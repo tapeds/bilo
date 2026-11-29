@@ -110,8 +110,7 @@ struct AdjustCycleDateSheet: View {
                 }
             }
             .onAppear {
-                let clamped = min(max(currentStartDate, allowedRange.lowerBound), allowedRange.upperBound)
-                selectedDate = clamped
+                selectedDate = currentStartDate.clamped(to: allowedRange)
             }
         }
         .presentationDetents([.large])

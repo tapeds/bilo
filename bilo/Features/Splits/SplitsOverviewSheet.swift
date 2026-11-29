@@ -24,26 +24,18 @@ struct SplitsOverviewSheet: View {
     }
 
     private var targetWorkspace: FinanceWorkspace? {
-        if let workspaceId {
-            return workspaces.first { $0.id == workspaceId }
-        }
-        return WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
+        WorkspaceManager.resolveWorkspace(id: workspaceId, from: workspaces, activeIdString: activeWorkspaceIdString)
     }
 
-    private var scopedSplits: [FinanceExpenseSplit] {
-        allSplits.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
-
-    private var scopedAccounts: [FinanceAccount] {
-        accounts.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
+    private var scopedSplits: [FinanceExpenseSplit] { allSplits.scoped(to: targetWorkspace) }
+    private var scopedAccounts: [FinanceAccount] { accounts.scoped(to: targetWorkspace) }
 
     private var currencyCode: String {
-        targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+        WorkspaceManager.resolvedCurrency(workspace: targetWorkspace, preferences: preferences.first)
     }
 
     private var totalOwed: Int {
-        Int(scopedSplits.reduce(0.0) { $0 + $1.totalOwedToMe }.rounded())
+        scopedSplits.reduce(0.0) { $0 + $1.totalOwedToMe }.roundedInt
     }
 
     private var personSummaries: [SplitPersonSummary] {
@@ -56,7 +48,7 @@ struct SplitsOverviewSheet: View {
     }
 
     private func formatMoney(_ value: Double) -> String {
-        TodayWidgetFormatter.formatCurrency(Int(value.rounded()), code: currencyCode)
+        MoneyFormatter.formatCurrency(value, code: currencyCode)
     }
 
     var body: some View {

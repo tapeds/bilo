@@ -22,7 +22,6 @@ struct TransactionEditorSheet: View {
     @State private var date: Date
     @State private var recurringFrequency: String?
     @State private var didResolveInitialFrequency = false
-    @State private var showingDeleteAlert = false
     @State private var showingAmountEntry = false
     @State private var splitDraft = ExpenseSplitDraft()
     @State private var showingSplitSheet = false
@@ -34,7 +33,7 @@ struct TransactionEditorSheet: View {
     init(transaction: FinanceTransaction) {
         self.transaction = transaction
         _title = State(initialValue: transaction.title)
-        _amountText = State(initialValue: String(format: "%.0f", transaction.amount))
+        _amountText = State(initialValue: MoneyFormatter.formatEditableAmount(transaction.amount))
         _kind = State(initialValue: transaction.type)
         _account = State(initialValue: transaction.accountName)
         _category = State(initialValue: transaction.categoryName)
@@ -46,25 +45,17 @@ struct TransactionEditorSheet: View {
     }
 
     private var targetWorkspace: FinanceWorkspace? {
-        if let wid = transaction.workspaceId {
-            return workspaces.first { $0.id == wid }
-        }
-        return WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
+        WorkspaceManager.resolveWorkspace(id: transaction.workspaceId, from: workspaces, activeIdString: activeWorkspaceIdString)
     }
 
-    private var scopedFinanceCategories: [FinanceCategory] {
-        savedFinanceCategories.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
-
-    private var scopedAccounts: [FinanceAccount] {
-        savedAccounts.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
+    private var scopedFinanceCategories: [FinanceCategory] { savedFinanceCategories.scoped(to: targetWorkspace) }
+    private var scopedAccounts: [FinanceAccount] { savedAccounts.scoped(to: targetWorkspace) }
 
     private var currencyCode: String {
-        targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+        WorkspaceManager.resolvedCurrency(workspace: targetWorkspace, preferences: preferences.first)
     }
     private var currencySymbol: String {
-        TodayWidgetFormatter.currencySymbol(for: currencyCode)
+        MoneyFormatter.currencySymbol(for: currencyCode)
     }
 
     private var categories: [(name: String, icon: String, color: Color)] {
@@ -78,17 +69,7 @@ struct TransactionEditorSheet: View {
     }
 
     private var amountValue: Double {
-        Double(amountText.filter { $0.isNumber || $0 == "." }) ?? 0
-    }
-
-    private func accountTint(for accountName: String) -> Color {
-        guard let acc = scopedAccounts.first(where: { $0.name == accountName }) else { return Palette.system }
-        return CategoryStyle.accountTint(forKind: acc.kind, colorName: acc.colorName)
-    }
-
-    private func accountIcon(for accountName: String) -> String {
-        guard let acc = scopedAccounts.first(where: { $0.name == accountName }) else { return "creditcard.fill" }
-        return CategoryStyle.accountIcon(forKind: acc.kind)
+        MoneyFormatter.parseDouble(amountText)
     }
 
     var body: some View {
@@ -99,35 +80,15 @@ struct TransactionEditorSheet: View {
                         typePicker
                     }
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Amount")
-                            .font(.cabin(size: 13, weight: .semibold))
-                            .foregroundStyle(Palette.muted)
-                        Button { showingAmountEntry = true } label: {
-                            HStack(spacing: 10) {
-                                Text(currencySymbol)
-                                    .font(.cabin(size: 16, weight: .semibold))
-                                    .foregroundStyle(Palette.muted)
-                                let amtVal = Int(Double(amountText) ?? 0)
-                                Text(amtVal.formatted(.number.locale(Locale(identifier: "id_ID"))))
-                                    .font(.cabin(size: 16, weight: .semibold))
-                                    .foregroundStyle(Palette.ink)
-                                    .contentTransition(.numericText())
-                                    .animation(.biloData, value: amtVal)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(Palette.muted)
-                            }
-                            .padding(.horizontal, 14)
-                            .frame(height: 48)
-                            .biloCard(cornerRadius: 14)
-                        }
-                        .buttonStyle(.biloSpring(scale: 0.98))
-                    }
+                    AmountTriggerCard(
+                        label: "Amount",
+                        currencySymbol: currencySymbol,
+                        formattedValue: MoneyFormatter.formatPlainNumber(amountValue.roundedInt, code: currencyCode),
+                        action: { showingAmountEntry = true }
+                    )
 
                     if kind != "Transfer" && kind != "Reimbursement" {
-                        categoryPickerSection
+                        CategoryPickerStrip(label: "Select category", items: categories, selectedName: $category)
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                         labeledField(
                             kind == "Income" ? "From where" : "Title",
@@ -149,63 +110,68 @@ struct TransactionEditorSheet: View {
                         transferAccountsSection
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                     } else {
-                        accountPickerSection
-                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                        AccountPickerCard(
+                            label: kind == "Income" ? "Deposit into" : "Paid from",
+                            accounts: scopedAccounts,
+                            selectedAccountName: $account
+                        )
+                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                     }
 
-                    dateSection
+                    DatePickerCard(label: "Date", date: $date, displayedComponents: [.date, .hourAndMinute])
 
                     if kind == "Expense" {
-                        splitSection
-                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-                        recurringSection
-                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Split expense")
+                                .font(.cabin(size: 13, weight: .semibold))
+                                .foregroundStyle(Palette.muted)
+                            SplitSummaryRow(
+                                draft: splitDraft,
+                                transactionTotal: amountValue,
+                                currencyCode: currencyCode,
+                                action: { showingSplitSheet = true }
+                            )
+                        }
+                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("Recurring")
+                                .font(.cabin(size: 13, weight: .semibold))
+                                .foregroundStyle(Palette.muted)
+                            SegmentedPillPicker(
+                                options: frequencyOptions,
+                                selection: recurringFrequency,
+                                namespace: pickerNamespace,
+                                pillId: "editTxRecurringPill",
+                                label: { $0 },
+                                activeTint: { _ in Palette.accent },
+                                onSelect: { opt in
+                                    recurringFrequency = (recurringFrequency == opt) ? nil : opt
+                                }
+                            )
+                        }
+                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                     }
 
-                    Button {
-                        showingDeleteAlert = true
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "trash")
-                            Text("Delete Transaction")
-                        }
-                        .font(.cabin(size: 15, weight: .semibold))
-                        .foregroundStyle(Palette.coral)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 48)
-                        .background(Palette.coral.opacity(0.12), in: Capsule())
-                    }
-                    .buttonStyle(.biloSpring(scale: 0.96))
-                    .confirmationDialog(
-                        "Delete this transaction?",
-                        isPresented: $showingDeleteAlert,
-                        titleVisibility: .visible
-                    ) {
-                        Button("Delete Transaction", role: .destructive) {
-                            deleteTransaction()
-                        }
-                        Button("Cancel", role: .cancel) { }
-                    } message: {
-                        Text("This will remove the transaction and restore the account balance.")
-                    }
+                    DestructiveDeleteButton(
+                        label: "Delete Transaction",
+                        dialogTitle: "Delete this transaction?",
+                        dialogMessage: "This will remove the transaction and restore the account balance.",
+                        confirmLabel: "Delete Transaction",
+                        onDelete: deleteTransaction
+                    )
                 }
                 .padding(16)
             }
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle("Edit Transaction")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
-                        .foregroundStyle(Palette.ink)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Save") { saveChanges() }
-                        .font(.cabin(size: 16, weight: .semibold))
-                        .foregroundStyle(amountValue <= 0 ? Palette.muted : Palette.system)
-                        .disabled(amountValue <= 0)
-                }
-            }
+            .biloEditorToolbar(
+                saveTitle: "Save",
+                saveDisabled: amountValue <= 0,
+                onCancel: { dismiss() },
+                onSave: { saveChanges() }
+            )
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
@@ -223,13 +189,7 @@ struct TransactionEditorSheet: View {
                 draft: $splitDraft,
                 transactionTotal: Binding(
                     get: { amountValue },
-                    set: { newVal in
-                        if newVal.truncatingRemainder(dividingBy: 1) == 0 {
-                            amountText = String(Int(newVal.rounded()))
-                        } else {
-                            amountText = String(format: "%.2f", newVal)
-                        }
-                    }
+                    set: { amountText = MoneyFormatter.formatEditableAmount($0) }
                 ),
                 transactionTitle: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? category : title,
                 transactionDate: date,
@@ -241,6 +201,7 @@ struct TransactionEditorSheet: View {
             BalanceEntrySheet(
                 balanceText: $amountText,
                 currencySymbol: currencySymbol,
+                currencyCode: currencyCode,
                 title: "Set amount",
                 subtitle: "Transaction amount",
                 buttonTitle: "Set amount"
@@ -249,19 +210,27 @@ struct TransactionEditorSheet: View {
     }
 
     private var typePicker: some View {
-        HStack(spacing: 6) {
-            typeTabButton("Expense", icon: "arrow.up.right", tint: Palette.coral)
-            typeTabButton("Income", icon: "arrow.down.left", tint: Palette.green)
-            typeTabButton("Transfer", icon: "arrow.left.arrow.right", tint: Color(red: 0.40, green: 0.72, blue: 0.90))
-        }
-        .padding(5)
-        .background(Palette.card, in: Capsule())
-        .overlay(Capsule().stroke(Palette.line.opacity(0.45), lineWidth: 1))
-    }
-
-    private func typeTabButton(_ opt: String, icon: String, tint: Color) -> some View {
-        Button {
-            withAnimation(.biloSelection) {
+        SegmentedPillPicker(
+            options: ["Expense", "Income", "Transfer"],
+            selection: kind,
+            namespace: pickerNamespace,
+            pillId: "editTxTypePill",
+            label: { $0 },
+            icon: { opt in
+                switch opt {
+                case "Income": return "arrow.down.left"
+                case "Transfer": return "arrow.left.arrow.right"
+                default: return "arrow.up.right"
+                }
+            },
+            activeTint: { opt in
+                switch opt {
+                case "Income": return Palette.green
+                case "Transfer": return Color(red: 0.40, green: 0.72, blue: 0.90)
+                default: return Palette.coral
+                }
+            },
+            onSelect: { opt in
                 kind = opt
                 if opt == "Income" && (category == "Food & dining" || category == "Transfer") {
                     category = "Salary"
@@ -269,216 +238,30 @@ struct TransactionEditorSheet: View {
                     category = scopedFinanceCategories.first?.name ?? "Food & dining"
                 }
             }
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
-                Text(opt)
-                    .font(.cabin(size: 14, weight: .semibold))
-            }
-            .foregroundStyle(kind == opt ? .white : Palette.muted)
-            .frame(maxWidth: .infinity)
-            .frame(height: 38)
-            .background(
-                ZStack {
-                    if kind == opt {
-                        Capsule()
-                            .fill(tint.opacity(0.24))
-                            .overlay(Capsule().stroke(tint.opacity(0.7), lineWidth: 1.2))
-                            .matchedGeometryEffect(id: "editTxTypePill", in: pickerNamespace)
-                    }
-                }
-            )
-            .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var accountPickerSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(kind == "Income" ? "Deposit into" : "Paid from")
-                .font(.cabin(size: 13, weight: .semibold))
-                .foregroundStyle(Palette.muted)
-
-            Menu {
-                ForEach(scopedAccounts.map(\.name), id: \.self) { accName in
-                    Button(accName) { account = accName }
-                }
-            } label: {
-                let tint = account.isEmpty ? Palette.muted : accountTint(for: account)
-                HStack(spacing: 10) {
-                    Image(systemName: account.isEmpty ? "creditcard.fill" : accountIcon(for: account))
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(tint)
-                    Text(account.isEmpty ? "Select account" : account)
-                        .font(.cabin(size: 15, weight: .medium))
-                        .foregroundStyle(account.isEmpty ? Palette.muted : Palette.ink)
-                    Spacer()
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Palette.muted)
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 48)
-                .biloCard(cornerRadius: 14)
-            }
-        }
+        )
     }
 
     private var transferAccountsSection: some View {
         VStack(alignment: .leading, spacing: 20) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("From account")
-                    .font(.cabin(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
-                Menu {
-                    ForEach(scopedAccounts.map(\.name), id: \.self) { accName in
-                        Button(accName) {
-                            account = accName
-                            if targetAccount == accName {
-                                targetAccount = scopedAccounts.first(where: { $0.name != accName })?.name ?? ""
-                            }
+            AccountPickerCard(
+                label: "From account",
+                accounts: scopedAccounts,
+                selectedAccountName: Binding(
+                    get: { account },
+                    set: { accName in
+                        account = accName
+                        if targetAccount == accName {
+                            targetAccount = scopedAccounts.first(where: { $0.name != accName })?.name ?? ""
                         }
                     }
-                } label: {
-                    let tint = account.isEmpty ? Palette.muted : accountTint(for: account)
-                    HStack(spacing: 10) {
-                        Image(systemName: account.isEmpty ? "creditcard.fill" : accountIcon(for: account))
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(tint)
-                        Text(account.isEmpty ? "Select account" : account)
-                            .font(.cabin(size: 15, weight: .medium))
-                            .foregroundStyle(account.isEmpty ? Palette.muted : Palette.ink)
-                        Spacer()
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Palette.muted)
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(height: 48)
-                    .biloCard(cornerRadius: 14)
-                }
-            }
+                )
+            )
 
-            VStack(alignment: .leading, spacing: 6) {
-                Text("To account")
-                    .font(.cabin(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
-                Menu {
-                    ForEach(scopedAccounts.filter { $0.name != account }.map(\.name), id: \.self) { accName in
-                        Button(accName) { targetAccount = accName }
-                    }
-                } label: {
-                    let tint = targetAccount.isEmpty ? Palette.muted : accountTint(for: targetAccount)
-                    HStack(spacing: 10) {
-                        Image(systemName: targetAccount.isEmpty ? "creditcard.fill" : accountIcon(for: targetAccount))
-                            .font(.system(size: 16, weight: .semibold))
-                            .foregroundStyle(tint)
-                        Text(targetAccount.isEmpty ? "Select destination" : targetAccount)
-                            .font(.cabin(size: 15, weight: .medium))
-                            .foregroundStyle(targetAccount.isEmpty ? Palette.muted : Palette.ink)
-                        Spacer()
-                        Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Palette.muted)
-                    }
-                    .padding(.horizontal, 14)
-                    .frame(height: 48)
-                    .biloCard(cornerRadius: 14)
-                }
-            }
-        }
-    }
-
-    private var categoryPickerSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Select category")
-                .font(.cabin(size: 13, weight: .semibold))
-                .foregroundStyle(Palette.muted)
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 6) {
-                    ForEach(categories.indices, id: \.self) { index in
-                        categoryButton(categories[index])
-                    }
-                }
-                .padding(.vertical, 4)
-                .padding(.horizontal, 2)
-            }
-        }
-    }
-
-    private func categoryButton(_ item: (name: String, icon: String, color: Color)) -> some View {
-        CategoryOptionButton(item: item, isSelected: category == item.name) {
-            withAnimation(.biloSelection) {
-                category = item.name
-            }
-        }
-    }
-
-    private var dateSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Date")
-                .font(.cabin(size: 13, weight: .semibold))
-                .foregroundStyle(Palette.muted)
-
-            HStack(spacing: 10) {
-                Image(systemName: "calendar")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Palette.accent)
-                DatePicker("Date", selection: $date, displayedComponents: [.date, .hourAndMinute])
-                    .labelsHidden()
-                    .datePickerStyle(.compact)
-                    .tint(Palette.accent)
-                Spacer()
-            }
-            .padding(.horizontal, 14)
-            .frame(height: 48)
-            .biloCard(cornerRadius: 14)
-        }
-    }
-
-    private var recurringSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Recurring")
-                .font(.cabin(size: 13, weight: .semibold))
-                .foregroundStyle(Palette.muted)
-
-            HStack(spacing: 6) {
-                ForEach(frequencyOptions, id: \.self) { opt in
-                    Button {
-                        withAnimation(.biloSelection) {
-                            if recurringFrequency == opt {
-                                recurringFrequency = nil
-                            } else {
-                                recurringFrequency = opt
-                            }
-                        }
-                    } label: {
-                        Text(opt)
-                            .font(.cabin(size: 14, weight: .semibold))
-                            .foregroundStyle(recurringFrequency == opt ? .white : Palette.muted)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 38)
-                            .background(
-                                ZStack {
-                                    if recurringFrequency == opt {
-                                        Capsule()
-                                            .fill(Palette.accent.opacity(0.24))
-                                            .overlay(Capsule().stroke(Palette.accent.opacity(0.7), lineWidth: 1.2))
-                                            .matchedGeometryEffect(id: "editTxRecurringPill", in: pickerNamespace)
-                                            .transition(.opacity.combined(with: .scale(scale: 0.95)))
-                                    }
-                                }
-                            )
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(5)
-            .background(Palette.card, in: Capsule())
-            .overlay(Capsule().stroke(Palette.line.opacity(0.45), lineWidth: 1))
+            AccountPickerCard(
+                label: "To account",
+                accounts: scopedAccounts.filter { $0.name != account },
+                selectedAccountName: $targetAccount
+            )
         }
     }
 
@@ -516,49 +299,6 @@ struct TransactionEditorSheet: View {
             .padding(.horizontal, 14)
             .frame(height: 48)
             .biloCard(cornerRadius: 14)
-        }
-    }
-
-    private var splitSection: some View {
-        let calc = ExpenseSplitCalculator.calculate(draft: splitDraft, transactionTotal: amountValue)
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("Split expense")
-                .font(.cabin(size: 13, weight: .semibold))
-                .foregroundStyle(Palette.muted)
-            Button {
-                showingSplitSheet = true
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: splitDraft.isActive ? "person.2.fill" : "person.2")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(splitDraft.isActive ? Palette.yellow : Palette.muted)
-                    VStack(alignment: .leading, spacing: 2) {
-                        if splitDraft.isActive {
-                            Text("Split with \(splitDraft.participants.count) \(splitDraft.participants.count == 1 ? "person" : "people")")
-                                .font(.cabin(size: 15, weight: .semibold))
-                                .foregroundStyle(Palette.ink)
-                            Text("My share: \(TodayWidgetFormatter.formatCurrency(Int(calc.myShare.rounded()), code: currencyCode)) · Owed: \(TodayWidgetFormatter.formatCurrency(Int(calc.totalOthersShare.rounded()), code: currencyCode))")
-                                .font(.cabin(size: 12, weight: .medium))
-                                .foregroundStyle(Palette.yellow)
-                        } else {
-                            Text("Split with others")
-                                .font(.cabin(size: 15, weight: .medium))
-                                .foregroundStyle(Palette.ink)
-                            Text("Equal, custom, or itemized with tax")
-                                .font(.cabin(size: 12, weight: .medium))
-                                .foregroundStyle(Palette.muted)
-                        }
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Palette.muted)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 12)
-                .biloCard(cornerRadius: 14)
-            }
-            .buttonStyle(.biloSpring(scale: 0.98))
         }
     }
 
@@ -611,7 +351,7 @@ struct TransactionEditorSheet: View {
             if let frequency = activeFrequency {
                 if let existingBill = matchingBills.first {
                     existingBill.title = newTitle
-                    existingBill.amount = Int(amountValue.rounded())
+                    existingBill.amount = amountValue.roundedInt
                     existingBill.frequency = frequency
                     existingBill.categoryName = newCategory
                     existingBill.accountName = account
@@ -621,7 +361,7 @@ struct TransactionEditorSheet: View {
                 } else {
                     let bill = FinanceBill(
                         title: newTitle,
-                        amount: Int(amountValue.rounded()),
+                        amount: amountValue.roundedInt,
                         dueDate: date,
                         frequency: frequency,
                         categoryName: newCategory,

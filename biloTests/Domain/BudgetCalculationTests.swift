@@ -83,7 +83,7 @@ struct BudgetCalculationTests {
         let budgetLimit = 3_000_000
 
         // 1. Healthy: spent + upcoming bills <= budget, 0 categories over -> Green
-        let healthy = BudgetCycleCard.BudgetHealth.evaluate(
+        let healthy = BudgetHealth.evaluate(
             spent: 2_000_000,
             upcomingBills: 500_000,
             budgetLimit: budgetLimit,
@@ -93,7 +93,7 @@ struct BudgetCalculationTests {
         #expect(healthy.color == Palette.green)
 
         // Exactly at 100% committed is still within budget
-        let exact = BudgetCycleCard.BudgetHealth.evaluate(
+        let exact = BudgetHealth.evaluate(
             spent: 2_500_000,
             upcomingBills: 500_000,
             budgetLimit: budgetLimit,
@@ -102,7 +102,7 @@ struct BudgetCalculationTests {
         #expect(exact == .healthy)
 
         // 2. Category over: total committed <= budget, but 1+ categories exceeded 100% -> Yellow
-        let categoryOver = BudgetCycleCard.BudgetHealth.evaluate(
+        let categoryOver = BudgetHealth.evaluate(
             spent: 1_500_000,
             upcomingBills: 500_000,
             budgetLimit: budgetLimit,
@@ -112,7 +112,7 @@ struct BudgetCalculationTests {
         #expect(categoryOver.color == Palette.yellow)
 
         // 3. Over budget: spent + upcoming bills > budget -> Coral
-        let overWithBills = BudgetCycleCard.BudgetHealth.evaluate(
+        let overWithBills = BudgetHealth.evaluate(
             spent: 2_600_000,
             upcomingBills: 500_000,
             budgetLimit: budgetLimit,
@@ -122,7 +122,7 @@ struct BudgetCalculationTests {
         #expect(overWithBills.color == Palette.coral)
 
         // 4. Over budget from spent alone -> Coral (takes precedence over categoryOver)
-        let overSpent = BudgetCycleCard.BudgetHealth.evaluate(
+        let overSpent = BudgetHealth.evaluate(
             spent: 3_200_000,
             upcomingBills: 0,
             budgetLimit: budgetLimit,
@@ -132,7 +132,7 @@ struct BudgetCalculationTests {
         #expect(overSpent.color == Palette.coral)
 
         // 5. No budget limit set (0) -> Healthy
-        let noBudget = BudgetCycleCard.BudgetHealth.evaluate(
+        let noBudget = BudgetHealth.evaluate(
             spent: 500_000,
             upcomingBills: 200_000,
             budgetLimit: 0,

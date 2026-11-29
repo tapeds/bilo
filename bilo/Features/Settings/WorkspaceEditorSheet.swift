@@ -39,20 +39,13 @@ struct WorkspaceEditorSheet: View {
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle(isEditing ? "Edit Workspace" : "New Workspace")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
-                        .foregroundStyle(Palette.ink)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(isEditing ? "Save" : "Create") { saveWorkspace() }
-                        .font(.cabin(size: 16, weight: .semibold))
-                        .foregroundStyle(canSave ? Palette.system : Palette.muted)
-                        .disabled(!canSave)
-                        .accessibilityLabel(isEditing ? "Save changes" : "Create workspace")
-                        .accessibilityIdentifier("workspaceEditor.saveButton")
-                }
-            }
+            .biloEditorToolbar(
+                saveTitle: isEditing ? "Save" : "Create",
+                saveDisabled: !canSave,
+                saveAccessibilityIdentifier: "workspaceEditor.saveButton",
+                onCancel: { dismiss() },
+                onSave: { saveWorkspace() }
+            )
             .onAppear {
                 if let workspace {
                     name = workspace.name

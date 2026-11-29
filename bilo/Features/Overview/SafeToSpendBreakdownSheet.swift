@@ -22,7 +22,7 @@ struct SafeToSpendBreakdownSheet: View {
     }
 
     private var workspaceCategories: [FinanceCategory] {
-        categories.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
+        categories.scoped(to: targetWorkspace)
     }
 
     private var budgetedCategories: [FinanceCategory] {
@@ -34,11 +34,11 @@ struct SafeToSpendBreakdownSheet: View {
     }
 
     private func formatCurrency(_ amount: Int) -> String {
-        TodayWidgetFormatter.formatCurrency(amount, code: currencyCode)
+        MoneyFormatter.formatCurrency(amount, code: currencyCode)
     }
 
     private func formatCompact(_ amount: Int) -> String {
-        TodayWidgetFormatter.formatCompactCurrency(amount, code: currencyCode)
+        MoneyFormatter.formatCompactCurrency(amount, code: currencyCode)
     }
 
     var body: some View {
@@ -134,8 +134,16 @@ struct SafeToSpendBreakdownSheet: View {
                 .overlay(Palette.line.opacity(0.5))
 
             // Today's Spent vs Daily Target
-            let isOverLimit = safePerDay > 0 && spentToday > safePerDay
-            let progressFraction = safePerDay > 0 ? min(Double(spentToday) / Double(safePerDay), 1.0) : (spentToday > 0 ? 1.0 : 0.0)
+            let overallStatus = SafeToSpendStatus.evaluate(
+                totalBudget: totalBudget,
+                safePerDay: safePerDay,
+                spentToday: spentToday
+            )
+            let isOverLimit: Bool = {
+                if case .overToday = overallStatus { return true }
+                return false
+            }()
+            let progressFraction = FinanceMath.progressFraction(spentToday, of: safePerDay)
 
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
@@ -152,22 +160,11 @@ struct SafeToSpendBreakdownSheet: View {
                     } else if safePerDay > 0 {
                         Text("\(formatCompact(max(safePerDay - spentToday, 0))) remaining today")
                             .font(.cabin(size: 12, weight: .medium))
-                            .foregroundStyle(Palette.muted)
+                            .foregroundStyle(overallStatus == .atLimit ? Palette.yellow : Palette.muted)
                     }
                 }
 
-                // Progress Bar
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule()
-                            .fill(Palette.line.opacity(0.4))
-
-                        Capsule()
-                            .fill(isOverLimit ? Palette.coral : Palette.green)
-                            .frame(width: max(proxy.size.width * CGFloat(progressFraction), spentToday > 0 ? 6 : 0))
-                    }
-                }
-                .frame(height: 6)
+                LinearProgressBar(progress: progressFraction, tint: overallStatus.color, height: 6, trackOpacity: 0.4)
             }
 
             if totalBudget > 0 {
@@ -224,9 +221,17 @@ struct SafeToSpendBreakdownSheet: View {
     }
 
     private func categoryBreakdownRow(_ item: CategorySafeToSpendItem) -> some View {
-        let isOverToday = item.safePerDay > 0 && item.spentToday > item.safePerDay
-        let isExhausted = item.totalBudget > 0 && item.remainingBudget <= 0
-        let todayProgress = item.safePerDay > 0 ? min(Double(item.spentToday) / Double(item.safePerDay), 1.0) : (item.spentToday > 0 ? 1.0 : 0.0)
+        let catStatus = SafeToSpendStatus.evaluate(
+            totalBudget: item.totalBudget,
+            safePerDay: item.safePerDay,
+            spentToday: item.spentToday,
+            remainingBudget: item.remainingBudget
+        )
+        let isOverToday: Bool = {
+            if case .overToday = catStatus { return true }
+            return false
+        }()
+        let todayProgress = FinanceMath.progressFraction(item.spentToday, of: item.safePerDay)
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
@@ -264,14 +269,14 @@ struct SafeToSpendBreakdownSheet: View {
                         Text("\(formatCompact(item.spentToday - item.safePerDay)) over today")
                             .font(.cabin(size: 11, weight: .bold))
                             .foregroundStyle(Palette.coral)
-                    } else if isExhausted {
+                    } else if catStatus == .exhausted {
                         Text("Budget exhausted")
                             .font(.cabin(size: 11, weight: .semibold))
                             .foregroundStyle(Palette.coral)
                     } else if item.spentToday > 0 {
                         Text("\(formatCompact(item.spentToday)) spent today")
                             .font(.cabin(size: 11, weight: .medium))
-                            .foregroundStyle(Palette.muted)
+                            .foregroundStyle(catStatus == .atLimit ? Palette.yellow : Palette.muted)
                     } else {
                         Text("No spend today")
                             .font(.cabin(size: 11, weight: .medium))
@@ -280,17 +285,12 @@ struct SafeToSpendBreakdownSheet: View {
                 }
             }
 
-            // Category progress bar
-            GeometryReader { proxy in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Palette.line.opacity(0.4))
-                    Capsule()
-                        .fill(isOverToday ? Palette.coral : item.color)
-                        .frame(width: max(proxy.size.width * CGFloat(todayProgress), item.spentToday > 0 ? 5 : 0))
-                }
-            }
-            .frame(height: 5)
+            LinearProgressBar(
+                progress: todayProgress,
+                tint: isOverToday ? Palette.coral : (catStatus == .atLimit ? Palette.yellow : item.color),
+                height: 5,
+                trackOpacity: 0.4
+            )
         }
         .padding(14)
         .biloCard(cornerRadius: 16)
@@ -367,6 +367,7 @@ struct SafeToSpendBreakdownSheet: View {
                     withAnimation(.biloSelection) {
                         cat.trackInSafeToSpend = newValue
                     }
+                    FinanceSyncCoordinator.saveAndSync(modelContext)
                 }
             ))
             .labelsHidden()

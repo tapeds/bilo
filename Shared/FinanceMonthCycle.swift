@@ -72,7 +72,7 @@ public struct CycleRule: Codable, Equatable, Sendable {
         weekendRule: CycleWeekendRule = .none,
         overrides: [String: String] = [:]
     ) {
-        self.startDay = min(max(startDay, 1), 31)
+        self.startDay = startDay.clamped(to: 1...31)
         self.weekendRule = weekendRule
         self.overrides = overrides
     }
@@ -103,13 +103,49 @@ public struct CycleRule: Codable, Equatable, Sendable {
     }
 }
 
+public struct CycleProgress: Equatable, Sendable {
+    public let cycleMonth: CycleMonth
+    public let start: Date
+    public let nextStart: Date
+    public let length: Int
+    public let elapsedDays: Int
+    /// Remaining days including today (min 1) — used for Safe-to-Spend daily division.
+    public let daysRemainingInclusive: Int
+    /// Remaining full days strictly after today (min 0) — used for "X days left" labels.
+    public let daysAfterToday: Int
+}
+
 public enum FinanceMonthCycle {
+    public static func cycleProgress(
+        asOf date: Date = .now,
+        rule: CycleRule,
+        calendar: Calendar = .current
+    ) -> CycleProgress {
+        let today = calendar.startOfDay(for: date)
+        let month = cycleMonth(containing: date, rule: rule, calendar: calendar)
+        let start = startDate(for: month, rule: rule, calendar: calendar)
+        let next = nextStart(after: start, rule: rule, calendar: calendar)
+        let length = max(calendar.dateComponents([.day], from: start, to: next).day ?? 30, 1)
+        let rawElapsed = (calendar.dateComponents([.day], from: start, to: today).day ?? 0) + 1
+        let elapsedDays = rawElapsed.clamped(to: 1...length)
+        let daysRemainingInclusive = max(calendar.dateComponents([.day], from: today, to: next).day ?? 1, 1)
+        let daysAfterToday = max(length - elapsedDays, 0)
+        return CycleProgress(
+            cycleMonth: month,
+            start: start,
+            nextStart: next,
+            length: length,
+            elapsedDays: elapsedDays,
+            daysRemainingInclusive: daysRemainingInclusive,
+            daysAfterToday: daysAfterToday
+        )
+    }
     public static func defaultStartDate(
         for cycleMonth: CycleMonth,
         rule: CycleRule,
         calendar: Calendar = .current
     ) -> Date {
-        let safeDay = min(max(rule.startDay, 1), 31)
+        let safeDay = rule.startDay.clamped(to: 1...31)
         guard let monthStart = calendar.date(from: DateComponents(year: cycleMonth.year, month: cycleMonth.month, day: 1)) else {
             return Date()
         }

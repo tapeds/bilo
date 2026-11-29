@@ -15,64 +15,42 @@ struct BudgetCycleCard: View {
         WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
     }
 
-    private var scopedCategories: [FinanceCategory] {
-        categories.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
-
-    private var scopedTransactions: [FinanceTransaction] {
-        transactions.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
-
-    private var scopedBills: [FinanceBill] {
-        bills.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
+    private var scopedCategories: [FinanceCategory] { categories.scoped(to: activeWorkspace) }
+    private var scopedTransactions: [FinanceTransaction] { transactions.scoped(to: activeWorkspace) }
+    private var scopedBills: [FinanceBill] { bills.scoped(to: activeWorkspace) }
 
     private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
     private var cycleRule: CycleRule {
-        activeWorkspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+        WorkspaceManager.resolvedCycleRule(workspace: activeWorkspace, preferences: preferences.first)
     }
     private var currencyCode: String {
-        activeWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+        WorkspaceManager.resolvedCurrency(workspace: activeWorkspace, preferences: preferences.first)
     }
     private var budgetLimit: Int { scopedCategories.reduce(0) { $0 + $1.budget } }
-    private var currentCycleMonth: CycleMonth { FinanceMonthCycle.cycleMonth(containing: .now, rule: cycleRule) }
-    private var cycleStart: Date { FinanceMonthCycle.startDate(for: currentCycleMonth, rule: cycleRule) }
-    private var nextCycle: Date { FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule) }
-    private var cycleLength: Int {
-        max(Calendar.current.dateComponents([.day], from: cycleStart, to: nextCycle).day ?? 30, 1)
+    private var cycleProgress: CycleProgress { FinanceMonthCycle.cycleProgress(asOf: .now, rule: cycleRule) }
+    private var currentCycleMonth: CycleMonth { cycleProgress.cycleMonth }
+    private var cycleStart: Date { cycleProgress.start }
+    private var nextCycle: Date { cycleProgress.nextStart }
+    private var cycleLength: Int { cycleProgress.length }
+    private var elapsedDays: Int { cycleProgress.elapsedDays }
+    private var daysRemaining: Int { cycleProgress.daysAfterToday }
+    private var spendingSummary: CycleSpendingSummary {
+        CycleSpendingSummary.compute(transactions: scopedTransactions, cycleStart: cycleStart, cycleEnd: nextCycle)
     }
-    private var elapsedDays: Int {
-        let dayCount = Calendar.current.dateComponents([.day], from: cycleStart, to: Calendar.current.startOfDay(for: .now)).day ?? 0
-        return min(max(dayCount + 1, 1), cycleLength)
-    }
-    private var daysRemaining: Int { max(cycleLength - elapsedDays, 0) }
-    private var cycleExpenses: [FinanceTransaction] {
-        let start = cycleStart
-        let end = nextCycle
-        return scopedTransactions.filter {
-            $0.isRegularExpense && $0.date >= start && $0.date < end
-        }
-    }
-    private var spent: Int {
-        Int(cycleExpenses.reduce(0.0) { $0 + $1.effectivePersonalAmount }.rounded())
-    }
+    private var spent: Int { spendingSummary.totalExpenses }
     private var upcomingBills: Int {
         Self.upcomingBillsTotal(bills: scopedBills, relativeTo: .now, cycleEnd: nextCycle)
     }
     private var committed: Int { spent + upcomingBills }
     private var freeRemaining: Int { budgetLimit - committed }
     private var isOverBudget: Bool { budgetLimit > 0 && freeRemaining < 0 }
-    private var usedPercent: Int {
-        guard budgetLimit > 0 else { return 0 }
-        return Int(round(Double(committed) / Double(budgetLimit) * 100))
-    }
+    private var usedPercent: Int { FinanceMath.percentageInt(committed, of: budgetLimit) }
 
     private var categoryBudgetStats: (active: Int, over: Int) {
         let calendar = Calendar.current
         let start = cycleStart
         let end = nextCycle
-        let spentByCategory = Dictionary(grouping: cycleExpenses, by: \.categoryName)
-            .mapValues { Int($0.reduce(0.0) { $0 + $1.effectivePersonalAmount }.rounded()) }
+        let spentByCategory = spendingSummary.spentByCategory
         var active = 0
         var over = 0
         for category in scopedCategories {
@@ -96,36 +74,6 @@ struct BudgetCycleCard: View {
     private var overBudgetCount: Int { categoryBudgetStats.over }
     private var onBudgetCount: Int { max(activeBudgetCount - overBudgetCount, 0) }
 
-    enum BudgetHealth: Equatable {
-        case healthy       // green: total committed <= budget and no categories over 100%
-        case categoryOver  // yellow: total committed <= budget, but 1+ categories exceeded 100%
-        case overBudget    // coral: total committed (spent + upcoming bills) > budget
-
-        var color: Color {
-            switch self {
-            case .healthy: return Palette.green
-            case .categoryOver: return Palette.yellow
-            case .overBudget: return Palette.coral
-            }
-        }
-
-        static func evaluate(
-            spent: Int,
-            upcomingBills: Int,
-            budgetLimit: Int,
-            overBudgetCategoryCount: Int
-        ) -> BudgetHealth {
-            guard budgetLimit > 0 else { return .healthy }
-            if spent + upcomingBills > budgetLimit {
-                return .overBudget
-            }
-            if overBudgetCategoryCount > 0 {
-                return .categoryOver
-            }
-            return .healthy
-        }
-    }
-
     /// Sums unpaid bill occurrences falling strictly after today and before the end of the current cycle.
     /// Bills due today or earlier are already synced into transactions by `BillSyncService`.
     static func upcomingBillsTotal(
@@ -147,17 +95,8 @@ struct BudgetCycleCard: View {
                 if due > today {
                     total += bill.amount
                 }
-                let nextDue: Date?
-                switch bill.frequency {
-                case "Weekly":
-                    nextDue = calendar.date(byAdding: .day, value: 7, to: due)
-                case "Yearly":
-                    nextDue = calendar.date(byAdding: .year, value: 1, to: due)
-                default:
-                    nextDue = calendar.date(byAdding: .month, value: 1, to: due)
-                }
-                guard let advanced = nextDue, advanced > due else { break }
-                due = advanced
+                guard let advanced = bill.nextDueDate(after: due, calendar: calendar), advanced > due else { break }
+                due = calendar.startOfDay(for: advanced)
             }
         }
         return total
@@ -185,13 +124,7 @@ struct BudgetCycleCard: View {
         return health.color
     }
 
-    private var spentBarColor: Color {
-        switch health {
-        case .healthy: return Palette.green
-        case .categoryOver: return Palette.yellow
-        case .overBudget: return Palette.coral
-        }
-    }
+    private var spentBarColor: Color { health.color }
 
     private var billsBarColor: Color {
         isOverBudget ? Palette.coral.opacity(0.45) : Palette.ink.opacity(0.32)
@@ -338,7 +271,7 @@ struct BudgetCycleCard: View {
                 AdjustCycleDateSheet(
                     workspace: workspace,
                     cycleMonth: currentCycleMonth,
-                    fallbackStartDay: fallbackStartDay
+                    fallbackStartDay: preferences.first?.cycleStartDay ?? 1
                 )
             }
         }
@@ -370,13 +303,13 @@ private struct StackedBudgetBar: View {
 
     private var spentFraction: CGFloat {
         guard budgetLimit > 0 else { return 0 }
-        return min(max(CGFloat(spent) / CGFloat(budgetLimit), 0), 1)
+        return (CGFloat(spent) / CGFloat(budgetLimit)).clamped(to: 0...1)
     }
 
     private var billsFraction: CGFloat {
         guard budgetLimit > 0, upcomingBills > 0 else { return 0 }
         let remainingTrack = max(1 - spentFraction, 0)
-        return min(max(CGFloat(upcomingBills) / CGFloat(budgetLimit), 0), remainingTrack)
+        return (CGFloat(upcomingBills) / CGFloat(budgetLimit)).clamped(to: 0...remainingTrack)
     }
 
     var body: some View {

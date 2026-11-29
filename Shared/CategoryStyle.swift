@@ -31,9 +31,9 @@ enum CategoryStyle {
     ]
 
     static func color(named name: String?, categoryName: String? = nil) -> Color {
-        if let name {
-            if name == "slate" { return Color(red: 0.55, green: 0.58, blue: 0.65) }
-            if let color = colors.first(where: { $0.name == name })?.color { return color }
+        if let lowered = name?.lowercased() {
+            if lowered == "slate" { return Color(red: 0.55, green: 0.58, blue: 0.65) }
+            if let color = colors.first(where: { $0.name == lowered })?.color { return color }
         }
         switch categoryName?.lowercased() {
         case "food & dining", "food":
@@ -50,6 +50,23 @@ enum CategoryStyle {
             return Color(red: 0.55, green: 0.58, blue: 0.65)
         default:
             return Color(red: 0.55, green: 0.58, blue: 0.65)
+        }
+    }
+
+    static func fallbackIcon(forCategoryName name: String) -> String {
+        switch name.lowercased() {
+        case "food & dining", "food": return "fork.knife"
+        case "transport", "transportation": return "car.fill"
+        case "shopping": return "bag.fill"
+        case "bills & utilities", "utilities": return "bolt.fill"
+        case "subscriptions": return "arrow.triangle.2.circlepath"
+        case "rent": return "house.fill"
+        case "salary": return "banknote.fill"
+        case "freelance": return "laptopcomputer"
+        case "investments": return "chart.line.uptrend.xyaxis"
+        case "gift": return "gift.fill"
+        case "side hustle": return "sparkles"
+        default: return "tag.fill"
         }
     }
 

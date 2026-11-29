@@ -284,7 +284,7 @@ enum ExpenseSplitCalculator {
     ) -> String {
         let result = calculate(draft: draft, transactionTotal: transactionTotal)
         let fmt: (Double) -> String = { amount in
-            TodayWidgetFormatter.formatCurrency(Int(amount.rounded()), code: currencyCode)
+            MoneyFormatter.formatCurrency(amount, code: currencyCode)
         }
 
         var lines: [String] = []
@@ -307,15 +307,15 @@ enum ExpenseSplitCalculator {
                 lines.append("• \(itemLabel): \(fmt(item.price)) (\(who))")
             }
             if result.taxAmount > 0.5 {
-                let suffix = draft.taxMode == .percent ? " (\(formatPercent(draft.taxValue))%)" : ""
+                let suffix = draft.taxMode == .percent ? " (\(MoneyFormatter.formatPercent(draft.taxValue))%)" : ""
                 lines.append("• Tax\(suffix): \(fmt(result.taxAmount))")
             }
             if result.serviceAmount > 0.5 {
-                let suffix = draft.serviceMode == .percent ? " (\(formatPercent(draft.serviceValue))%)" : ""
+                let suffix = draft.serviceMode == .percent ? " (\(MoneyFormatter.formatPercent(draft.serviceValue))%)" : ""
                 lines.append("• Service\(suffix): \(fmt(result.serviceAmount))")
             }
             if result.discountAmount > 0.5 {
-                let suffix = draft.discountMode == .percent ? " (\(formatPercent(draft.discountValue))%)" : ""
+                let suffix = draft.discountMode == .percent ? " (\(MoneyFormatter.formatPercent(draft.discountValue))%)" : ""
                 lines.append("• Discount\(suffix): -\(fmt(result.discountAmount))")
             }
         }
@@ -348,13 +348,6 @@ enum ExpenseSplitCalculator {
             draft: ExpenseSplitDraft(from: split),
             transactionTotal: split.totalAmount
         )
-    }
-
-    private static func formatPercent(_ value: Double) -> String {
-        if value.truncatingRemainder(dividingBy: 1) == 0 {
-            return String(Int(value))
-        }
-        return String(format: "%.1f", value)
     }
 }
 
@@ -450,6 +443,51 @@ enum ExpenseSplitService {
         return (try? modelContext.fetch(descriptor))?.first
     }
 
+    private static func appendRepaymentEntry(
+        to split: FinanceExpenseSplit,
+        participant: SplitParticipant,
+        amount: Double,
+        accountName: String,
+        date: Date
+    ) {
+        var repayments = split.repayments
+        repayments.append(
+            SplitRepayment(
+                participantId: participant.id,
+                participantName: participant.name,
+                amount: amount,
+                accountName: accountName,
+                date: date
+            )
+        )
+        split.repayments = repayments
+    }
+
+    private static func insertReimbursementTransaction(
+        fromName: String,
+        amount: Double,
+        accountName: String,
+        date: Date,
+        workspaceId: UUID?,
+        splitId: UUID?,
+        accounts: [FinanceAccount]?,
+        in modelContext: ModelContext
+    ) {
+        let reimbursementTx = FinanceTransaction(
+            title: "Repayment from \(fromName)",
+            amount: amount,
+            type: "Reimbursement",
+            accountName: accountName,
+            categoryName: "Reimbursement",
+            date: date,
+            workspaceId: workspaceId,
+            splitId: splitId
+        )
+        modelContext.insert(reimbursementTx)
+        FinanceSyncCoordinator.applyBalanceChange(for: reimbursementTx, accounts: accounts, in: modelContext)
+        FinanceSyncCoordinator.saveAndSync(modelContext)
+    }
+
     /// Records a full or partial repayment for a single participant on a specific split.
     static func recordRepayment(
         split: FinanceExpenseSplit,
@@ -464,38 +502,22 @@ enum ExpenseSplitService {
         var participants = split.participants
         guard let idx = participants.firstIndex(where: { $0.id == participantId }) else { return }
 
-        let remaining = participants[idx].remainingAmount
-        let applied = min(amount, remaining)
+        let applied = min(amount, participants[idx].remainingAmount)
         guard applied > 0 else { return }
 
         participants[idx].paidAmount += applied
         split.participants = participants
-
-        var repayments = split.repayments
-        repayments.append(
-            SplitRepayment(
-                participantId: participantId,
-                participantName: participants[idx].name,
-                amount: applied,
-                accountName: receivingAccountName,
-                date: date
-            )
-        )
-        split.repayments = repayments
-
-        let reimbursementTx = FinanceTransaction(
-            title: "Repayment from \(participants[idx].name)",
+        appendRepaymentEntry(to: split, participant: participants[idx], amount: applied, accountName: receivingAccountName, date: date)
+        insertReimbursementTransaction(
+            fromName: participants[idx].name,
             amount: applied,
-            type: "Reimbursement",
             accountName: receivingAccountName,
-            categoryName: "Reimbursement",
             date: date,
             workspaceId: split.workspaceId,
-            splitId: split.id
+            splitId: split.id,
+            accounts: accounts,
+            in: modelContext
         )
-        modelContext.insert(reimbursementTx)
-        FinanceSyncCoordinator.applyBalanceChange(for: reimbursementTx, accounts: accounts, in: modelContext)
-        FinanceSyncCoordinator.saveAndSync(modelContext)
     }
 
     /// Applies a full or partial repayment from a person across all their unsettled splits (oldest first).
@@ -531,17 +553,7 @@ enum ExpenseSplitService {
                 modified = true
                 if firstSplitId == nil { firstSplitId = split.id }
 
-                var repayments = split.repayments
-                repayments.append(
-                    SplitRepayment(
-                        participantId: participants[idx].id,
-                        participantName: participants[idx].name,
-                        amount: applied,
-                        accountName: receivingAccountName,
-                        date: date
-                    )
-                )
-                split.repayments = repayments
+                appendRepaymentEntry(to: split, participant: participants[idx], amount: applied, accountName: receivingAccountName, date: date)
             }
             if modified {
                 split.participants = participants
@@ -549,20 +561,16 @@ enum ExpenseSplitService {
         }
 
         guard totalApplied > 0 else { return }
-
-        let reimbursementTx = FinanceTransaction(
-            title: "Repayment from \(personName)",
+        insertReimbursementTransaction(
+            fromName: personName,
             amount: totalApplied,
-            type: "Reimbursement",
             accountName: receivingAccountName,
-            categoryName: "Reimbursement",
             date: date,
             workspaceId: sortedSplits.first?.workspaceId,
-            splitId: firstSplitId
+            splitId: firstSplitId,
+            accounts: accounts,
+            in: modelContext
         )
-        modelContext.insert(reimbursementTx)
-        FinanceSyncCoordinator.applyBalanceChange(for: reimbursementTx, accounts: accounts, in: modelContext)
-        FinanceSyncCoordinator.saveAndSync(modelContext)
     }
 
     static func recentPeopleNames(from splits: [FinanceExpenseSplit]) -> [String] {

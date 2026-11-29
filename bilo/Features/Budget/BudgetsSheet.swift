@@ -24,54 +24,27 @@ struct BudgetsSheet: View {
         categories.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
     }
 
-    private var scopedTransactions: [FinanceTransaction] {
-        transactions.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
+    private var scopedTransactions: [FinanceTransaction] { transactions.scoped(to: targetWorkspace) }
+    private var scopedBills: [FinanceBill] { bills.scoped(to: targetWorkspace) }
 
-    private var scopedBills: [FinanceBill] {
-        bills.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
-
-    private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
     private var cycleRule: CycleRule {
-        targetWorkspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+        WorkspaceManager.resolvedCycleRule(workspace: targetWorkspace, preferences: preferences.first)
     }
     private var currencyCode: String {
-        targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+        WorkspaceManager.resolvedCurrency(workspace: targetWorkspace, preferences: preferences.first)
     }
 
-    private var cycleStart: Date {
-        FinanceMonthCycle.start(containing: .now, rule: cycleRule)
+    private var cycleStart: Date { FinanceMonthCycle.start(containing: .now, rule: cycleRule) }
+    private var nextCycle: Date { FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule) }
+
+    private var spendingSummary: CycleSpendingSummary {
+        CycleSpendingSummary.compute(transactions: scopedTransactions, cycleStart: cycleStart, cycleEnd: nextCycle)
     }
 
-    private var nextCycle: Date {
-        FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule)
-    }
-
-    private var cycleExpenses: [FinanceTransaction] {
-        let start = cycleStart
-        let end = nextCycle
-        return scopedTransactions.filter {
-            $0.isRegularExpense && $0.date >= start && $0.date < end
-        }
-    }
-
-    private var spentByCategory: [String: Int] {
-        Dictionary(grouping: cycleExpenses, by: \.categoryName)
-            .mapValues { Int($0.reduce(0.0) { $0 + $1.effectivePersonalAmount }.rounded()) }
-    }
-
-    private var totalBudget: Int {
-        scopedCategories.reduce(0) { $0 + $1.budget }
-    }
-
-    private var totalSpent: Int {
-        Int(cycleExpenses.reduce(0.0) { $0 + $1.effectivePersonalAmount }.rounded())
-    }
-
-    private var remainingBudget: Int {
-        max(totalBudget - totalSpent, 0)
-    }
+    private var spentByCategory: [String: Int] { spendingSummary.spentByCategory }
+    private var totalBudget: Int { scopedCategories.reduce(0) { $0 + $1.budget } }
+    private var totalSpent: Int { spendingSummary.totalExpenses }
+    private var remainingBudget: Int { max(totalBudget - totalSpent, 0) }
 
     private var overBudgetCount: Int {
         let map = spentByCategory
@@ -105,8 +78,8 @@ struct BudgetsSheet: View {
         BudgetCycleCard.upcomingBillsTotal(bills: scopedBills, relativeTo: .now, cycleEnd: nextCycle)
     }
 
-    private var budgetHealth: BudgetCycleCard.BudgetHealth {
-        BudgetCycleCard.BudgetHealth.evaluate(
+    private var budgetHealth: BudgetHealth {
+        BudgetHealth.evaluate(
             spent: totalSpent,
             upcomingBills: upcomingBills,
             budgetLimit: totalBudget,
@@ -114,10 +87,7 @@ struct BudgetsSheet: View {
         )
     }
 
-    private var paceStatusColor: Color {
-        guard totalBudget > 0 else { return Palette.green }
-        return budgetHealth.color
-    }
+    private var paceStatusColor: Color { budgetHealth.color }
 
     private var paceBadgeTitle: String {
         switch budgetHealth {
@@ -142,7 +112,7 @@ struct BudgetsSheet: View {
     }
 
     private func formattedBalance(_ amount: Int) -> String {
-        TodayWidgetFormatter.formatCurrency(amount, code: currencyCode)
+        MoneyFormatter.formatCurrency(amount, code: currencyCode)
     }
 
     private func categoryColor(_ category: FinanceCategory) -> Color {
@@ -322,25 +292,29 @@ struct BudgetsSheet: View {
                 }
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(category.name)
-                        .font(.cabin(size: 15, weight: .semibold))
-                        .foregroundStyle(Palette.ink)
-                    if hasBudget {
-                        HStack(spacing: 4) {
-                            Text("\(formattedBalance(spent)) of \(formattedBalance(targetBudget))")
-                                .font(.cabin(size: 12, weight: .medium))
-                                .foregroundStyle(Palette.muted)
+                    HStack(spacing: 6) {
+                        Text(category.name)
+                            .font(.cabin(size: 15, weight: .semibold))
+                            .foregroundStyle(Palette.ink)
 
-                            if adjustment > 0 {
-                                Text("· +\(TodayWidgetFormatter.formatCompactCurrency(adjustment, code: currencyCode)) borrowed")
+                        if adjustment != 0 {
+                            let isIncoming = adjustment > 0
+                            let sign = isIncoming ? "+" : "-"
+                            let compact = TodayWidgetFormatter.formatCompactCurrency(abs(adjustment), code: currencyCode)
+                            HStack(spacing: 2) {
+                                Image(systemName: isIncoming ? "arrow.down.left" : "arrow.up.right")
+                                    .font(.system(size: 9, weight: .bold))
+                                Text("\(sign)\(compact)")
                                     .font(.cabin(size: 11, weight: .semibold))
-                                    .foregroundStyle(Palette.accent)
-                            } else if adjustment < 0 {
-                                Text("· -\(TodayWidgetFormatter.formatCompactCurrency(abs(adjustment), code: currencyCode)) lent")
-                                    .font(.cabin(size: 11, weight: .semibold))
-                                    .foregroundStyle(Palette.muted)
                             }
+                            .foregroundStyle(isIncoming ? Palette.accent : Palette.muted)
                         }
+                    }
+
+                    if hasBudget {
+                        Text("\(formattedBalance(spent)) of \(formattedBalance(targetBudget))")
+                            .font(.cabin(size: 12, weight: .medium))
+                            .foregroundStyle(Palette.muted)
                     } else {
                         Text("Spent \(formattedBalance(spent))")
                             .font(.cabin(size: 12, weight: .medium))

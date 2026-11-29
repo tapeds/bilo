@@ -138,7 +138,7 @@ struct DraftExpenseReviewDropdown: View {
 
                 Spacer(minLength: 6)
 
-                Text("\(isIncome ? "+" : "−") \(TodayWidgetFormatter.formatCurrency(Int(draft.amount.rounded()), code: currencyCode))")
+                Text("\(isIncome ? "+" : "−") \(MoneyFormatter.formatCurrency(draft.amount, code: currencyCode))")
                     .font(.cabin(size: 14, weight: .semibold))
                     .foregroundStyle(isIncome ? Palette.green : Palette.ink)
                     .lineLimit(1)

@@ -18,7 +18,6 @@ struct BillEditorSheet: View {
     @State private var frequency: String
     @State private var selectedCategory: String
     @State private var selectedAccount: String
-    @State private var showingDeleteAlert = false
     @State private var showingAmountEntry = false
     @Namespace private var pickerNamespace
 
@@ -33,25 +32,17 @@ struct BillEditorSheet: View {
     }
 
     private var targetWorkspace: FinanceWorkspace? {
-        if let wid = bill.workspaceId {
-            return workspaces.first { $0.id == wid }
-        }
-        return WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
+        WorkspaceManager.resolveWorkspace(id: bill.workspaceId, from: workspaces, activeIdString: activeWorkspaceIdString)
     }
 
-    private var scopedCategories: [FinanceCategory] {
-        categories.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
-
-    private var scopedAccounts: [FinanceAccount] {
-        accounts.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
+    private var scopedCategories: [FinanceCategory] { categories.scoped(to: targetWorkspace) }
+    private var scopedAccounts: [FinanceAccount] { accounts.scoped(to: targetWorkspace) }
 
     private var currencyCode: String {
-        targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+        WorkspaceManager.resolvedCurrency(workspace: targetWorkspace, preferences: preferences.first)
     }
     private var currencySymbol: String {
-        TodayWidgetFormatter.currencySymbol(for: currencyCode)
+        MoneyFormatter.currencySymbol(for: currencyCode)
     }
 
     private var trimmedTitle: String {
@@ -59,7 +50,7 @@ struct BillEditorSheet: View {
     }
 
     private var amountValue: Int {
-        Int(amountText.filter(\.isNumber)) ?? 0
+        MoneyFormatter.parseInt(amountText)
     }
 
     private let frequencyOptions = ["Weekly", "Monthly", "Yearly"]
@@ -71,67 +62,22 @@ struct BillEditorSheet: View {
         }
     }
 
-    private func accountTint(for accountName: String) -> Color {
-        guard let acc = scopedAccounts.first(where: { $0.name == accountName }) else { return Palette.system }
-        return CategoryStyle.accountTint(forKind: acc.kind, colorName: acc.colorName)
-    }
-
-    private func accountIcon(for accountName: String) -> String {
-        guard let acc = scopedAccounts.first(where: { $0.name == accountName }) else { return "creditcard.fill" }
-        return CategoryStyle.accountIcon(forKind: acc.kind)
-    }
-
-    private var effectiveAccountName: String {
-        if !selectedAccount.isEmpty { return selectedAccount }
-        return scopedAccounts.first?.name ?? ""
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
-                    // Amount Input
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Amount")
-                            .font(.cabin(size: 13, weight: .semibold))
-                            .foregroundStyle(Palette.muted)
-                        Button { showingAmountEntry = true } label: {
-                            HStack(spacing: 10) {
-                                Text(currencySymbol)
-                                    .font(.cabin(size: 16, weight: .semibold))
-                                    .foregroundStyle(Palette.muted)
-                                let amtVal = Int(amountText) ?? 0
-                                Text(amtVal.formatted(.number.locale(Locale(identifier: "id_ID"))))
-                                    .font(.cabin(size: 16, weight: .semibold))
-                                    .foregroundStyle(Palette.ink)
-                                    .contentTransition(.numericText())
-                                    .animation(.biloData, value: amtVal)
-                                Spacer()
-                                Image(systemName: "chevron.right")
-                                    .font(.system(size: 14, weight: .semibold))
-                                    .foregroundStyle(Palette.muted)
-                            }
-                            .padding(.horizontal, 14)
-                            .frame(height: 48)
-                            .biloCard(cornerRadius: 14)
-                        }
-                        .buttonStyle(.biloSpring(scale: 0.98))
-                    }
+                    AmountTriggerCard(
+                        label: "Amount",
+                        currencySymbol: currencySymbol,
+                        formattedValue: MoneyFormatter.formatPlainNumber(amountValue, code: currencyCode),
+                        action: { showingAmountEntry = true }
+                    )
 
-                    // Category Selector
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Select category")
-                            .font(.cabin(size: 13, weight: .semibold))
-                            .foregroundStyle(Palette.muted)
-
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(alignment: .top, spacing: 6) {
-                                ForEach(categoryItems.indices, id: \.self) { index in
-                                    categoryButton(categoryItems[index])
-                                }
-                            }
-                        }
-                    }
+                    CategoryPickerStrip(
+                        label: "Select category",
+                        items: categoryItems,
+                        selectedName: $selectedCategory
+                    )
 
                     // Title Input
                     VStack(alignment: .leading, spacing: 6) {
@@ -151,149 +97,53 @@ struct BillEditorSheet: View {
                         .biloCard(cornerRadius: 14)
                     }
 
-                    // Account Selector
                     if !scopedAccounts.isEmpty {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Paid from")
-                                .font(.cabin(size: 13, weight: .semibold))
-                                .foregroundStyle(Palette.muted)
-
-                            Menu {
-                                ForEach(scopedAccounts.map(\.name), id: \.self) { accName in
-                                    Button(accName) { selectedAccount = accName }
-                                }
-                            } label: {
-                                let currentAcc = effectiveAccountName
-                                let tint = currentAcc.isEmpty ? Palette.muted : accountTint(for: currentAcc)
-                                HStack(spacing: 10) {
-                                    Image(systemName: currentAcc.isEmpty ? "creditcard.fill" : accountIcon(for: currentAcc))
-                                        .font(.system(size: 16, weight: .semibold))
-                                        .foregroundStyle(tint)
-                                    Text(currentAcc.isEmpty ? "Select account" : currentAcc)
-                                        .font(.cabin(size: 15, weight: .medium))
-                                        .foregroundStyle(currentAcc.isEmpty ? Palette.muted : Palette.ink)
-                                    Spacer()
-                                    Image(systemName: "chevron.up.chevron.down")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(Palette.muted)
-                                }
-                                .padding(.horizontal, 14)
-                                .frame(height: 48)
-                                .biloCard(cornerRadius: 14)
-                            }
-                        }
+                        AccountPickerCard(
+                            label: "Paid from",
+                            accounts: scopedAccounts,
+                            selectedAccountName: $selectedAccount
+                        )
                     }
 
-                    // Next Due Date
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Next Due Date")
-                            .font(.cabin(size: 13, weight: .semibold))
-                            .foregroundStyle(Palette.muted)
+                    DatePickerCard(label: "Next Due Date", date: $dueDate)
 
-                        HStack(spacing: 10) {
-                            Image(systemName: "calendar")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundStyle(Palette.accent)
-                            DatePicker(
-                                "Next Due Date",
-                                selection: $dueDate,
-                                displayedComponents: [.date]
-                            )
-                            .datePickerStyle(.compact)
-                            .labelsHidden()
-                            .tint(Palette.accent)
-                            Spacer()
-                        }
-                        .padding(.horizontal, 14)
-                        .frame(height: 48)
-                        .biloCard(cornerRadius: 14)
-                    }
-
-                    // Frequency
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Frequency")
                             .font(.cabin(size: 13, weight: .semibold))
                             .foregroundStyle(Palette.muted)
 
-                        HStack(spacing: 6) {
-                            ForEach(frequencyOptions, id: \.self) { opt in
-                                Button {
-                                    withAnimation(.biloSelection) {
-                                        frequency = opt
-                                    }
-                                } label: {
-                                    Text(opt)
-                                        .font(.cabin(size: 14, weight: .semibold))
-                                        .foregroundStyle(frequency == opt ? .white : Palette.muted)
-                                        .frame(maxWidth: .infinity)
-                                        .frame(height: 38)
-                                        .background(
-                                            ZStack {
-                                                if frequency == opt {
-                                                    Capsule()
-                                                        .fill(Palette.accent.opacity(0.24))
-                                                        .overlay(Capsule().stroke(Palette.accent.opacity(0.7), lineWidth: 1.2))
-                                                        .matchedGeometryEffect(id: "editBillFrequencyPill", in: pickerNamespace)
-                                                }
-                                            }
-                                        )
-                                        .contentShape(Capsule())
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .padding(5)
-                        .background(Palette.card, in: Capsule())
-                        .overlay(Capsule().stroke(Palette.line.opacity(0.45), lineWidth: 1))
+                        SegmentedPillPicker(
+                            options: frequencyOptions,
+                            selection: frequency,
+                            namespace: pickerNamespace,
+                            pillId: "editBillFrequencyPill",
+                            label: { $0 },
+                            activeTint: { _ in Palette.accent },
+                            onSelect: { frequency = $0 }
+                        )
                     }
 
                     Spacer(minLength: 10)
 
-                    // Delete Bill Button
-                    Button {
-                        showingDeleteAlert = true
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "trash")
-                            Text("Delete Bill")
-                        }
-                        .font(.cabin(size: 15, weight: .semibold))
-                        .foregroundStyle(Palette.coral)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 48)
-                        .background(Palette.coral.opacity(0.12), in: Capsule())
-                    }
-                    .buttonStyle(.biloSpring(scale: 0.96))
-                    .confirmationDialog(
-                        "Delete '\(bill.title)'?",
-                        isPresented: $showingDeleteAlert,
-                        titleVisibility: .visible
-                    ) {
-                        Button("Delete Bill", role: .destructive) {
-                            deleteBill()
-                        }
-                        Button("Cancel", role: .cancel) { }
-                    } message: {
-                        Text("This will remove the scheduled bill. Past transactions will remain intact.")
-                    }
+                    DestructiveDeleteButton(
+                        label: "Delete Bill",
+                        dialogTitle: "Delete '\(bill.title)'?",
+                        dialogMessage: "This will remove the scheduled bill. Past transactions will remain intact.",
+                        confirmLabel: "Delete Bill",
+                        onDelete: deleteBill
+                    )
                 }
                 .padding(16)
             }
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle("Edit Bill")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
-                        .foregroundStyle(Palette.ink)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Save") { saveChanges() }
-                        .font(.cabin(size: 16, weight: .semibold))
-                        .foregroundStyle(trimmedTitle.isEmpty ? Palette.muted : Palette.system)
-                        .disabled(trimmedTitle.isEmpty)
-                }
-            }
+            .biloEditorToolbar(
+                saveTitle: "Save",
+                saveDisabled: trimmedTitle.isEmpty,
+                onCancel: { dismiss() },
+                onSave: { saveChanges() }
+            )
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
@@ -301,18 +151,11 @@ struct BillEditorSheet: View {
             BalanceEntrySheet(
                 balanceText: $amountText,
                 currencySymbol: currencySymbol,
+                currencyCode: currencyCode,
                 title: "Set amount",
                 subtitle: "Bill amount",
                 buttonTitle: "Set amount"
             )
-        }
-    }
-
-    private func categoryButton(_ item: (name: String, icon: String, color: Color)) -> some View {
-        CategoryOptionButton(item: item, isSelected: selectedCategory == item.name) {
-            withAnimation(.biloSelection) {
-                selectedCategory = item.name
-            }
         }
     }
 

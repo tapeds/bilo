@@ -60,12 +60,11 @@ struct SettleSplitSheet: View {
     @State private var date: Date = .now
 
     private var currencySymbol: String {
-        TodayWidgetFormatter.currencySymbol(for: currencyCode)
+        MoneyFormatter.currencySymbol(for: currencyCode)
     }
 
     private var parsedAmount: Double {
-        let cleaned = amountText.replacingOccurrences(of: ",", with: "").filter { $0.isNumber || $0 == "." }
-        return Double(cleaned) ?? 0
+        MoneyFormatter.parseDouble(amountText)
     }
 
     private var isValid: Bool {
@@ -94,9 +93,9 @@ struct SettleSplitSheet: View {
                                 .foregroundStyle(Palette.muted)
                             Spacer()
                             Button {
-                                amountText = String(Int(target.maxAmount.rounded()))
+                                amountText = String(target.maxAmount.roundedInt)
                             } label: {
-                                Text("Full: \(TodayWidgetFormatter.formatCurrency(Int(target.maxAmount.rounded()), code: currencyCode))")
+                                Text("Full: \(MoneyFormatter.formatCurrency(target.maxAmount, code: currencyCode))")
                                     .font(.cabin(size: 12, weight: .bold))
                                     .foregroundStyle(Palette.accent)
                             }
@@ -186,24 +185,18 @@ struct SettleSplitSheet: View {
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle("Record Repayment")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
-                        .foregroundStyle(Palette.ink)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Confirm") { confirmRepayment() }
-                        .font(.cabin(size: 16, weight: .semibold))
-                        .foregroundStyle(isValid ? Palette.accent : Palette.muted)
-                        .disabled(!isValid)
-                }
-            }
+            .biloEditorToolbar(
+                saveTitle: "Confirm",
+                saveDisabled: !isValid,
+                onCancel: { dismiss() },
+                onSave: { confirmRepayment() }
+            )
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Palette.paper)
         .onAppear {
-            amountText = String(Int(target.maxAmount.rounded()))
+            amountText = String(target.maxAmount.roundedInt)
             if let def = target.defaultAccountName, accounts.contains(where: { $0.name == def }) {
                 selectedAccount = def
             } else {

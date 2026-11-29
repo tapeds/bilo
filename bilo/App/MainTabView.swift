@@ -47,25 +47,11 @@ struct MainTabView: View {
         WorkspaceManager.resolveActiveWorkspace(from: allWorkspaces, activeIdString: activeWorkspaceIdString)
     }
 
-    private var workspaceTransactions: [FinanceTransaction] {
-        transactions.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
-
-    private var workspaceCategories: [FinanceCategory] {
-        categories.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
-
-    private var workspaceAccounts: [FinanceAccount] {
-        accounts.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
-
-    private var workspaceBills: [FinanceBill] {
-        bills.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
-
-    private var workspaceSplits: [FinanceExpenseSplit] {
-        expenseSplits.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
+    private var workspaceTransactions: [FinanceTransaction] { transactions.scoped(to: activeWorkspace) }
+    private var workspaceCategories: [FinanceCategory] { categories.scoped(to: activeWorkspace) }
+    private var workspaceAccounts: [FinanceAccount] { accounts.scoped(to: activeWorkspace) }
+    private var workspaceBills: [FinanceBill] { bills.scoped(to: activeWorkspace) }
+    private var workspaceSplits: [FinanceExpenseSplit] { expenseSplits.scoped(to: activeWorkspace) }
 
     var body: some View {
         mainInterface
@@ -305,124 +291,56 @@ struct MainTabView: View {
         let wsAccs = workspaceAccounts
         let wsBills = workspaceBills
         let code = currencyCode
-        let start = cycleStart
-        let next = nextCycle
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
+        let progress = FinanceMonthCycle.cycleProgress(asOf: .now, rule: cycleRule, calendar: calendar)
 
         let assets = wsAccs.reduce(0) { $0 + $1.balance }
-        let budget = wsCats.reduce(0) { $0 + $1.budget }
+        let spending = CycleSpendingSummary.compute(transactions: wsTxs, cycleStart: progress.start, cycleEnd: progress.nextStart)
+        let expenses = spending.totalExpenses
+        let income = spending.totalIncome
+        let netFlow = spending.netFlow
 
-        var expensesTotal = 0.0
-        var incomeTotal = 0.0
-        var expensesList: [FinanceTransaction] = []
-        var cycleTxs: [FinanceTransaction] = []
-
-        for tx in wsTxs where tx.date >= start && tx.date < next {
-            cycleTxs.append(tx)
-            if tx.isRegularExpense {
-                expensesTotal += tx.effectivePersonalAmount
-                expensesList.append(tx)
-            } else if tx.isRegularIncome {
-                incomeTotal += tx.amount
-            }
-        }
-
-        let expenses = Int(expensesTotal.rounded())
-        let income = Int(incomeTotal.rounded())
-        let netFlow = income - expenses
-
-        let daysLeft = max(calendar.dateComponents([.day], from: today, to: next).day ?? 1, 1)
-        let elapsed = max((calendar.dateComponents([.day], from: start, to: today).day ?? 0) + 1, 1)
-        let dailyAvg = expenses / elapsed
-
-        let trackedCats = wsCats.filter { $0.trackInSafeToSpend && $0.budget > 0 }
-        var categorySafeItems: [CategorySafeToSpendItem] = []
-        var trackedTodaySpentTotal = 0.0
-        var trackedBaselineExpensesTotal = 0.0
-
-        for cat in trackedCats {
-            var catBaselineExpenses = 0.0
-            var catTotalCycleSpent = 0.0
-            var catSpentToday = 0.0
-            for tx in expensesList where tx.categoryName == cat.name {
-                let personalAmt = tx.effectivePersonalAmount
-                catTotalCycleSpent += personalAmt
-                if calendar.isDate(tx.date, inSameDayAs: today) {
-                    catSpentToday += personalAmt
-                } else {
-                    catBaselineExpenses += personalAmt
-                }
-            }
-            trackedTodaySpentTotal += catSpentToday
-            trackedBaselineExpensesTotal += catBaselineExpenses
-
-            let effectiveCatBudget = BudgetShiftCalculator.effectiveBudget(for: cat, shifts: budgetShifts, cycleStartDate: start, cycleEndDate: next, calendar: calendar)
-            let catBaseline = Int(catBaselineExpenses.rounded())
-            let catSafeDaily = max(effectiveCatBudget - catBaseline, 0) / daysLeft
-            let catRemaining = max(effectiveCatBudget - Int(catTotalCycleSpent.rounded()), 0)
-            let catColor = CategoryStyle.color(named: cat.colorName, categoryName: cat.name)
-            categorySafeItems.append(
-                CategorySafeToSpendItem(
-                    id: cat.name,
-                    name: cat.name,
-                    icon: cat.icon,
-                    color: catColor,
-                    safePerDay: catSafeDaily,
-                    remainingBudget: catRemaining,
-                    totalBudget: effectiveCatBudget,
-                    spentToday: Int(catSpentToday.rounded())
-                )
+        let safe = SafeToSpendCalculator.compute(
+            transactions: wsTxs,
+            categories: wsCats,
+            shifts: budgetShifts,
+            cycleProgress: progress,
+            referenceDate: .now,
+            calendar: calendar
+        )
+        let categorySafeItems: [CategorySafeToSpendItem] = safe.categoryMetrics.map { m in
+            CategorySafeToSpendItem(
+                id: m.name,
+                name: m.name,
+                icon: m.icon,
+                color: CategoryStyle.color(named: m.colorName, categoryName: m.name),
+                safePerDay: m.safePerDay,
+                remainingBudget: m.remainingBudget,
+                totalBudget: m.totalBudget,
+                spentToday: m.spentToday
             )
         }
-
-        let effectiveSafeDaily: Int
-        let effectiveTotalBudget: Int
-        let effectiveDailyAvg: Int
-        let effectiveSpentToday: Int
-
-        if !trackedCats.isEmpty {
-            let trackedBudget = trackedCats.reduce(0) { $0 + BudgetShiftCalculator.effectiveBudget(for: $1, shifts: budgetShifts, cycleStartDate: start, cycleEndDate: next, calendar: calendar) }
-            effectiveTotalBudget = trackedBudget
-            let baseline = Int(trackedBaselineExpensesTotal.rounded())
-            effectiveSafeDaily = max(trackedBudget - baseline, 0) / daysLeft
-            let totalTrackedExpenses = Int((trackedBaselineExpensesTotal + trackedTodaySpentTotal).rounded())
-            effectiveDailyAvg = totalTrackedExpenses / elapsed
-            effectiveSpentToday = Int(trackedTodaySpentTotal.rounded())
-        } else {
-            var baselineCycleExpensesTotal = 0.0
-            var allTodayExpensesTotal = 0.0
-            for tx in expensesList {
-                let personalAmt = tx.effectivePersonalAmount
-                if calendar.isDate(tx.date, inSameDayAs: today) {
-                    allTodayExpensesTotal += personalAmt
-                } else {
-                    baselineCycleExpensesTotal += personalAmt
-                }
-            }
-            let baselineCycleExpenses = Int(baselineCycleExpensesTotal.rounded())
-            effectiveSafeDaily = max(budget - baselineCycleExpenses, 0) / daysLeft
-            effectiveTotalBudget = budget
-            effectiveDailyAvg = dailyAvg
-            effectiveSpentToday = Int(allTodayExpensesTotal.rounded())
-        }
+        let effectiveSafeDaily = safe.safePerDay
+        let effectiveTotalBudget = safe.totalBudget
+        let effectiveDailyAvg = safe.dailyAverage
+        let effectiveSpentToday = safe.spentToday
+        let daysLeft = safe.daysRemaining
 
         let history = NetWorthHistoryCalculator.calculateDailyNetWorth(
             currentTotalAssets: assets,
-            cycleStart: start,
-            transactions: cycleTxs
+            cycleStart: progress.start,
+            transactions: spending.cycleTransactions
         )
 
         var topItems: [TopCategoryItem] = []
-        if expensesTotal > 0 {
+        if spending.totalExpensesDouble > 0 {
             let categoriesByName = Dictionary(wsCats.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-            let byCategory = Dictionary(grouping: expensesList, by: \.categoryName)
-            for (name, entries) in byCategory {
-                let amount = Int(entries.reduce(0.0) { $0 + $1.effectivePersonalAmount }.rounded())
+            for (name, amount) in spending.spentByCategory {
                 let catModel = categoriesByName[name]
-                let icon = catModel?.icon ?? "tag.fill"
+                let icon = catModel?.icon ?? CategoryStyle.fallbackIcon(forCategoryName: name)
                 let color = CategoryStyle.color(named: catModel?.colorName, categoryName: name)
-                let pct = Double(amount) / expensesTotal
+                let pct = Double(amount) / spending.totalExpensesDouble
                 topItems.append(TopCategoryItem(name: name, amount: amount, icon: icon, color: color, percentage: pct))
             }
             topItems.sort { $0.amount > $1.amount }
@@ -434,7 +352,7 @@ struct MainTabView: View {
         let earliestBill = upcomingBills.first ?? UpcomingBillsWindow.earliestUpcoming(from: wsBills, relativeTo: today, calendar: calendar)
 
         let wsSplits = workspaceSplits
-        let totalOwedToMe = Int(wsSplits.reduce(0.0) { $0 + $1.totalOwedToMe }.rounded())
+        let totalOwedToMe = wsSplits.reduce(0.0) { $0 + $1.totalOwedToMe }.roundedInt
         let unsettledSplitsCount = wsSplits.filter { !$0.isFullySettled }.count
         let splitPersonSummaries = ExpenseSplitService.personSummaries(from: wsSplits)
 
@@ -559,19 +477,11 @@ struct MainTabView: View {
     }
 
     private var totalAssets: Int { workspaceAccounts.reduce(0) { $0 + $1.balance } }
-    private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
     private var cycleRule: CycleRule {
-        activeWorkspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+        WorkspaceManager.resolvedCycleRule(workspace: activeWorkspace, preferences: preferences.first)
     }
-    private var cycleStart: Date {
-        FinanceMonthCycle.start(containing: .now, rule: cycleRule)
-    }
-    private var nextCycle: Date {
-        FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule)
-    }
-
     private var currencyCode: String {
-        activeWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+        WorkspaceManager.resolvedCurrency(workspace: activeWorkspace, preferences: preferences.first)
     }
 
     private var bottomBar: some View {

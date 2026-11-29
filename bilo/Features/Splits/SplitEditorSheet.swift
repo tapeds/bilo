@@ -98,7 +98,7 @@ struct SplitEditorSheet: View {
     }
 
     private func formatMoney(_ value: Double) -> String {
-        TodayWidgetFormatter.formatCurrency(Int(value.rounded()), code: currencyCode)
+        MoneyFormatter.formatCurrency(value, code: currencyCode)
     }
 
     var body: some View {
@@ -126,18 +126,12 @@ struct SplitEditorSheet: View {
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle("Split Expense")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
-                        .foregroundStyle(Palette.ink)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { applyAndDismiss() }
-                        .font(.cabin(size: 16, weight: .semibold))
-                        .foregroundStyle(canSave ? Palette.accent : Palette.muted)
-                        .disabled(!canSave)
-                }
-            }
+            .biloEditorToolbar(
+                saveTitle: "Done",
+                saveDisabled: !canSave,
+                onCancel: { dismiss() },
+                onSave: { applyAndDismiss() }
+            )
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
@@ -999,15 +993,10 @@ struct SplitEditorSheet: View {
     }
 
     private func parseDouble(_ text: String) -> Double {
-        let normalized = text.replacingOccurrences(of: ",", with: "")
-            .filter { $0.isNumber || $0 == "." }
-        return Double(normalized) ?? 0
+        MoneyFormatter.parseDouble(text)
     }
 
     private func formatNumberInput(_ value: Double) -> String {
-        if value.truncatingRemainder(dividingBy: 1) == 0 {
-            return String(Int(value.rounded()))
-        }
-        return String(format: "%.2f", value)
+        MoneyFormatter.formatEditableAmount(value)
     }
 }

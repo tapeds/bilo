@@ -22,22 +22,16 @@ struct BillsView: View {
         WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
     }
 
-    private var scopedBills: [FinanceBill] {
-        savedBills.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
+    private var scopedBills: [FinanceBill] { savedBills.scoped(to: activeWorkspace) }
+    private var scopedCategories: [FinanceCategory] { savedCategories.scoped(to: activeWorkspace) }
 
-    private var scopedCategories: [FinanceCategory] {
-        savedCategories.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
-    }
-
-    private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
     private var cycleRule: CycleRule {
-        activeWorkspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+        WorkspaceManager.resolvedCycleRule(workspace: activeWorkspace, preferences: preferences.first)
     }
     private var currencyCode: String {
-        activeWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+        WorkspaceManager.resolvedCurrency(workspace: activeWorkspace, preferences: preferences.first)
     }
-    private var currencyLocale: Locale { TodayWidgetFormatter.locale(for: currencyCode) }
+    private var currencyLocale: Locale { MoneyFormatter.locale(for: currencyCode) }
 
     private var billCountsByDay: [Date: Int] {
         let calendar = Calendar.current
@@ -66,18 +60,8 @@ struct BillsView: View {
         if let matched = scopedCategories.first(where: { $0.name.lowercased() == category.lowercased() }) {
             return matched.icon
         }
-        switch category.lowercased() {
-        case "food & dining", "food": return "fork.knife"
-        case "transport", "transportation": return "car.fill"
-        case "shopping": return "bag.fill"
-        case "bills & utilities", "utilities": return "bolt.fill"
-        case "subscriptions": return "arrow.triangle.2.circlepath"
-        case "rent": return "house.fill"
-        case "salary": return "banknote.fill"
-        case "freelance": return "laptopcomputer"
-        case "investments": return "chart.line.uptrend.xyaxis"
-        default: return "calendar.badge.clock"
-        }
+        let icon = CategoryStyle.fallbackIcon(forCategoryName: category)
+        return icon == "tag.fill" ? "calendar.badge.clock" : icon
     }
 
     private var upcomingBills: [FinanceBill] {

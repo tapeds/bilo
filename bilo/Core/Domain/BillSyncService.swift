@@ -67,7 +67,7 @@ struct BillSyncService {
                         seenTitles.insert(key)
                         let newBill = FinanceBill(
                             title: tx.title,
-                            amount: Int(tx.amount.rounded()),
+                            amount: tx.amount.roundedInt,
                             dueDate: tx.date,
                             frequency: "Monthly",
                             categoryName: tx.categoryName,
@@ -94,7 +94,7 @@ struct BillSyncService {
                 existingTxs.map {
                     BillTxKey(
                         titleLower: $0.title.lowercased(),
-                        amount: Int($0.amount.rounded()),
+                        amount: $0.amount.roundedInt,
                         day: calendar.startOfDay(for: $0.date)
                     )
                 }
@@ -140,16 +140,7 @@ struct BillSyncService {
                     }
 
                     // Advance dueDate to next recurrence
-                    let nextDue: Date
-                    switch bill.frequency.lowercased() {
-                    case "weekly":
-                        nextDue = calendar.date(byAdding: .weekOfYear, value: 1, to: bill.dueDate) ?? bill.dueDate
-                    case "yearly":
-                        nextDue = calendar.date(byAdding: .year, value: 1, to: bill.dueDate) ?? bill.dueDate
-                    default: // monthly
-                        nextDue = calendar.date(byAdding: .month, value: 1, to: bill.dueDate) ?? bill.dueDate
-                    }
-                    bill.dueDate = nextDue
+                    bill.dueDate = bill.nextDueDate(calendar: calendar) ?? bill.dueDate
                     hasChanges = true
                 }
             }

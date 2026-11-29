@@ -34,7 +34,7 @@ struct OwedToYouBentoCard: View {
             }
 
             HStack(alignment: .lastTextBaseline, spacing: 8) {
-                Text(TodayWidgetFormatter.formatCurrency(totalOwed, code: currencyCode))
+                Text(MoneyFormatter.formatCurrency(totalOwed, code: currencyCode))
                     .font(.cabin(size: 26, weight: .bold))
                     .tracking(-0.5)
                     .foregroundStyle(totalOwed > 0 ? Palette.ink : Palette.muted)
@@ -68,7 +68,7 @@ struct OwedToYouBentoCard: View {
                                 Text(person.name)
                                     .font(.cabin(size: 13, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
-                                Text(TodayWidgetFormatter.formatCompactCurrency(Int(person.totalOwed.rounded()), code: currencyCode))
+                                Text(MoneyFormatter.formatCompactCurrency(person.totalOwed, code: currencyCode))
                                     .font(.cabin(size: 12, weight: .bold))
                                     .foregroundStyle(Palette.yellow)
                             }

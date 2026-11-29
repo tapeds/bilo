@@ -16,7 +16,6 @@ struct CategoryEditorSheet: View {
     @State private var trackInSafeToSpend: Bool
     @State private var selectedColorName: String
     @State private var selectedIcon: String
-    @State private var showingDeleteAlert = false
     @State private var showingBudgetEntry = false
 
     init(category: FinanceCategory? = nil, workspaceId: UUID? = nil) {
@@ -30,17 +29,14 @@ struct CategoryEditorSheet: View {
     }
 
     private var targetWorkspace: FinanceWorkspace? {
-        if let wid = workspaceId ?? category?.workspaceId {
-            return workspaces.first { $0.id == wid }
-        }
-        return WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
+        WorkspaceManager.resolveWorkspace(id: workspaceId ?? category?.workspaceId, from: workspaces, activeIdString: activeWorkspaceIdString)
     }
 
     private var currencyCode: String {
-        targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+        WorkspaceManager.resolvedCurrency(workspace: targetWorkspace, preferences: preferences.first)
     }
     private var currencySymbol: String {
-        TodayWidgetFormatter.currencySymbol(for: currencyCode)
+        MoneyFormatter.currencySymbol(for: currencyCode)
     }
 
     private var selectedColor: Color {
@@ -52,7 +48,7 @@ struct CategoryEditorSheet: View {
     }
 
     private var budgetAmount: Int {
-        Int(budgetText.filter(\.isNumber)) ?? 0
+        MoneyFormatter.parseInt(budgetText)
     }
 
     var body: some View {
@@ -89,7 +85,7 @@ struct CategoryEditorSheet: View {
                             .foregroundStyle(trimmedName.isEmpty ? Palette.muted : Palette.ink)
 
                         if budgetAmount > 0 {
-                            Text("Monthly budget: \(currencySymbol) \(budgetAmount.formatted(.number.locale(Locale(identifier: "id_ID"))))")
+                            Text("Monthly budget: \(currencySymbol) \(MoneyFormatter.formatPlainNumber(budgetAmount, code: currencyCode))")
                                 .font(.cabin(size: 12, weight: .medium))
                                 .foregroundStyle(Palette.muted)
                                 .contentTransition(.numericText())
@@ -117,32 +113,12 @@ struct CategoryEditorSheet: View {
                                 .biloCard(cornerRadius: 14)
                         }
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Monthly Budget (Optional)")
-                                .font(.cabin(size: 13, weight: .semibold))
-                                .foregroundStyle(Palette.muted)
-                            Button { showingBudgetEntry = true } label: {
-                                HStack(spacing: 10) {
-                                    Text(currencySymbol)
-                                        .font(.cabin(size: 16, weight: .semibold))
-                                        .foregroundStyle(Palette.muted)
-                                    let budgetVal = Int(budgetText) ?? 0
-                                    Text(budgetVal > 0 ? budgetVal.formatted(.number.locale(Locale(identifier: "id_ID"))) : "No limit")
-                                        .font(.cabin(size: 16, weight: .semibold))
-                                        .foregroundStyle(budgetVal > 0 ? Palette.ink : Palette.muted)
-                                        .contentTransition(.numericText())
-                                        .animation(.biloData, value: budgetVal)
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(Palette.muted)
-                                }
-                                .padding(.horizontal, 14)
-                                .frame(height: 48)
-                                .biloCard(cornerRadius: 14)
-                            }
-                            .buttonStyle(.biloSpring(scale: 0.98))
-                        }
+                        AmountTriggerCard(
+                            label: "Monthly Budget (Optional)",
+                            currencySymbol: currencySymbol,
+                            formattedValue: budgetAmount > 0 ? MoneyFormatter.formatPlainNumber(budgetAmount, code: currencyCode) : "No limit",
+                            action: { showingBudgetEntry = true }
+                        )
 
                         if budgetAmount > 0 {
                             Toggle(isOn: $trackInSafeToSpend) {
@@ -229,31 +205,13 @@ struct CategoryEditorSheet: View {
                     }
 
                     if let category {
-                        Button {
-                            showingDeleteAlert = true
-                        } label: {
-                            HStack(spacing: 6) {
-                                Image(systemName: "trash")
-                                Text("Delete Category")
-                            }
-                            .font(.cabin(size: 15, weight: .semibold))
-                            .foregroundStyle(Palette.coral)
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 48)
-                            .background(Palette.coral.opacity(0.12), in: Capsule())
-                        }
-                        .buttonStyle(.biloSpring(scale: 0.96))
-                        .confirmationDialog(
-                            "Delete '\(category.name)'?",
-                            isPresented: $showingDeleteAlert,
-                            titleVisibility: .visible
+                        DestructiveDeleteButton(
+                            label: "Delete Category",
+                            dialogTitle: "Delete '\(category.name)'?",
+                            dialogMessage: "This will remove the category and its budget. Past transactions will remain intact.",
+                            confirmLabel: "Delete Category"
                         ) {
-                            Button("Delete Category", role: .destructive) {
-                                deleteCategory(category)
-                            }
-                            Button("Cancel", role: .cancel) { }
-                        } message: {
-                            Text("This will remove the category and its budget. Past transactions will remain intact.")
+                            deleteCategory(category)
                         }
                     }
                 }
@@ -262,18 +220,12 @@ struct CategoryEditorSheet: View {
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle(category == nil ? "New Category" : "Edit Category")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }
-                        .foregroundStyle(Palette.ink)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button(category == nil ? "Create" : "Save") { saveCategory() }
-                        .font(.cabin(size: 16, weight: .semibold))
-                        .foregroundStyle(trimmedName.isEmpty ? Palette.muted : Palette.system)
-                        .disabled(trimmedName.isEmpty)
-                }
-            }
+            .biloEditorToolbar(
+                saveTitle: category == nil ? "Create" : "Save",
+                saveDisabled: trimmedName.isEmpty,
+                onCancel: { dismiss() },
+                onSave: { saveCategory() }
+            )
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
@@ -281,6 +233,7 @@ struct CategoryEditorSheet: View {
             BalanceEntrySheet(
                 balanceText: $budgetText,
                 currencySymbol: currencySymbol,
+                currencyCode: currencyCode,
                 title: "Set budget",
                 subtitle: "Monthly budget",
                 buttonTitle: "Set budget"

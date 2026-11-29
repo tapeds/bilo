@@ -448,7 +448,7 @@ private struct ActivityTotal: View {
             Text(title).font(.cabin(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
             HStack(spacing: 6) {
                 Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(color)
-                Text(amount, format: .currency(code: currencyCode).precision(.fractionLength(0)))
+                Text(MoneyFormatter.formatCurrency(amount, code: currencyCode))
                     .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
                     .contentTransition(.numericText())
                     .animation(.biloData, value: amount)
@@ -512,13 +512,13 @@ private struct ActivityEntryRow: View {
                 case .expense: "−"
                 }
                 let displayAmount = entry.isSplit ? entry.personalAmount : entry.amount
-                Text("\(prefix) \(displayAmount, format: .currency(code: entry.currencyCode).precision(.fractionLength(0)))")
+                Text("\(prefix) \(MoneyFormatter.formatCurrency(displayAmount, code: entry.currencyCode))")
                     .font(.cabin(size: 14, weight: .semibold))
                     .foregroundStyle(entry.kind == .reimbursement ? Palette.green : Palette.ink)
                     .lineLimit(1).minimumScaleFactor(0.75)
 
                 if entry.isSplit {
-                    Text("Paid \(TodayWidgetFormatter.formatCompactCurrency(Int(entry.amount.rounded()), code: entry.currencyCode))")
+                    Text("Paid \(MoneyFormatter.formatCompactCurrency(entry.amount, code: entry.currencyCode))")
                         .font(.cabin(size: 11, weight: .medium))
                         .foregroundStyle(Palette.muted)
                 }

@@ -8,11 +8,13 @@ public struct TodayExpenseWidgetView: View {
         self.snapshot = snapshot
     }
 
+    private var status: SafeToSpendStatus {
+        SafeToSpendStatus.evaluateWidget(spentToday: snapshot.spentToday, safePerDay: snapshot.safePerDay)
+    }
+
     private var isOverPace: Bool {
-        if snapshot.safePerDay <= 0 {
-            return snapshot.spentToday > 0
-        }
-        return snapshot.spentToday > snapshot.safePerDay
+        if case .overToday = status { return true }
+        return false
     }
 
     private var ambientColors: Palette.AmbientColors {
@@ -31,28 +33,26 @@ public struct TodayExpenseWidgetView: View {
     }
 
     private var tint: Color {
-        isOverPace ? Palette.coral : ambientColors.primary
+        status.color
     }
 
     private var progress: Double {
         guard snapshot.spentToday > 0 else { return 0 }
-        guard snapshot.safePerDay > 0 else { return 1.0 }
-        return min(max(snapshot.spentToday / snapshot.safePerDay, 0.0), 1.0)
+        return FinanceMath.progressFraction(snapshot.spentToday, of: snapshot.safePerDay)
     }
 
     private var percentageText: String {
         guard snapshot.spentToday > 0 else { return "0%" }
         guard snapshot.safePerDay > 0 else { return ">100%" }
-        let pct = Int(round((snapshot.spentToday / snapshot.safePerDay) * 100))
-        return "\(pct)%"
+        return "\(FinanceMath.percentageInt(snapshot.spentToday, of: snapshot.safePerDay))%"
     }
 
     private var formattedSpent: String {
-        TodayWidgetFormatter.formatCompactCurrency(Int(snapshot.spentToday.rounded()), code: snapshot.currencyCode)
+        MoneyFormatter.formatCompactCurrency(snapshot.spentToday, code: snapshot.currencyCode)
     }
 
     private var formattedSafe: String {
-        TodayWidgetFormatter.formatCompactCurrency(Int(snapshot.safePerDay.rounded()), code: snapshot.currencyCode)
+        MoneyFormatter.formatCompactCurrency(snapshot.safePerDay, code: snapshot.currencyCode)
     }
 
     public var body: some View {
@@ -226,13 +226,13 @@ struct CategorySegmentedWidgetBar: View {
 
                 // Segments
                 if totalSpent > 0 {
-                    let filledWidth = min(max((totalSpent / safeTarget) * totalWidth, 6.0), totalWidth)
+                    let filledWidth = ((totalSpent / safeTarget) * totalWidth).clamped(to: 6.0...totalWidth)
                     HStack(spacing: 1.5) {
                         ForEach(activeItems, id: \.name) { item in
                             let itemRatio = item.spentToday / totalSpent
                             let itemWidth = max(filledWidth * itemRatio - 1.5, 3.0)
                             RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(TodayWidgetFormatter.categoryColor(named: item.colorName, categoryName: item.name))
+                                .fill(CategoryStyle.color(named: item.colorName, categoryName: item.name))
                                 .frame(width: itemWidth)
                         }
                     }
