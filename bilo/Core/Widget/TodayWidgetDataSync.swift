@@ -90,11 +90,12 @@ extension TodayWidgetDataManager {
         var todayExpenses = 0.0
         var totalCycleExpenses = 0.0
         for tx in transactions where tx.isRegularExpense {
+            let personalAmt = tx.effectivePersonalAmount
             if tx.date >= cycleStart && tx.date < nextCycle {
-                totalCycleExpenses += tx.amount
+                totalCycleExpenses += personalAmt
             }
             if calendar.isDate(tx.date, inSameDayAs: referenceDate) {
-                todayExpenses += tx.amount
+                todayExpenses += personalAmt
             }
         }
         let baselineExpenses = max(totalCycleExpenses - todayExpenses, 0.0)
@@ -107,7 +108,7 @@ extension TodayWidgetDataManager {
         let trackedCategorySpends: [TodayCategorySpend]? = hasTrackedCategories ? trackedCategories.map { cat in
             var catSpentToday = 0.0
             for tx in transactions where tx.isRegularExpense && tx.categoryName == cat.name && calendar.isDate(tx.date, inSameDayAs: referenceDate) {
-                catSpentToday += tx.amount
+                catSpentToday += tx.effectivePersonalAmount
             }
             return TodayCategorySpend(
                 name: cat.name,
@@ -127,11 +128,12 @@ extension TodayWidgetDataManager {
             var trackedTodayExpenses = 0.0
             var trackedTotalCycleExpenses = 0.0
             for tx in transactions where tx.isRegularExpense && trackedCategories.contains(where: { $0.name == tx.categoryName }) {
+                let personalAmt = tx.effectivePersonalAmount
                 if tx.date >= cycleStart && tx.date < nextCycle {
-                    trackedTotalCycleExpenses += tx.amount
+                    trackedTotalCycleExpenses += personalAmt
                 }
                 if calendar.isDate(tx.date, inSameDayAs: referenceDate) {
-                    trackedTodayExpenses += tx.amount
+                    trackedTodayExpenses += personalAmt
                 }
             }
             let baseline = max(trackedTotalCycleExpenses - trackedTodayExpenses, 0.0)
@@ -162,12 +164,13 @@ extension TodayWidgetDataManager {
 
             var dayTxTotal = 0.0
             for tx in transactions where tx.isRegularExpense && calendar.isDate(tx.date, inSameDayAs: day) {
+                let personalAmt = tx.effectivePersonalAmount
                 if hasTrackedCategories {
                     if trackedCategories.contains(where: { $0.name == tx.categoryName }) {
-                        dayTxTotal += tx.amount
+                        dayTxTotal += personalAmt
                     }
                 } else {
-                    dayTxTotal += tx.amount
+                    dayTxTotal += personalAmt
                 }
             }
 

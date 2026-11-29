@@ -66,7 +66,7 @@ struct FinanceSyncCoordinator {
             if let account = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: resolvedAccounts) {
                 account.balance -= delta
             }
-        case "Income":
+        case "Income", "Reimbursement":
             if let account = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: resolvedAccounts) {
                 account.balance += delta
             }
@@ -109,6 +109,14 @@ struct FinanceSyncCoordinator {
                     bill.accountName = newName
                 }
             }
+
+            let splitDescriptor = FetchDescriptor<FinanceExpenseSplit>()
+            let splits = try modelContext.fetch(splitDescriptor)
+            for split in splits {
+                if split.accountName == oldName {
+                    split.accountName = newName
+                }
+            }
         } catch {
             print("Failed to cascade account rename: \(error)")
         }
@@ -145,6 +153,10 @@ struct FinanceSyncCoordinator {
             // Delete all transactions
             let txs = try modelContext.fetch(FetchDescriptor<FinanceTransaction>())
             for tx in txs { modelContext.delete(tx) }
+
+            // Delete all expense splits
+            let splits = try modelContext.fetch(FetchDescriptor<FinanceExpenseSplit>())
+            for split in splits { modelContext.delete(split) }
 
             // Delete all bills
             let bills = try modelContext.fetch(FetchDescriptor<FinanceBill>())
@@ -272,7 +284,7 @@ struct NetWorthHistoryCalculator {
             let offset = calendar.dateComponents([.day], from: start, to: txDay).day ?? 0
             if offset >= 0 && offset < dayCount {
                 let amount = Int(tx.amount.rounded())
-                if tx.type == "Income" {
+                if tx.type == "Income" || tx.type == "Reimbursement" {
                     dailyDelta[offset] += amount
                 } else if tx.type == "Expense" {
                     dailyDelta[offset] -= amount

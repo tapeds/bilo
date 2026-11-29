@@ -5,6 +5,7 @@ private enum ActivityKind: Equatable {
     case expense
     case income
     case transfer
+    case reimbursement
 }
 
 private struct ActivityEntry: Identifiable {
@@ -15,10 +16,14 @@ private struct ActivityEntry: Identifiable {
     let account: String
     let date: Date
     let amount: Double
+    let personalAmount: Double
     let currencyCode: String
     let kind: ActivityKind
     let symbol: String
     let tint: Color
+    let isSplit: Bool
+    let splitBadgeText: String?
+    let splitIsSettled: Bool
 }
 
 private struct ActivityDayGroup: Identifiable {
@@ -39,6 +44,7 @@ struct ActivityView: View {
     @Query private var preferences: [FinancePreferences]
     @Query private var savedTransactions: [FinanceTransaction]
     @Query private var savedCategories: [FinanceCategory]
+    @Query private var savedSplits: [FinanceExpenseSplit]
     @Query private var workspaces: [FinanceWorkspace]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
 
@@ -69,6 +75,7 @@ struct ActivityView: View {
 
     private var entries: [ActivityEntry] {
         let categoriesByName = Dictionary(scopedCategories.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let splitsById = Dictionary(savedSplits.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let code = currencyCode
         return scopedTransactions.map { transaction in
             let isInitialBalance = transaction.title == "Initial balance"
@@ -77,6 +84,7 @@ struct ActivityView: View {
             let kind: ActivityKind = switch transaction.type {
             case "Income": .income
             case "Transfer": .transfer
+            case "Reimbursement": .reimbursement
             default: .expense
             }
             let category = categoriesByName[transaction.categoryName]
@@ -93,10 +101,31 @@ struct ActivityView: View {
                 symbol = "slider.horizontal.3"
                 tint = Palette.muted
                 displayCategory = "Adjustment"
+            } else if kind == .reimbursement {
+                symbol = "person.2.fill"
+                tint = Palette.green
+                displayCategory = "Reimbursement"
             } else {
                 symbol = category?.icon ?? "tag.fill"
                 tint = CategoryStyle.color(named: category?.colorName, categoryName: transaction.categoryName)
                 displayCategory = transaction.categoryName
+            }
+
+            let linkedSplit = transaction.splitId.flatMap { splitsById[$0] }
+            let isSplit = kind == .expense && linkedSplit != nil
+            let splitBadgeText: String?
+            let splitIsSettled: Bool
+            if let split = linkedSplit, kind == .expense {
+                splitIsSettled = split.isFullySettled
+                if split.isFullySettled {
+                    splitBadgeText = "Split · Settled"
+                } else {
+                    let pending = split.unsettledParticipantCount
+                    splitBadgeText = "Split · \(pending) unpaid"
+                }
+            } else {
+                splitBadgeText = nil
+                splitIsSettled = false
             }
 
             return ActivityEntry(
@@ -106,10 +135,14 @@ struct ActivityView: View {
                 account: transaction.accountName,
                 date: transaction.date,
                 amount: transaction.amount,
+                personalAmount: transaction.effectivePersonalAmount,
                 currencyCode: code,
                 kind: kind,
                 symbol: symbol,
-                tint: tint
+                tint: tint,
+                isSplit: isSplit,
+                splitBadgeText: splitBadgeText,
+                splitIsSettled: splitIsSettled
             )
         }
     }
@@ -133,7 +166,7 @@ struct ActivityView: View {
 
     var body: some View {
         let currentFiltered = filteredEntries
-        let spent = currentFiltered.filter { $0.kind == .expense }.reduce(0) { $0 + $1.amount }
+        let spent = currentFiltered.filter { $0.kind == .expense }.reduce(0) { $0 + $1.personalAmount }
         let received = currentFiltered.filter { $0.kind == .income }.reduce(0) { $0 + $1.amount }
         let groups = Dictionary(grouping: currentFiltered) { Calendar.current.startOfDay(for: $0.date) }
         let grouped = groups.keys.sorted(by: >).map { ActivityDayGroup(date: $0, entries: groups[$0] ?? []) }
@@ -153,7 +186,7 @@ struct ActivityView: View {
                                 Text(group.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                                     .font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.muted)
                                 Spacer()
-                                let dailyExpenses = group.entries.filter { $0.kind == .expense }.reduce(0) { $0 + $1.amount }
+                                let dailyExpenses = group.entries.filter { $0.kind == .expense }.reduce(0) { $0 + $1.personalAmount }
                                 Text("− \(dailyExpenses, format: .currency(code: currencyCode).precision(.fractionLength(0)))")
                                     .font(.cabin(size: 14, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
@@ -414,17 +447,41 @@ private struct ActivityEntryRow: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                Text(entry.title).font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
+                HStack(spacing: 6) {
+                    Text(entry.title).font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
+                    if let badge = entry.splitBadgeText {
+                        Text(badge)
+                            .font(.cabin(size: 10, weight: .bold))
+                            .foregroundStyle(entry.splitIsSettled ? Palette.green : Palette.yellow)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background((entry.splitIsSettled ? Palette.green : Palette.yellow).opacity(0.16), in: Capsule())
+                    }
+                }
                 let subtitle = entry.category.isEmpty
                     ? entry.account
                     : (entry.account.isEmpty ? entry.category : "\(entry.category) · \(entry.account)")
                 Text(subtitle).font(.cabin(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 5)
-            Text("\(entry.kind == .income ? "+" : entry.kind == .transfer ? "↔" : "−") \(entry.amount, format: .currency(code: entry.currencyCode).precision(.fractionLength(0)))")
-                .font(.cabin(size: 14, weight: .semibold))
-                .foregroundStyle(Palette.ink)
-                .lineLimit(1).minimumScaleFactor(0.75)
+            VStack(alignment: .trailing, spacing: 2) {
+                let prefix = switch entry.kind {
+                case .income, .reimbursement: "+"
+                case .transfer: "↔"
+                case .expense: "−"
+                }
+                let displayAmount = entry.isSplit ? entry.personalAmount : entry.amount
+                Text("\(prefix) \(displayAmount, format: .currency(code: entry.currencyCode).precision(.fractionLength(0)))")
+                    .font(.cabin(size: 14, weight: .semibold))
+                    .foregroundStyle(entry.kind == .reimbursement ? Palette.green : Palette.ink)
+                    .lineLimit(1).minimumScaleFactor(0.75)
+
+                if entry.isSplit {
+                    Text("Paid \(TodayWidgetFormatter.formatCompactCurrency(Int(entry.amount.rounded()), code: entry.currencyCode))")
+                        .font(.cabin(size: 11, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                }
+            }
         }
         .padding(13)
         .biloCard(cornerRadius: 18)

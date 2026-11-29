@@ -49,7 +49,7 @@ struct BudgetCycleCard: View {
         var spending = Array(repeating: 0, count: length)
         for transaction in cycleExpenses {
             let day = calendar.dateComponents([.day], from: start, to: transaction.date).day ?? -1
-            if spending.indices.contains(day) { spending[day] += Int(transaction.amount.rounded()) }
+            if spending.indices.contains(day) { spending[day] += Int(transaction.effectivePersonalAmount.rounded()) }
         }
         return spending
     }
@@ -62,7 +62,7 @@ struct BudgetCycleCard: View {
         let elapsed = elapsedDays
         let length = cycleLength
         let spentByCategory = Dictionary(grouping: cycleExpenses, by: \.categoryName)
-            .mapValues { $0.reduce(0.0) { $0 + $1.amount } }
+            .mapValues { $0.reduce(0.0) { $0 + $1.effectivePersonalAmount } }
         return scopedCategories.filter { category in
             let actual = spentByCategory[category.name] ?? 0
             return category.budget > 0 && actual > Double(category.budget * elapsed / length)

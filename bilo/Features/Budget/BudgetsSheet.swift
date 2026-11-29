@@ -49,7 +49,7 @@ struct BudgetsSheet: View {
 
     private var spentByCategory: [String: Int] {
         Dictionary(grouping: cycleExpenses, by: \.categoryName)
-            .mapValues { Int($0.reduce(0.0) { $0 + $1.amount }.rounded()) }
+            .mapValues { Int($0.reduce(0.0) { $0 + $1.effectivePersonalAmount }.rounded()) }
     }
 
     private var totalBudget: Int {
@@ -57,7 +57,7 @@ struct BudgetsSheet: View {
     }
 
     private var totalSpent: Int {
-        Int(cycleExpenses.reduce(0.0) { $0 + $1.amount }.rounded())
+        Int(cycleExpenses.reduce(0.0) { $0 + $1.effectivePersonalAmount }.rounded())
     }
 
     private var remainingBudget: Int {

@@ -33,6 +33,8 @@ struct AddTransactionSheet: View {
     @State private var date = Date.now
     @State private var recurringFrequency: String? = nil
     @State private var overspendPayload: OverspendPromptPayload? = nil
+    @State private var splitDraft = ExpenseSplitDraft()
+    @State private var showingSplitSheet = false
     @Namespace private var pickerNamespace
 
     init(workspaceId: UUID? = nil, draft: DraftExpense? = nil) {
@@ -156,6 +158,25 @@ struct AddTransactionSheet: View {
             .presentationDetents([.large])
             .presentationBackground(Palette.paper)
             .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showingSplitSheet) {
+            SplitEditorSheet(
+                draft: $splitDraft,
+                transactionTotal: Binding(
+                    get: { Double(amount) ?? 0 },
+                    set: { newVal in
+                        if newVal.truncatingRemainder(dividingBy: 1) == 0 {
+                            amount = String(Int(newVal.rounded()))
+                        } else {
+                            amount = String(format: "%.2f", newVal)
+                        }
+                    }
+                ),
+                transactionTitle: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? category : title,
+                transactionDate: date,
+                currencyCode: currencyCode,
+                workspaceId: targetWorkspace?.id
+            )
         }
         .onAppear {
             setupInitialAccounts()
@@ -427,6 +448,7 @@ struct AddTransactionSheet: View {
                         categoryPicker
                         labeledField("Title", icon: "building.2", placeholder: "Optional", text: $title)
                         dateField
+                        splitField
                         recurringField
                     }
                 }
@@ -567,6 +589,52 @@ struct AddTransactionSheet: View {
         }
     }
 
+    // MARK: - Split Field
+
+    private var splitField: some View {
+        let totalVal = Double(amount) ?? 0
+        let calc = ExpenseSplitCalculator.calculate(draft: splitDraft, transactionTotal: totalVal)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("Split expense")
+                .font(.cabin(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+            Button {
+                showingSplitSheet = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: splitDraft.isActive ? "person.2.fill" : "person.2")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(splitDraft.isActive ? Palette.yellow : Palette.muted)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if splitDraft.isActive {
+                            Text("Split with \(splitDraft.participants.count) \(splitDraft.participants.count == 1 ? "person" : "people")")
+                                .font(.cabin(size: 15, weight: .semibold))
+                                .foregroundStyle(Palette.ink)
+                            Text("My share: \(TodayWidgetFormatter.formatCurrency(Int(calc.myShare.rounded()), code: currencyCode)) · Owed: \(TodayWidgetFormatter.formatCurrency(Int(calc.totalOthersShare.rounded()), code: currencyCode))")
+                                .font(.cabin(size: 12, weight: .medium))
+                                .foregroundStyle(Palette.yellow)
+                        } else {
+                            Text("Split with others")
+                                .font(.cabin(size: 15, weight: .medium))
+                                .foregroundStyle(Palette.ink)
+                            Text("Equal, custom, or itemized with tax")
+                                .font(.cabin(size: 12, weight: .medium))
+                                .foregroundStyle(Palette.muted)
+                        }
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Palette.muted)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .biloCard(cornerRadius: 14)
+            }
+            .buttonStyle(.biloSpring(scale: 0.98))
+        }
+    }
+
     // MARK: - Recurring Field
 
     private var recurringField: some View {
@@ -704,7 +772,7 @@ struct AddTransactionSheet: View {
 
             var cycleSpent = 0.0
             for tx in transactions where tx.isRegularExpense && tx.categoryName == categoryToSave && tx.date >= cycleStart && tx.date < nextCycle {
-                cycleSpent += tx.amount
+                cycleSpent += tx.effectivePersonalAmount
             }
 
             let effectiveBudget = BudgetShiftCalculator.effectiveBudget(
@@ -713,8 +781,11 @@ struct AddTransactionSheet: View {
                 cycleStartDate: cycleStart
             )
 
+            let personalImpact = splitDraft.isActive
+                ? ExpenseSplitCalculator.calculate(draft: splitDraft, transactionTotal: value).myShare
+                : value
             let remainingBeforeTx = Double(effectiveBudget) - cycleSpent
-            let remainingAfterTx = remainingBeforeTx - value
+            let remainingAfterTx = remainingBeforeTx - personalImpact
 
             if remainingAfterTx < 0 {
                 let deficit = Int(abs(remainingAfterTx).rounded())
@@ -727,7 +798,7 @@ struct AddTransactionSheet: View {
                     )
                     var otherSpent = 0.0
                     for tx in transactions where tx.isRegularExpense && tx.categoryName == other.name && tx.date >= cycleStart && tx.date < nextCycle {
-                        otherSpent += tx.amount
+                        otherSpent += tx.effectivePersonalAmount
                     }
                     let otherRemaining = Int((Double(otherEffective) - otherSpent).rounded())
                     if otherRemaining > 0 {
@@ -761,6 +832,10 @@ struct AddTransactionSheet: View {
             workspaceId: targetWorkspace?.id
         )
         modelContext.insert(savedTransaction)
+
+        if kind == "Expense" && splitDraft.isActive {
+            ExpenseSplitService.upsertSplit(draft: splitDraft, for: savedTransaction, in: modelContext)
+        }
 
         if let frequency = recurringFrequency, kind == "Expense" {
             let bill = FinanceBill(

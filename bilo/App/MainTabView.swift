@@ -24,6 +24,7 @@ struct MainTabView: View {
     @AppStorage(UpcomingBillsWindow.storageKey) private var upcomingWindowDays: Int = UpcomingBillsWindow.defaultDays
     @State private var showingSettings = false
     @State private var showingBudgets = false
+    @State private var showingSplits = false
     @State private var editingAccount: AccountBalanceTarget?
     @Query private var accounts: [FinanceAccount]
     @Query private var categories: [FinanceCategory]
@@ -31,6 +32,7 @@ struct MainTabView: View {
     @Query private var preferences: [FinancePreferences]
     @Query(sort: \FinanceBill.dueDate) private var bills: [FinanceBill]
     @Query private var budgetShifts: [BudgetShift]
+    @Query(sort: \FinanceExpenseSplit.date, order: .reverse) private var expenseSplits: [FinanceExpenseSplit]
 
     private var sortedWorkspaces: [FinanceWorkspace] {
         allWorkspaces.sorted { a, b in
@@ -59,6 +61,10 @@ struct MainTabView: View {
 
     private var workspaceBills: [FinanceBill] {
         bills.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
+    }
+
+    private var workspaceSplits: [FinanceExpenseSplit] {
+        expenseSplits.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
     }
 
     var body: some View {
@@ -107,6 +113,7 @@ struct MainTabView: View {
         .sheet(isPresented: $showingAdd, onDismiss: syncWidgetSnapshot) { AddTransactionSheet(workspaceId: activeWorkspace?.id) }
         .sheet(isPresented: $showingSettings, onDismiss: syncWidgetSnapshot) { SettingsSheet() }
         .sheet(isPresented: $showingBudgets, onDismiss: syncWidgetSnapshot) { BudgetsSheet(workspaceId: activeWorkspace?.id) }
+        .sheet(isPresented: $showingSplits, onDismiss: syncWidgetSnapshot) { SplitsOverviewSheet(workspaceId: activeWorkspace?.id) }
         .sheet(isPresented: $showingWorkspaceManager, onDismiss: syncWidgetSnapshot) {
             ManageWorkspacesSheet()
         }
@@ -309,7 +316,7 @@ struct MainTabView: View {
         for tx in wsTxs where tx.date >= start && tx.date < next {
             cycleTxs.append(tx)
             if tx.isRegularExpense {
-                expensesTotal += tx.amount
+                expensesTotal += tx.effectivePersonalAmount
                 expensesList.append(tx)
             } else if tx.isRegularIncome {
                 incomeTotal += tx.amount
@@ -334,11 +341,12 @@ struct MainTabView: View {
             var catTotalCycleSpent = 0.0
             var catSpentToday = 0.0
             for tx in expensesList where tx.categoryName == cat.name {
-                catTotalCycleSpent += tx.amount
+                let personalAmt = tx.effectivePersonalAmount
+                catTotalCycleSpent += personalAmt
                 if calendar.isDate(tx.date, inSameDayAs: today) {
-                    catSpentToday += tx.amount
+                    catSpentToday += personalAmt
                 } else {
-                    catBaselineExpenses += tx.amount
+                    catBaselineExpenses += personalAmt
                 }
             }
             trackedTodaySpentTotal += catSpentToday
@@ -380,10 +388,11 @@ struct MainTabView: View {
             var baselineCycleExpensesTotal = 0.0
             var allTodayExpensesTotal = 0.0
             for tx in expensesList {
+                let personalAmt = tx.effectivePersonalAmount
                 if calendar.isDate(tx.date, inSameDayAs: today) {
-                    allTodayExpensesTotal += tx.amount
+                    allTodayExpensesTotal += personalAmt
                 } else {
-                    baselineCycleExpensesTotal += tx.amount
+                    baselineCycleExpensesTotal += personalAmt
                 }
             }
             let baselineCycleExpenses = Int(baselineCycleExpensesTotal.rounded())
@@ -404,7 +413,7 @@ struct MainTabView: View {
             let categoriesByName = Dictionary(wsCats.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
             let byCategory = Dictionary(grouping: expensesList, by: \.categoryName)
             for (name, entries) in byCategory {
-                let amount = Int(entries.reduce(0.0) { $0 + $1.amount }.rounded())
+                let amount = Int(entries.reduce(0.0) { $0 + $1.effectivePersonalAmount }.rounded())
                 let catModel = categoriesByName[name]
                 let icon = catModel?.icon ?? "tag.fill"
                 let color = CategoryStyle.color(named: catModel?.colorName, categoryName: name)
@@ -418,6 +427,11 @@ struct MainTabView: View {
         let upcomingBills = UpcomingBillsWindow.filter(wsBills, days: activeUpcomingDays, relativeTo: today, calendar: calendar)
         let upcomingTotal = upcomingBills.reduce(0) { $0 + $1.amount }
         let earliestBill = upcomingBills.first ?? UpcomingBillsWindow.earliestUpcoming(from: wsBills, relativeTo: today, calendar: calendar)
+
+        let wsSplits = workspaceSplits
+        let totalOwedToMe = Int(wsSplits.reduce(0.0) { $0 + $1.totalOwedToMe }.rounded())
+        let unsettledSplitsCount = wsSplits.filter { !$0.isFullySettled }.count
+        let splitPersonSummaries = ExpenseSplitService.personSummaries(from: wsSplits)
 
         return VStack(spacing: 12) {
             HStack(spacing: 12) {
@@ -462,6 +476,18 @@ struct MainTabView: View {
                     history: history
                 )
             }
+
+            Button {
+                showingSplits = true
+            } label: {
+                OwedToYouBentoCard(
+                    totalOwed: totalOwedToMe,
+                    personSummaries: splitPersonSummaries,
+                    unsettledSplitCount: unsettledSplitsCount,
+                    currencyCode: code
+                )
+            }
+            .buttonStyle(.biloSpring(scale: 0.99))
 
             Button {
                 showingBudgets = true

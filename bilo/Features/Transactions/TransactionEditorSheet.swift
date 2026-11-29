@@ -24,6 +24,9 @@ struct TransactionEditorSheet: View {
     @State private var didResolveInitialFrequency = false
     @State private var showingDeleteAlert = false
     @State private var showingAmountEntry = false
+    @State private var splitDraft = ExpenseSplitDraft()
+    @State private var showingSplitSheet = false
+    @State private var didLoadSplit = false
     @Namespace private var pickerNamespace
 
     private let frequencyOptions = ["Weekly", "Monthly", "Yearly"]
@@ -92,7 +95,9 @@ struct TransactionEditorSheet: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
-                    typePicker
+                    if kind != "Reimbursement" {
+                        typePicker
+                    }
 
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Amount")
@@ -121,7 +126,7 @@ struct TransactionEditorSheet: View {
                         .buttonStyle(.biloSpring(scale: 0.98))
                     }
 
-                    if kind != "Transfer" {
+                    if kind != "Transfer" && kind != "Reimbursement" {
                         categoryPickerSection
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                         labeledField(
@@ -131,6 +136,13 @@ struct TransactionEditorSheet: View {
                             text: $title
                         )
                         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                    } else if kind == "Reimbursement" {
+                        labeledField(
+                            "Title",
+                            icon: "person.2.fill",
+                            placeholder: "Repayment note",
+                            text: $title
+                        )
                     }
 
                     if kind == "Transfer" {
@@ -144,6 +156,8 @@ struct TransactionEditorSheet: View {
                     dateSection
 
                     if kind == "Expense" {
+                        splitSection
+                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                         recurringSection
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                     }
@@ -197,6 +211,31 @@ struct TransactionEditorSheet: View {
         .presentationDragIndicator(.hidden)
         .onAppear {
             resolveInitialFrequencyIfNeeded()
+            if !didLoadSplit {
+                didLoadSplit = true
+                if let existing = ExpenseSplitService.fetchSplit(id: transaction.splitId, in: modelContext) {
+                    splitDraft = ExpenseSplitDraft(from: existing)
+                }
+            }
+        }
+        .sheet(isPresented: $showingSplitSheet) {
+            SplitEditorSheet(
+                draft: $splitDraft,
+                transactionTotal: Binding(
+                    get: { amountValue },
+                    set: { newVal in
+                        if newVal.truncatingRemainder(dividingBy: 1) == 0 {
+                            amountText = String(Int(newVal.rounded()))
+                        } else {
+                            amountText = String(format: "%.2f", newVal)
+                        }
+                    }
+                ),
+                transactionTitle: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? category : title,
+                transactionDate: date,
+                currencyCode: currencyCode,
+                workspaceId: transaction.workspaceId ?? targetWorkspace?.id
+            )
         }
         .sheet(isPresented: $showingAmountEntry) {
             BalanceEntrySheet(
@@ -480,6 +519,49 @@ struct TransactionEditorSheet: View {
         }
     }
 
+    private var splitSection: some View {
+        let calc = ExpenseSplitCalculator.calculate(draft: splitDraft, transactionTotal: amountValue)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("Split expense")
+                .font(.cabin(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+            Button {
+                showingSplitSheet = true
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: splitDraft.isActive ? "person.2.fill" : "person.2")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(splitDraft.isActive ? Palette.yellow : Palette.muted)
+                    VStack(alignment: .leading, spacing: 2) {
+                        if splitDraft.isActive {
+                            Text("Split with \(splitDraft.participants.count) \(splitDraft.participants.count == 1 ? "person" : "people")")
+                                .font(.cabin(size: 15, weight: .semibold))
+                                .foregroundStyle(Palette.ink)
+                            Text("My share: \(TodayWidgetFormatter.formatCurrency(Int(calc.myShare.rounded()), code: currencyCode)) · Owed: \(TodayWidgetFormatter.formatCurrency(Int(calc.totalOthersShare.rounded()), code: currencyCode))")
+                                .font(.cabin(size: 12, weight: .medium))
+                                .foregroundStyle(Palette.yellow)
+                        } else {
+                            Text("Split with others")
+                                .font(.cabin(size: 15, weight: .medium))
+                                .foregroundStyle(Palette.ink)
+                            Text("Equal, custom, or itemized with tax")
+                                .font(.cabin(size: 12, weight: .medium))
+                                .foregroundStyle(Palette.muted)
+                        }
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Palette.muted)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
+                .biloCard(cornerRadius: 14)
+            }
+            .buttonStyle(.biloSpring(scale: 0.98))
+        }
+    }
+
     private func saveChanges() {
         guard amountValue > 0 else { return }
 
@@ -508,6 +590,13 @@ struct TransactionEditorSheet: View {
 
         // 3. Apply new balance effect
         FinanceSyncCoordinator.applyBalanceChange(for: transaction, accounts: scopedAccounts, in: modelContext)
+
+        // 3b. Sync group split
+        if kind == "Expense" && splitDraft.isActive {
+            ExpenseSplitService.upsertSplit(draft: splitDraft, for: transaction, in: modelContext)
+        } else if kind != "Reimbursement" {
+            ExpenseSplitService.removeSplit(for: transaction, in: modelContext)
+        }
 
         // Sync recurring bill
         let newTitle = transaction.title
@@ -566,6 +655,11 @@ struct TransactionEditorSheet: View {
                     modelContext.delete(b)
                 }
             }
+        }
+
+        // 2b. Remove linked split if this was a split expense
+        if transaction.isSplitExpense {
+            ExpenseSplitService.removeSplit(for: transaction, in: modelContext)
         }
 
         // 3. Delete model
