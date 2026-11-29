@@ -66,29 +66,35 @@ enum CreditNotificationManager {
                 let dueDateText = summary.nextDueDate.formatted(.dateTime.month(.abbreviated).day())
                 let safeName = account.name.replacingOccurrences(of: " ", with: "_")
 
-                // 1. Reminder 3 days before due date at 09:00
-                if let threeDaysBefore = calendar.date(byAdding: .day, value: -3, to: summary.nextDueDate) {
+                // Schedule daily reminders from 7 days before due date through the due date at 09:00
+                for daysBefore in stride(from: 7, through: 0, by: -1) {
+                    guard let targetDay = calendar.date(byAdding: .day, value: -daysBefore, to: summary.nextDueDate) else {
+                        continue
+                    }
+                    let title: String
+                    let body: String
+                    switch daysBefore {
+                    case 0:
+                        title = "\(account.name) due today"
+                        body = "\(formattedAmount) payment is due today."
+                    case 1:
+                        title = "\(account.name) due tomorrow"
+                        body = "\(formattedAmount) is due tomorrow (\(dueDateText))."
+                    default:
+                        title = "\(account.name) due in \(daysBefore) days"
+                        body = "\(formattedAmount) is due on \(dueDateText)."
+                    }
+
                     scheduleSingle(
                         center: center,
-                        id: "\(identifierPrefix)\(safeName).3d",
-                        title: "\(account.name) due in 3 days",
-                        body: "\(formattedAmount) is due on \(dueDateText).",
-                        onDay: threeDaysBefore,
+                        id: "\(identifierPrefix)\(safeName).\(daysBefore)d",
+                        title: title,
+                        body: body,
+                        onDay: targetDay,
                         referenceDate: referenceDate,
                         calendar: calendar
                     )
                 }
-
-                // 2. Reminder on due date at 09:00
-                scheduleSingle(
-                    center: center,
-                    id: "\(identifierPrefix)\(safeName).0d",
-                    title: "\(account.name) due today",
-                    body: "\(formattedAmount) payment is due today.",
-                    onDay: summary.nextDueDate,
-                    referenceDate: referenceDate,
-                    calendar: calendar
-                )
             }
         }
     }
