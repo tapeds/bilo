@@ -363,6 +363,8 @@ struct TransactionEditorSheet: View {
                         categoryButton(categories[index])
                     }
                 }
+                .padding(.vertical, 4)
+                .padding(.horizontal, 2)
             }
         }
     }

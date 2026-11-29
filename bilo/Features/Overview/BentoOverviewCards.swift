@@ -19,11 +19,48 @@ private func formatCompact(_ amount: Int, code: String) -> String {
 
 // MARK: - Safe To Spend Compact Tile
 
+struct CategorySafeToSpendItem: Identifiable, Equatable {
+    let id: String
+    let name: String
+    let icon: String
+    let color: Color
+    let safePerDay: Int
+    let remainingBudget: Int
+    let totalBudget: Int
+    var spentToday: Int = 0
+}
+
 struct SafeToSpendBentoCard: View {
     let safePerDay: Int
     let dailyAverage: Int
     let currencyCode: String
     var totalBudget: Int = 0
+    var spentToday: Int = 0
+    var daysRemaining: Int = 1
+    var categories: [CategorySafeToSpendItem] = []
+
+    @State private var selectedIndex: Int = 0
+    @State private var showingBreakdownSheet: Bool = false
+
+    private var totalPages: Int {
+        1 + categories.count
+    }
+
+    private var clampedIndex: Int {
+        min(max(selectedIndex, 0), max(totalPages - 1, 0))
+    }
+
+    private var isCategorySelected: Bool {
+        clampedIndex > 0 && (clampedIndex - 1) < categories.count
+    }
+
+    private var currentCategory: CategorySafeToSpendItem? {
+        isCategorySelected ? categories[clampedIndex - 1] : nil
+    }
+
+    private var isOverDailyToday: Bool {
+        safePerDay > 0 && spentToday > safePerDay
+    }
 
     private var hasHeadroom: Bool {
         safePerDay >= dailyAverage
@@ -40,7 +77,7 @@ struct SafeToSpendBentoCard: View {
     private var paceColor: Color {
         if totalBudget == 0 || paceDifference == 0 {
             return Palette.muted
-        } else if isOutOfBudget {
+        } else if isOutOfBudget || isOverDailyToday {
             return Palette.coral
         } else if hasHeadroom {
             return Palette.green
@@ -52,7 +89,7 @@ struct SafeToSpendBentoCard: View {
     private var statusIcon: String {
         if totalBudget == 0 || paceDifference == 0 {
             return "minus"
-        } else if isOutOfBudget {
+        } else if isOutOfBudget || isOverDailyToday {
             return "exclamationmark.circle"
         } else if hasHeadroom {
             return "arrow.up.right"
@@ -66,6 +103,8 @@ struct SafeToSpendBentoCard: View {
             return "No budget set"
         } else if isOutOfBudget {
             return "Budget exhausted"
+        } else if isOverDailyToday {
+            return "\(formatCompact(spentToday - safePerDay, code: currencyCode)) over today"
         } else if paceDifference == 0 {
             return "On pace"
         } else if hasHeadroom {
@@ -78,40 +117,151 @@ struct SafeToSpendBentoCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 5) {
-                Text("Safe to spend")
-                    .font(.cabin(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(formatCurrency(safePerDay, code: currencyCode))
-                        .font(.cabin(size: 20, weight: .bold))
-                        .foregroundStyle(Palette.ink)
+                if let cat = currentCategory {
+                    Image(systemName: cat.icon)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(cat.color)
+                    Text(cat.name)
+                        .font(.cabin(size: 13, weight: .semibold))
+                        .foregroundStyle(Palette.muted)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.68)
-                        .contentTransition(.numericText())
-                        .animation(.biloData, value: safePerDay)
-                    Text("/ day")
-                        .font(.cabin(size: 11, weight: .medium))
+                } else {
+                    Text("Safe to spend")
+                        .font(.cabin(size: 13, weight: .semibold))
                         .foregroundStyle(Palette.muted)
                 }
 
-                HStack(spacing: 4) {
-                    Image(systemName: statusIcon)
-                        .font(.system(size: 10, weight: .bold))
-                    Text(statusText)
-                        .font(.cabin(size: 11, weight: .medium))
-                        .lineLimit(1)
-                        .contentTransition(.numericText())
+                Spacer()
+
+                if totalPages > 1 {
+                    HStack(spacing: 3) {
+                        ForEach(0..<totalPages, id: \.self) { idx in
+                            Circle()
+                                .fill(idx == clampedIndex ? Palette.ink : Palette.muted.opacity(0.35))
+                                .frame(width: idx == clampedIndex ? 5 : 4, height: idx == clampedIndex ? 5 : 4)
+                        }
+                    }
+                    .animation(.biloSelection, value: clampedIndex)
+                } else {
+                    Button {
+                        showingBreakdownSheet = true
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: "plus")
+                                .font(.system(size: 8, weight: .bold))
+                            Text("Track")
+                                .font(.cabin(size: 10, weight: .semibold))
+                        }
+                        .foregroundStyle(Palette.accent)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Palette.accent.opacity(0.12))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
                 }
-                .foregroundStyle(paceColor)
-                .animation(.biloData, value: statusText)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                if let cat = currentCategory {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(formatCurrency(cat.safePerDay, code: currencyCode))
+                            .font(.cabin(size: 20, weight: .bold))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.68)
+                            .contentTransition(.numericText())
+                            .animation(.biloData, value: cat.safePerDay)
+                        Text("/ day")
+                            .font(.cabin(size: 11, weight: .medium))
+                            .foregroundStyle(Palette.muted)
+                    }
+
+                    let isOverToday = cat.safePerDay > 0 && cat.spentToday > cat.safePerDay
+                    let isExhausted = cat.totalBudget > 0 && cat.remainingBudget <= 0
+                    let isUnderSafe = cat.remainingBudget < cat.safePerDay
+                    let catColor: Color = (isOverToday || isExhausted) ? Palette.coral : (isUnderSafe ? Palette.yellow : Palette.green)
+                    let catIcon: String = (isOverToday || isExhausted) ? "exclamationmark.circle" : (isUnderSafe ? "arrow.down.right" : "arrow.up.right")
+                    let catText: String = isOverToday
+                        ? "\(formatCompact(cat.spentToday - cat.safePerDay, code: currencyCode)) over daily"
+                        : (isExhausted
+                            ? "Budget exhausted"
+                            : "\(formatCompact(cat.remainingBudget, code: currencyCode)) left of \(formatCompact(cat.totalBudget, code: currencyCode))")
+
+                    HStack(spacing: 4) {
+                        Image(systemName: catIcon)
+                            .font(.system(size: 10, weight: .bold))
+                        Text(catText)
+                            .font(.cabin(size: 11, weight: .medium))
+                            .lineLimit(1)
+                            .contentTransition(.numericText())
+                    }
+                    .foregroundStyle(catColor)
+                    .animation(.biloData, value: catText)
+                } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(formatCurrency(safePerDay, code: currencyCode))
+                            .font(.cabin(size: 20, weight: .bold))
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.68)
+                            .contentTransition(.numericText())
+                            .animation(.biloData, value: safePerDay)
+                        Text("/ day")
+                            .font(.cabin(size: 11, weight: .medium))
+                            .foregroundStyle(Palette.muted)
+                    }
+
+                    HStack(spacing: 4) {
+                        Image(systemName: statusIcon)
+                            .font(.system(size: 10, weight: .bold))
+                        Text(statusText)
+                            .font(.cabin(size: 11, weight: .medium))
+                            .lineLimit(1)
+                            .contentTransition(.numericText())
+                    }
+                    .foregroundStyle(paceColor)
+                    .animation(.biloData, value: statusText)
+                }
             }
         }
         .padding(15)
         .frame(maxWidth: .infinity, alignment: .leading)
         .biloCard(cornerRadius: 18)
+        .contentShape(Rectangle())
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 15)
+                .onEnded { value in
+                    guard totalPages > 1 else { return }
+                    if value.translation.width < -20 {
+                        withAnimation(.biloTab) {
+                            selectedIndex = (clampedIndex + 1) % totalPages
+                        }
+                    } else if value.translation.width > 20 {
+                        withAnimation(.biloTab) {
+                            selectedIndex = (clampedIndex - 1 + totalPages) % totalPages
+                        }
+                    }
+                }
+        )
+        .onTapGesture {
+            showingBreakdownSheet = true
+        }
+        .onChange(of: categories) { _, _ in
+            if selectedIndex >= totalPages {
+                selectedIndex = max(totalPages - 1, 0)
+            }
+        }
+        .sheet(isPresented: $showingBreakdownSheet) {
+            SafeToSpendBreakdownSheet(
+                safePerDay: safePerDay,
+                spentToday: spentToday,
+                totalBudget: totalBudget,
+                daysRemaining: daysRemaining,
+                currencyCode: currencyCode,
+                items: categories
+            )
+        }
     }
 }
 

@@ -29,6 +29,7 @@ struct MainTabView: View {
     @Query private var transactions: [FinanceTransaction]
     @Query private var preferences: [FinancePreferences]
     @Query(sort: \FinanceBill.dueDate) private var bills: [FinanceBill]
+    @Query private var budgetShifts: [BudgetShift]
 
     private var sortedWorkspaces: [FinanceWorkspace] {
         allWorkspaces.sorted { a, b in
@@ -321,7 +322,75 @@ struct MainTabView: View {
         let daysLeft = max(calendar.dateComponents([.day], from: today, to: next).day ?? 1, 1)
         let elapsed = max((calendar.dateComponents([.day], from: start, to: today).day ?? 0) + 1, 1)
         let dailyAvg = expenses / elapsed
-        let safeDaily = max(budget - expenses, 0) / daysLeft
+
+        let trackedCats = wsCats.filter { $0.trackInSafeToSpend && $0.budget > 0 }
+        var categorySafeItems: [CategorySafeToSpendItem] = []
+        var trackedTodaySpentTotal = 0.0
+        var trackedBaselineExpensesTotal = 0.0
+
+        for cat in trackedCats {
+            var catBaselineExpenses = 0.0
+            var catTotalCycleSpent = 0.0
+            var catSpentToday = 0.0
+            for tx in expensesList where tx.categoryName == cat.name {
+                catTotalCycleSpent += tx.amount
+                if calendar.isDate(tx.date, inSameDayAs: today) {
+                    catSpentToday += tx.amount
+                } else {
+                    catBaselineExpenses += tx.amount
+                }
+            }
+            trackedTodaySpentTotal += catSpentToday
+            trackedBaselineExpensesTotal += catBaselineExpenses
+
+            let effectiveCatBudget = BudgetShiftCalculator.effectiveBudget(for: cat, shifts: budgetShifts, cycleStartDate: start, calendar: calendar)
+            let catBaseline = Int(catBaselineExpenses.rounded())
+            let catSafeDaily = max(effectiveCatBudget - catBaseline, 0) / daysLeft
+            let catRemaining = max(effectiveCatBudget - Int(catTotalCycleSpent.rounded()), 0)
+            let catColor = CategoryStyle.color(named: cat.colorName, categoryName: cat.name)
+            categorySafeItems.append(
+                CategorySafeToSpendItem(
+                    id: cat.name,
+                    name: cat.name,
+                    icon: cat.icon,
+                    color: catColor,
+                    safePerDay: catSafeDaily,
+                    remainingBudget: catRemaining,
+                    totalBudget: effectiveCatBudget,
+                    spentToday: Int(catSpentToday.rounded())
+                )
+            )
+        }
+
+        let effectiveSafeDaily: Int
+        let effectiveTotalBudget: Int
+        let effectiveDailyAvg: Int
+        let effectiveSpentToday: Int
+
+        if !trackedCats.isEmpty {
+            let trackedBudget = trackedCats.reduce(0) { $0 + BudgetShiftCalculator.effectiveBudget(for: $1, shifts: budgetShifts, cycleStartDate: start, calendar: calendar) }
+            effectiveTotalBudget = trackedBudget
+            let baseline = Int(trackedBaselineExpensesTotal.rounded())
+            effectiveSafeDaily = max(trackedBudget - baseline, 0) / daysLeft
+            let totalTrackedExpenses = Int((trackedBaselineExpensesTotal + trackedTodaySpentTotal).rounded())
+            effectiveDailyAvg = totalTrackedExpenses / elapsed
+            effectiveSpentToday = Int(trackedTodaySpentTotal.rounded())
+        } else {
+            var baselineCycleExpensesTotal = 0.0
+            var allTodayExpensesTotal = 0.0
+            for tx in expensesList {
+                if calendar.isDate(tx.date, inSameDayAs: today) {
+                    allTodayExpensesTotal += tx.amount
+                } else {
+                    baselineCycleExpensesTotal += tx.amount
+                }
+            }
+            let baselineCycleExpenses = Int(baselineCycleExpensesTotal.rounded())
+            effectiveSafeDaily = max(budget - baselineCycleExpenses, 0) / daysLeft
+            effectiveTotalBudget = budget
+            effectiveDailyAvg = dailyAvg
+            effectiveSpentToday = Int(allTodayExpensesTotal.rounded())
+        }
 
         let history = NetWorthHistoryCalculator.calculateDailyNetWorth(
             currentTotalAssets: assets,
@@ -354,10 +423,13 @@ struct MainTabView: View {
         return VStack(spacing: 12) {
             HStack(spacing: 12) {
                 SafeToSpendBentoCard(
-                    safePerDay: safeDaily,
-                    dailyAverage: dailyAvg,
+                    safePerDay: effectiveSafeDaily,
+                    dailyAverage: effectiveDailyAvg,
                     currencyCode: code,
-                    totalBudget: budget
+                    totalBudget: effectiveTotalBudget,
+                    spentToday: effectiveSpentToday,
+                    daysRemaining: daysLeft,
+                    categories: categorySafeItems
                 )
 
                 Button {

@@ -113,7 +113,8 @@ struct TodayWidgetTests {
         #expect(loaded.currencyCode == "IDR")
         #expect(loaded.safePerDay > 0)
         #expect(loaded.totalBudget == 4_000_000)
-        #expect(loaded.cycleExpenses == 100_000)
+        // Baseline cycle expenses excludes today's spending (so expenses prior to today = 0)
+        #expect(loaded.cycleExpenses == 0)
         #expect(loaded.cycleStartDay == 1)
     }
 
@@ -148,17 +149,71 @@ struct TodayWidgetTests {
             calendar: calendar
         )
 
-        // Same day check (Nov 10)
+        // Same day check (Nov 10): today's spend is 150,000, and today's safePerDay is fixed for the day based on prior expenses (0) -> 2,150,000 / 21 = 102,380
         let sameDaySnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Evening, calendar: calendar)
         #expect(sameDaySnapshot.spentToday == 150_000)
-        // Remaining budget = 2,150,000 - 150,000 = 2,000,000 across 21 days (Nov 10 to Dec 1) -> 95,238/day
-        #expect(Int(sameDaySnapshot.safePerDay) == 2_000_000 / 21)
+        #expect(Int(sameDaySnapshot.safePerDay) == 2_150_000 / 21)
 
-        // Next day at 00:00 (Nov 11) WITHOUT opening the app
+        // Next day at 00:00 (Nov 11) WITHOUT opening the app:
+        // Nov 10 has now passed and rolls forward into cycle expenses.
+        // Remaining budget = 2,150,000 - 150,000 = 2,000,000 across 20 days (Nov 11 to Dec 1) -> 100,000/day
         let nextDaySnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov11Midnight, calendar: calendar)
         #expect(nextDaySnapshot.spentToday == 0)
-        // Remaining budget = 2,000,000 across 20 days (Nov 11 to Dec 1) -> 100,000/day
         #expect(Int(nextDaySnapshot.safePerDay) == 100_000)
+    }
+
+    @Test func safeToSpendDoesNotChangeWhenLoggingExpensesToday() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let nov10Morning = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 9, minute: 0)))
+        let nov10Lunch = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 12, minute: 30)))
+        let nov10Dinner = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 19, minute: 0)))
+
+        let categories = [
+            FinanceCategory(name: "Food", icon: "fork.knife", budget: 2_100_000)
+        ]
+        let preferences = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
+
+        // 1. Morning: 0 expenses today
+        TodayWidgetDataManager.shared.update(
+            transactions: [],
+            categories: categories,
+            preferences: preferences,
+            referenceDate: nov10Morning,
+            calendar: calendar
+        )
+        let morningSnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Morning, calendar: calendar)
+        #expect(morningSnapshot.spentToday == 0)
+        #expect(Int(morningSnapshot.safePerDay) == 2_100_000 / 21) // 100,000 / day
+
+        // 2. Lunch: Log 40,000 today
+        let lunchTx = FinanceTransaction(title: "Lunch", amount: 40_000, type: "Expense", accountName: "Cash", categoryName: "Food", date: nov10Lunch)
+        TodayWidgetDataManager.shared.update(
+            transactions: [lunchTx],
+            categories: categories,
+            preferences: preferences,
+            referenceDate: nov10Lunch,
+            calendar: calendar
+        )
+        let lunchSnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Lunch, calendar: calendar)
+        #expect(lunchSnapshot.spentToday == 40_000)
+        // safePerDay MUST remain locked at 100,000 for today (does NOT drop to 98,095)
+        #expect(Int(lunchSnapshot.safePerDay) == 100_000)
+
+        // 3. Dinner: Log another 30,000 today
+        let dinnerTx = FinanceTransaction(title: "Dinner", amount: 30_000, type: "Expense", accountName: "Cash", categoryName: "Food", date: nov10Dinner)
+        TodayWidgetDataManager.shared.update(
+            transactions: [lunchTx, dinnerTx],
+            categories: categories,
+            preferences: preferences,
+            referenceDate: nov10Dinner,
+            calendar: calendar
+        )
+        let dinnerSnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Dinner, calendar: calendar)
+        #expect(dinnerSnapshot.spentToday == 70_000)
+        // safePerDay STILL remains 100,000 for today!
+        #expect(Int(dinnerSnapshot.safePerDay) == 100_000)
     }
 
     @Test func snapshotResetsCycleExpensesWhenCrossingIntoNewCycleWithoutOpeningApp() throws {
@@ -329,5 +384,114 @@ struct TodayWidgetTests {
 
         #expect(projections[nov12Key] == 40_000)
         #expect(projections[nov19Key] == 40_000)
+    }
+
+    @Test func trackedCategoriesAreIncludedInSnapshotAndCalculateTodaySpend() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let nov10 = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 12, minute: 0)))
+
+        let transactions = [
+            FinanceTransaction(
+                title: "Groceries",
+                amount: 75_000,
+                type: "Expense",
+                accountName: "Cash",
+                categoryName: "Food",
+                date: nov10
+            ),
+            FinanceTransaction(
+                title: "Train",
+                amount: 25_000,
+                type: "Expense",
+                accountName: "Cash",
+                categoryName: "Transport",
+                date: nov10
+            ),
+            FinanceTransaction(
+                title: "Gadget",
+                amount: 200_000,
+                type: "Expense",
+                accountName: "Cash",
+                categoryName: "Shopping",
+                date: nov10
+            )
+        ]
+
+        let food = FinanceCategory(name: "Food", icon: "fork.knife", budget: 2_000_000, colorName: "coral", trackInSafeToSpend: true)
+        let transport = FinanceCategory(name: "Transport", icon: "car.fill", budget: 1_000_000, colorName: "blue", trackInSafeToSpend: true)
+        let shopping = FinanceCategory(name: "Shopping", icon: "bag.fill", budget: 1_000_000, colorName: "mint", trackInSafeToSpend: false)
+
+        let preferences = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
+
+        TodayWidgetDataManager.shared.update(
+            transactions: transactions,
+            categories: [food, transport, shopping],
+            preferences: preferences,
+            referenceDate: nov10,
+            calendar: calendar
+        )
+
+        let snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10, calendar: calendar)
+        let tracked = try #require(snapshot.trackedCategories)
+
+        // Only Food and Transport were marked trackInSafeToSpend
+        #expect(tracked.count == 2)
+        #expect(snapshot.spentToday == 100_000)
+        #expect(snapshot.totalBudget == 3_000_000)
+        #expect(Int(snapshot.safePerDay) == 3_000_000 / 21)
+
+        let foodItem = try #require(tracked.first { $0.name == "Food" })
+        #expect(foodItem.spentToday == 75_000)
+        #expect(foodItem.budget == 2_000_000)
+        #expect(foodItem.colorName == "coral")
+
+        let transportItem = try #require(tracked.first { $0.name == "Transport" })
+        #expect(transportItem.spentToday == 25_000)
+        #expect(transportItem.budget == 1_000_000)
+        #expect(transportItem.colorName == "blue")
+    }
+
+    @Test func trackedCategoryOverspendRecalculatesLowerOnNextDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let nov10 = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 12, minute: 0)))
+        let nov11 = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 11, hour: 8, minute: 0)))
+
+        let food = FinanceCategory(name: "Food", icon: "fork.knife", budget: 2_100_000, colorName: "coral", trackInSafeToSpend: true)
+        let preferences = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
+
+        // Day 1 (Nov 10): 21 days remaining in cycle. Safe = 2,100,000 / 21 = 100,000 / day
+        // User spends 300,000 today (over daily safe limit of 100k)
+        let heavySpend = FinanceTransaction(
+            title: "Fancy Dinner",
+            amount: 300_000,
+            type: "Expense",
+            accountName: "Cash",
+            categoryName: "Food",
+            date: nov10
+        )
+
+        TodayWidgetDataManager.shared.update(
+            transactions: [heavySpend],
+            categories: [food],
+            preferences: preferences,
+            referenceDate: nov10,
+            calendar: calendar
+        )
+
+        let day1Snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10, calendar: calendar)
+        #expect(day1Snapshot.spentToday == 300_000)
+        #expect(Int(day1Snapshot.safePerDay) == 100_000)
+
+        // Day 2 (Nov 11): 20 days remaining.
+        // Intermediate spend (300,000) rolls forward into cycle expenses.
+        // Remaining budget = 2,100,000 - 300,000 = 1,800,000.
+        // New daily safe = 1,800,000 / 20 = 90,000 / day!
+        let day2Snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov11, calendar: calendar)
+        #expect(day2Snapshot.spentToday == 0)
+        #expect(Int(day2Snapshot.safePerDay) == 90_000)
     }
 }

@@ -258,4 +258,74 @@ struct BudgetCalculationTests {
         // 6. Very small income relative to expenses -> capped at 0.05
         #expect(inFraction(income: 1_000, expenses: 10_000_000) == 0.05)
     }
+
+    @Test func budgetShiftAdjustsEffectiveCategoryBudgetForCurrentCycle() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let nov1 = calendar.date(from: DateComponents(year: 2026, month: 11, day: 1))!
+        let dec1 = calendar.date(from: DateComponents(year: 2026, month: 12, day: 1))!
+
+        let food = FinanceCategory(name: "Food", icon: "fork.knife", budget: 2_000_000)
+        let shopping = FinanceCategory(name: "Shopping", icon: "bag.fill", budget: 1_000_000)
+
+        // Shift 300,000 from Shopping to Food in Nov cycle
+        let shiftNov = BudgetShift(
+            fromCategoryName: "Shopping",
+            toCategoryName: "Food",
+            amount: 300_000,
+            date: nov1,
+            cycleStartDate: nov1
+        )
+
+        // Shift in Dec cycle should NOT affect Nov cycle
+        let shiftDec = BudgetShift(
+            fromCategoryName: "Food",
+            toCategoryName: "Shopping",
+            amount: 500_000,
+            date: dec1,
+            cycleStartDate: dec1
+        )
+
+        let shifts = [shiftNov, shiftDec]
+
+        let foodEffectiveNov = BudgetShiftCalculator.effectiveBudget(for: food, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
+        let shoppingEffectiveNov = BudgetShiftCalculator.effectiveBudget(for: shopping, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
+
+        // Food should have 2,000,000 + 300,000 = 2,300,000
+        #expect(foodEffectiveNov == 2_300_000)
+        // Shopping should have 1,000,000 - 300,000 = 700,000
+        #expect(shoppingEffectiveNov == 700_000)
+        // Combined budget is conserved: 2,300,000 + 700,000 = 3,000,000
+        #expect(foodEffectiveNov + shoppingEffectiveNov == food.budget + shopping.budget)
+    }
+
+    @Test func budgetShiftSplitAcrossMultipleCategoriesConservesAndCalculatesProperly() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        let nov1 = calendar.date(from: DateComponents(year: 2026, month: 11, day: 1))!
+
+        let food = FinanceCategory(name: "Food", icon: "fork.knife", budget: 2_000_000)
+        let shopping = FinanceCategory(name: "Shopping", icon: "bag.fill", budget: 1_000_000)
+        let entertainment = FinanceCategory(name: "Entertainment", icon: "tv", budget: 800_000)
+
+        // Borrow from both Shopping and Entertainment to cover a large Food deficit
+        let shift1 = BudgetShift(fromCategoryName: "Shopping", toCategoryName: "Food", amount: 300_000, date: nov1, cycleStartDate: nov1)
+        let shift2 = BudgetShift(fromCategoryName: "Entertainment", toCategoryName: "Food", amount: 200_000, date: nov1, cycleStartDate: nov1)
+
+        let shifts = [shift1, shift2]
+
+        let foodEffective = BudgetShiftCalculator.effectiveBudget(for: food, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
+        let shoppingEffective = BudgetShiftCalculator.effectiveBudget(for: shopping, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
+        let entertainmentEffective = BudgetShiftCalculator.effectiveBudget(for: entertainment, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
+
+        #expect(foodEffective == 2_500_000)
+        #expect(shoppingEffective == 700_000)
+        #expect(entertainmentEffective == 600_000)
+
+        let totalOriginal = food.budget + shopping.budget + entertainment.budget
+        let totalEffective = foodEffective + shoppingEffective + entertainmentEffective
+        #expect(totalEffective == totalOriginal)
+    }
 }

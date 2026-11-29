@@ -51,53 +51,73 @@ public struct TodayExpenseWidgetView: View {
         TodayWidgetFormatter.formatCompactCurrency(Int(snapshot.spentToday.rounded()), code: snapshot.currencyCode)
     }
 
+    private var formattedSafe: String {
+        TodayWidgetFormatter.formatCompactCurrency(Int(snapshot.safePerDay.rounded()), code: snapshot.currencyCode)
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header: Title only
+            // Header
             Text("TODAY")
                 .font(.cabin(size: 11, weight: .bold))
                 .foregroundStyle(Palette.muted)
                 .tracking(0.8)
 
-            Spacer(minLength: 8)
+            Spacer(minLength: 6)
 
-            // Total Today (Hero spend)
-            Text(formattedSpent)
-                .font(.cabin(size: 30, weight: .bold))
-                .tracking(-0.8)
-                .foregroundStyle(Palette.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.68)
+            // Today's Spend + Safe Limit
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(formattedSpent)
+                    .font(.cabin(size: 28, weight: .bold))
+                    .tracking(-0.8)
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.68)
 
-            Spacer(minLength: 12)
-
-            // Progress Bar + Percentage Tag
-            HStack(alignment: .center, spacing: 8) {
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        // Translucent Track
-                        Capsule()
-                            .fill(Palette.line.opacity(0.38))
-
-                        // Progress Fill
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [tint, tint.opacity(0.72)],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .frame(width: max(proxy.size.width * progress, progress > 0 ? 6 : 0))
-                            .shadow(
-                                color: isOverPace ? Palette.coral.opacity(0.35) : tint.opacity(0.20),
-                                radius: 4,
-                                x: 0,
-                                y: 1
-                            )
-                    }
+                if snapshot.safePerDay > 0 {
+                    Text("/ \(formattedSafe)")
+                        .font(.cabin(size: 13, weight: .semibold))
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
                 }
-                .frame(height: 6)
+            }
+
+            Spacer(minLength: 10)
+
+            // Progress / Segmented Bar + Percentage Tag
+            HStack(alignment: .center, spacing: 8) {
+                if let categories = snapshot.trackedCategories, !categories.isEmpty {
+                    CategorySegmentedWidgetBar(
+                        items: categories,
+                        safePerDay: snapshot.safePerDay
+                    )
+                } else {
+                    GeometryReader { proxy in
+                        ZStack(alignment: .leading) {
+                            // Translucent Track
+                            Capsule()
+                                .fill(Palette.line.opacity(0.38))
+
+                            // Progress Fill
+                            Capsule()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [tint, tint.opacity(0.72)],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(width: max(proxy.size.width * progress, progress > 0 ? 6 : 0))
+                                .shadow(
+                                    color: isOverPace ? Palette.coral.opacity(0.35) : tint.opacity(0.20),
+                                    radius: 4,
+                                    x: 0,
+                                    y: 1
+                                )
+                        }
+                    }
+                    .frame(height: 6)
+                }
 
                 // Percentage Readout
                 Text(percentageText)
@@ -183,6 +203,44 @@ public struct TodayExpenseWidgetView: View {
                     lineWidth: 1
                 )
         }
+    }
+}
+
+// MARK: - Category Segmented Bar for Widget
+
+struct CategorySegmentedWidgetBar: View {
+    let items: [TodayCategorySpend]
+    let safePerDay: Double
+
+    var body: some View {
+        GeometryReader { proxy in
+            let totalWidth = proxy.size.width
+            let safeTarget = max(safePerDay, 1.0)
+            let activeItems = items.filter { $0.spentToday > 0 }
+            let totalSpent = activeItems.reduce(0.0) { $0 + $1.spentToday }
+
+            ZStack(alignment: .leading) {
+                // Background Track
+                Capsule()
+                    .fill(Palette.line.opacity(0.38))
+
+                // Segments
+                if totalSpent > 0 {
+                    let filledWidth = min(max((totalSpent / safeTarget) * totalWidth, 6.0), totalWidth)
+                    HStack(spacing: 1.5) {
+                        ForEach(activeItems, id: \.name) { item in
+                            let itemRatio = item.spentToday / totalSpent
+                            let itemWidth = max(filledWidth * itemRatio - 1.5, 3.0)
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .fill(TodayWidgetFormatter.categoryColor(named: item.colorName, categoryName: item.name))
+                                .frame(width: itemWidth)
+                        }
+                    }
+                    .clipShape(Capsule())
+                }
+            }
+        }
+        .frame(height: 6)
     }
 }
 

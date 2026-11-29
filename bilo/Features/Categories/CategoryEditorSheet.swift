@@ -13,6 +13,7 @@ struct CategoryEditorSheet: View {
 
     @State private var name: String
     @State private var budgetText: String
+    @State private var trackInSafeToSpend: Bool
     @State private var selectedColorName: String
     @State private var selectedIcon: String
     @State private var showingDeleteAlert = false
@@ -23,6 +24,7 @@ struct CategoryEditorSheet: View {
         self.workspaceId = workspaceId ?? category?.workspaceId
         _name = State(initialValue: category?.name ?? "")
         _budgetText = State(initialValue: category != nil && category!.budget > 0 ? String(category!.budget) : "")
+        _trackInSafeToSpend = State(initialValue: category?.trackInSafeToSpend ?? false)
         _selectedColorName = State(initialValue: category?.colorName ?? "mint")
         _selectedIcon = State(initialValue: category?.icon ?? "tag.fill")
     }
@@ -140,6 +142,24 @@ struct CategoryEditorSheet: View {
                                 .biloCard(cornerRadius: 14)
                             }
                             .buttonStyle(.biloSpring(scale: 0.98))
+                        }
+
+                        if budgetAmount > 0 {
+                            Toggle(isOn: $trackInSafeToSpend) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Track in Safe to Spend")
+                                        .font(.cabin(size: 15, weight: .semibold))
+                                        .foregroundStyle(Palette.ink)
+                                    Text("Show on Overview and widget safe-to-spend cards")
+                                        .font(.cabin(size: 12, weight: .regular))
+                                        .foregroundStyle(Palette.muted)
+                                }
+                            }
+                            .tint(Palette.accent)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .biloCard(cornerRadius: 14)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
                         }
                     }
 
@@ -274,6 +294,7 @@ struct CategoryEditorSheet: View {
             let oldName = category.name
             category.name = trimmedName
             category.budget = budgetAmount
+            category.trackInSafeToSpend = budgetAmount > 0 ? trackInSafeToSpend : false
             category.colorName = selectedColorName
             category.icon = selectedIcon
             if oldName != trimmedName {
@@ -285,7 +306,8 @@ struct CategoryEditorSheet: View {
                 icon: selectedIcon,
                 budget: budgetAmount,
                 colorName: selectedColorName,
-                workspaceId: targetWorkspace?.id
+                workspaceId: targetWorkspace?.id,
+                trackInSafeToSpend: budgetAmount > 0 ? trackInSafeToSpend : false
             )
             modelContext.insert(newCategory)
         }

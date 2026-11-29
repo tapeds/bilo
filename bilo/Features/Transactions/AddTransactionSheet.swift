@@ -1,12 +1,22 @@
 import SwiftUI
 import SwiftData
 
+private struct OverspendPromptPayload: Identifiable {
+    var id: String { "\(categoryName)-\(deficitAmount)-\(surplusCategories.count)" }
+    let categoryName: String
+    let deficitAmount: Int
+    let surplusCategories: [(category: FinanceCategory, availableSurplus: Int)]
+    let cycleStartDate: Date
+}
+
 struct AddTransactionSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var savedFinanceCategories: [FinanceCategory]
     @Query private var savedAccounts: [FinanceAccount]
     @Query private var preferences: [FinancePreferences]
     @Query private var workspaces: [FinanceWorkspace]
+    @Query private var transactions: [FinanceTransaction]
+    @Query private var budgetShifts: [BudgetShift]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
     @Environment(\.dismiss) private var dismiss
 
@@ -22,6 +32,7 @@ struct AddTransactionSheet: View {
     @State private var title = ""
     @State private var date = Date.now
     @State private var recurringFrequency: String? = nil
+    @State private var overspendPayload: OverspendPromptPayload? = nil
     @Namespace private var pickerNamespace
 
     init(workspaceId: UUID? = nil, draft: DraftExpense? = nil) {
@@ -109,6 +120,43 @@ struct AddTransactionSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .presentationBackground(Palette.paper)
+        .sheet(item: $overspendPayload) { payload in
+            CoverOverspendSheet(
+                categoryName: payload.categoryName,
+                deficitAmount: payload.deficitAmount,
+                currencyCode: currencyCode,
+                surplusCategories: payload.surplusCategories,
+                onCover: { shiftsToApply in
+                    for item in shiftsToApply {
+                        let shift = BudgetShift(
+                            fromCategoryName: item.category.name,
+                            toCategoryName: payload.categoryName,
+                            amount: item.amount,
+                            date: date,
+                            cycleStartDate: payload.cycleStartDate,
+                            workspaceId: targetWorkspace?.id
+                        )
+                        modelContext.insert(shift)
+                    }
+                    let cleanedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let txTitle = cleanedTitle.isEmpty ? payload.categoryName : cleanedTitle
+                    let value = Double(amount) ?? 0.0
+                    commitSave(title: txTitle, categoryName: payload.categoryName, value: value)
+                },
+                onSaveWithoutCovering: {
+                    let cleanedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let txTitle = cleanedTitle.isEmpty ? payload.categoryName : cleanedTitle
+                    let value = Double(amount) ?? 0.0
+                    commitSave(title: txTitle, categoryName: payload.categoryName, value: value)
+                },
+                onCancel: {
+                    // Canceled without saving
+                }
+            )
+            .presentationDetents([.large])
+            .presentationBackground(Palette.paper)
+            .presentationDragIndicator(.visible)
+        }
         .onAppear {
             setupInitialAccounts()
             setupInitialCategory()
@@ -576,6 +624,8 @@ struct AddTransactionSheet: View {
                 HStack(alignment: .top, spacing: 6) {
                     ForEach(categories.indices, id: \.self) { index in categoryButton(categories[index]) }
                 }
+                .padding(.vertical, 4)
+                .padding(.horizontal, 2)
             }
         }
     }
@@ -646,12 +696,66 @@ struct AddTransactionSheet: View {
             categoryToSave = category
         }
 
+        // Check for monthly overspend if it's an Expense
+        if kind == "Expense", let targetCat = scopedFinanceCategories.first(where: { $0.name == categoryToSave }), targetCat.budget > 0 {
+            let startDay = preferences.first?.cycleStartDay ?? 1
+            let cycleStart = FinanceMonthCycle.start(containing: date, startDay: startDay)
+            let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, startDay: startDay)
+
+            var cycleSpent = 0.0
+            for tx in transactions where tx.isRegularExpense && tx.categoryName == categoryToSave && tx.date >= cycleStart && tx.date < nextCycle {
+                cycleSpent += tx.amount
+            }
+
+            let effectiveBudget = BudgetShiftCalculator.effectiveBudget(
+                for: targetCat,
+                shifts: budgetShifts,
+                cycleStartDate: cycleStart
+            )
+
+            let remainingBeforeTx = Double(effectiveBudget) - cycleSpent
+            let remainingAfterTx = remainingBeforeTx - value
+
+            if remainingAfterTx < 0 {
+                let deficit = Int(abs(remainingAfterTx).rounded())
+                var surplusList: [(category: FinanceCategory, availableSurplus: Int)] = []
+                for other in scopedFinanceCategories where other.name != categoryToSave && other.budget > 0 {
+                    let otherEffective = BudgetShiftCalculator.effectiveBudget(
+                        for: other,
+                        shifts: budgetShifts,
+                        cycleStartDate: cycleStart
+                    )
+                    var otherSpent = 0.0
+                    for tx in transactions where tx.isRegularExpense && tx.categoryName == other.name && tx.date >= cycleStart && tx.date < nextCycle {
+                        otherSpent += tx.amount
+                    }
+                    let otherRemaining = Int((Double(otherEffective) - otherSpent).rounded())
+                    if otherRemaining > 0 {
+                        surplusList.append((category: other, availableSurplus: otherRemaining))
+                    }
+                }
+                surplusList.sort { $0.availableSurplus > $1.availableSurplus }
+
+                overspendPayload = OverspendPromptPayload(
+                    categoryName: categoryToSave,
+                    deficitAmount: deficit,
+                    surplusCategories: surplusList,
+                    cycleStartDate: cycleStart
+                )
+                return
+            }
+        }
+
+        commitSave(title: transactionTitle, categoryName: categoryToSave, value: value)
+    }
+
+    private func commitSave(title: String, categoryName: String, value: Double) {
         let savedTransaction = FinanceTransaction(
-            title: transactionTitle,
+            title: title,
             amount: value,
             type: kind,
             accountName: account,
-            categoryName: categoryToSave,
+            categoryName: categoryName,
             date: date,
             isRecurring: false,
             workspaceId: targetWorkspace?.id
@@ -660,11 +764,11 @@ struct AddTransactionSheet: View {
 
         if let frequency = recurringFrequency, kind == "Expense" {
             let bill = FinanceBill(
-                title: transactionTitle,
+                title: title,
                 amount: Int(value.rounded()),
                 dueDate: date,
                 frequency: frequency,
-                categoryName: categoryToSave,
+                categoryName: categoryName,
                 accountName: account,
                 workspaceId: targetWorkspace?.id
             )

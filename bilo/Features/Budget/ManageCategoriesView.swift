@@ -80,9 +80,16 @@ struct ManageCategoriesView: View {
                                             .font(.cabin(size: 16, weight: .semibold))
                                             .foregroundStyle(Palette.ink)
                                         if category.budget > 0 {
-                                            Text("Budget: \(formattedBalance(category.budget))")
-                                                .font(.cabin(size: 13, weight: .medium))
-                                                .foregroundStyle(Palette.muted)
+                                            HStack(spacing: 6) {
+                                                Text("Budget: \(formattedBalance(category.budget))")
+                                                    .font(.cabin(size: 13, weight: .medium))
+                                                    .foregroundStyle(Palette.muted)
+                                                if category.trackInSafeToSpend {
+                                                    Text("• Safe to spend")
+                                                        .font(.cabin(size: 11, weight: .semibold))
+                                                        .foregroundStyle(Palette.accent)
+                                                }
+                                            }
                                         } else {
                                             Text("No budget set")
                                                 .font(.cabin(size: 12, weight: .medium))

@@ -1,5 +1,22 @@
 import Foundation
+import SwiftUI
 import WidgetKit
+
+public struct TodayCategorySpend: Codable, Equatable, Sendable {
+    public var name: String
+    public var icon: String
+    public var colorName: String?
+    public var spentToday: Double
+    public var budget: Int
+
+    public init(name: String, icon: String, colorName: String? = nil, spentToday: Double = 0, budget: Int = 0) {
+        self.name = name
+        self.icon = icon
+        self.colorName = colorName
+        self.spentToday = spentToday
+        self.budget = budget
+    }
+}
 
 public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
     public var spentToday: Double
@@ -13,6 +30,7 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
     public var cycleStartDay: Int?
     public var upcomingDailyExpenses: [String: Double]?
     public var upcomingDailyBills: [String: Double]?
+    public var trackedCategories: [TodayCategorySpend]?
 
     public init(
         spentToday: Double = 0,
@@ -25,7 +43,8 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
         cycleExpenses: Int? = nil,
         cycleStartDay: Int? = nil,
         upcomingDailyExpenses: [String: Double]? = nil,
-        upcomingDailyBills: [String: Double]? = nil
+        upcomingDailyBills: [String: Double]? = nil,
+        trackedCategories: [TodayCategorySpend]? = nil
     ) {
         self.spentToday = spentToday
         self.safePerDay = safePerDay
@@ -38,6 +57,7 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
         self.cycleStartDay = cycleStartDay
         self.upcomingDailyExpenses = upcomingDailyExpenses
         self.upcomingDailyBills = upcomingDailyBills
+        self.trackedCategories = trackedCategories
     }
 
     public static func dayKey(for date: Date, calendar: Calendar = .current) -> String {
@@ -65,6 +85,7 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
 
         let resolvedSafePerDay: Double
         let resolvedCycleExpenses: Int?
+        var isSameCycle = true
 
         if let totalBudget, let cycleExpenses, let cycleStartDay {
             let snapshotCycleStart = FinanceMonthCycle.start(containing: snapshotDay, startDay: cycleStartDay, calendar: calendar)
@@ -72,10 +93,16 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
             let targetNextCycle = FinanceMonthCycle.nextStart(after: targetCycleStart, startDay: cycleStartDay, calendar: calendar)
             let daysRemaining = max(calendar.dateComponents([.day], from: targetDay, to: targetNextCycle).day ?? 1, 1)
 
-            let isSameCycle = calendar.isDate(snapshotCycleStart, inSameDayAs: targetCycleStart)
+            isSameCycle = calendar.isDate(snapshotCycleStart, inSameDayAs: targetCycleStart)
 
             // Roll forward intermediate expenses that have passed between snapshotDay and targetDay
             var intermediateExpenses = 0.0
+
+            // If in the same cycle, snapshotDay has now passed and its spent amount rolls forward into cycle expenses
+            if isSameCycle {
+                intermediateExpenses += spentToday
+            }
+
             var cursor = calendar.date(byAdding: .day, value: 1, to: snapshotDay) ?? targetDay
             while cursor < targetDay {
                 let cursorCycleStart = FinanceMonthCycle.start(containing: cursor, startDay: cycleStartDay, calendar: calendar)
@@ -115,7 +142,8 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
             cycleExpenses: resolvedCycleExpenses,
             cycleStartDay: cycleStartDay,
             upcomingDailyExpenses: upcomingDailyExpenses,
-            upcomingDailyBills: upcomingDailyBills
+            upcomingDailyBills: upcomingDailyBills,
+            trackedCategories: isSameCycle ? trackedCategories : nil
         )
     }
 
@@ -123,7 +151,11 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
         spentToday: 340_000,
         safePerDay: 500_000,
         currencyCode: "IDR",
-        date: .now
+        date: .now,
+        trackedCategories: [
+            TodayCategorySpend(name: "Food", icon: "fork.knife", colorName: "coral", spentToday: 180_000, budget: 3_000_000),
+            TodayCategorySpend(name: "Transport", icon: "car.fill", colorName: "blue", spentToday: 90_000, budget: 1_500_000)
+        ]
     )
 
     public static let zeroState = TodayWidgetSnapshot(
@@ -185,6 +217,32 @@ public enum TodayWidgetFormatter {
 
     public static func formatCurrency(_ amount: Int, code: String) -> String {
         amount.formatted(.currency(code: code).locale(locale(for: code)).precision(.fractionLength(0)))
+    }
+
+    public static func categoryColor(named name: String?, categoryName: String? = nil) -> Color {
+        switch name?.lowercased() {
+        case "mint": return Palette.green
+        case "coral": return Palette.coral
+        case "lime": return Palette.lime
+        case "blue": return Color(red: 0.22, green: 0.55, blue: 0.95)
+        case "violet": return Color(red: 0.70, green: 0.53, blue: 0.92)
+        case "amber": return Color(red: 0.95, green: 0.68, blue: 0.28)
+        case "sky": return Color(red: 0.30, green: 0.72, blue: 0.96)
+        case "indigo": return Color(red: 0.40, green: 0.43, blue: 0.93)
+        case "rose": return Color(red: 0.94, green: 0.42, blue: 0.62)
+        case "teal": return Color(red: 0.10, green: 0.72, blue: 0.68)
+        case "orange": return Color(red: 0.98, green: 0.53, blue: 0.22)
+        case "grey", "slate": return Color(red: 0.55, green: 0.58, blue: 0.65)
+        default:
+            switch categoryName?.lowercased() {
+            case "food & dining", "food": return Palette.coral
+            case "transport", "transportation": return Color(red: 0.22, green: 0.55, blue: 0.95)
+            case "shopping": return Palette.green
+            case "bills & utilities", "utilities": return Palette.lime
+            case "subscriptions": return Palette.muted
+            default: return Color(red: 0.55, green: 0.58, blue: 0.65)
+            }
+        }
     }
 }
 

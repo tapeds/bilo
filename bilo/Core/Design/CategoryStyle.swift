@@ -118,13 +118,13 @@ struct CategoryOptionButton: View {
                                     lineWidth: 1
                                 )
                         )
-                        .frame(width: 52, height: 52)
+                        .frame(width: isSelected ? 54 : 52, height: isSelected ? 54 : 52)
 
                     Image(systemName: item.icon)
-                        .font(.system(size: 20, weight: isSelected ? .bold : .semibold))
+                        .font(.system(size: isSelected ? 21 : 20, weight: isSelected ? .bold : .semibold))
                         .foregroundStyle(isSelected ? .white : item.color)
                 }
-                .scaleEffect(isSelected ? 1.04 : 1.0)
+                .frame(width: 56, height: 56)
 
                 Text(item.name)
                     .font(.cabin(size: 12, weight: isSelected ? .semibold : .medium))
@@ -132,6 +132,8 @@ struct CategoryOptionButton: View {
                     .lineLimit(1)
                     .frame(width: 64)
             }
+            .padding(.top, 4)
+            .padding(.bottom, 2)
         }
         .buttonStyle(.biloSpring(scale: 0.92))
     }

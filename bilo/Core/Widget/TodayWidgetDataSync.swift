@@ -71,7 +71,8 @@ extension TodayWidgetDataManager {
         workspaceColorName: String? = nil,
         workspaceId: UUID? = nil,
         referenceDate: Date = .now,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        shifts: [BudgetShift] = []
     ) {
         let today = calendar.startOfDay(for: referenceDate)
         let startDay = preferences?.cycleStartDay ?? 1
@@ -81,6 +82,10 @@ extension TodayWidgetDataManager {
         let cycleStart = FinanceMonthCycle.start(containing: referenceDate, startDay: startDay, calendar: calendar)
         let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, startDay: startDay, calendar: calendar)
         let daysRemaining = max(calendar.dateComponents([.day], from: today, to: nextCycle).day ?? 1, 1)
+
+        let catBudget: (FinanceCategory) -> Int = { cat in
+            BudgetShiftCalculator.effectiveBudget(for: cat, shifts: shifts, cycleStartDate: cycleStart, calendar: calendar)
+        }
 
         var todayExpenses = 0.0
         var totalCycleExpenses = 0.0
@@ -92,9 +97,54 @@ extension TodayWidgetDataManager {
                 todayExpenses += tx.amount
             }
         }
-        let cycleExpenses = Int(totalCycleExpenses.rounded())
-        let totalBudget = categories.reduce(0) { $0 + $1.budget }
-        let safePerDay = Double(max(totalBudget - cycleExpenses, 0) / daysRemaining)
+        let baselineExpenses = max(totalCycleExpenses - todayExpenses, 0.0)
+        let baselineCycleExpenses = Int(baselineExpenses.rounded())
+        let totalBudget = categories.reduce(0) { $0 + catBudget($1) }
+        // Tracked category spend for today
+        let trackedCategories = categories.filter { $0.trackInSafeToSpend && catBudget($0) > 0 }
+        let hasTrackedCategories = !trackedCategories.isEmpty
+
+        let trackedCategorySpends: [TodayCategorySpend]? = hasTrackedCategories ? trackedCategories.map { cat in
+            var catSpentToday = 0.0
+            for tx in transactions where tx.isRegularExpense && tx.categoryName == cat.name && calendar.isDate(tx.date, inSameDayAs: referenceDate) {
+                catSpentToday += tx.amount
+            }
+            return TodayCategorySpend(
+                name: cat.name,
+                icon: cat.icon,
+                colorName: cat.colorName,
+                spentToday: catSpentToday,
+                budget: catBudget(cat)
+            )
+        } : nil
+
+        let effectiveBudget: Int
+        let effectiveBaselineExpenses: Int
+        let widgetSpentToday: Double
+
+        if hasTrackedCategories {
+            let trackedBudget = trackedCategories.reduce(0) { $0 + catBudget($1) }
+            var trackedTodayExpenses = 0.0
+            var trackedTotalCycleExpenses = 0.0
+            for tx in transactions where tx.isRegularExpense && trackedCategories.contains(where: { $0.name == tx.categoryName }) {
+                if tx.date >= cycleStart && tx.date < nextCycle {
+                    trackedTotalCycleExpenses += tx.amount
+                }
+                if calendar.isDate(tx.date, inSameDayAs: referenceDate) {
+                    trackedTodayExpenses += tx.amount
+                }
+            }
+            let baseline = max(trackedTotalCycleExpenses - trackedTodayExpenses, 0.0)
+            effectiveBaselineExpenses = Int(baseline.rounded())
+            effectiveBudget = trackedBudget
+            widgetSpentToday = trackedTodayExpenses
+        } else {
+            effectiveBaselineExpenses = baselineCycleExpenses
+            effectiveBudget = totalBudget
+            widgetSpentToday = todayExpenses
+        }
+
+        let safePerDay = Double(max(effectiveBudget - effectiveBaselineExpenses, 0) / daysRemaining)
 
         // Build 14-day upcoming daily expenses lookup
         let projectedBills = Self.projectBillAmounts(bills: bills, from: referenceDate, days: 14, calendar: calendar)
@@ -103,7 +153,7 @@ extension TodayWidgetDataManager {
         var upcomingDailyBills: [String: Double] = [:]
 
         let todayKey = TodayWidgetSnapshot.dayKey(for: today, calendar: calendar)
-        upcomingDailyExpenses[todayKey] = todayExpenses
+        upcomingDailyExpenses[todayKey] = widgetSpentToday
         upcomingDailyBills[todayKey] = 0
 
         for offset in 1...14 {
@@ -112,26 +162,33 @@ extension TodayWidgetDataManager {
 
             var dayTxTotal = 0.0
             for tx in transactions where tx.isRegularExpense && calendar.isDate(tx.date, inSameDayAs: day) {
-                dayTxTotal += tx.amount
+                if hasTrackedCategories {
+                    if trackedCategories.contains(where: { $0.name == tx.categoryName }) {
+                        dayTxTotal += tx.amount
+                    }
+                } else {
+                    dayTxTotal += tx.amount
+                }
             }
 
-            let billTotal = projectedBills[dayKey] ?? 0
+            let billTotal = hasTrackedCategories ? 0.0 : (projectedBills[dayKey] ?? 0)
             upcomingDailyExpenses[dayKey] = dayTxTotal + billTotal
             upcomingDailyBills[dayKey] = billTotal
         }
 
         let snapshot = TodayWidgetSnapshot(
-            spentToday: todayExpenses,
+            spentToday: widgetSpentToday,
             safePerDay: safePerDay,
             currencyCode: currencyCode,
             date: referenceDate,
             workspaceColorName: workspaceColorName,
             workspaceId: workspaceId,
-            totalBudget: totalBudget,
-            cycleExpenses: cycleExpenses,
+            totalBudget: effectiveBudget,
+            cycleExpenses: effectiveBaselineExpenses,
             cycleStartDay: startDay,
             upcomingDailyExpenses: upcomingDailyExpenses,
-            upcomingDailyBills: upcomingDailyBills
+            upcomingDailyBills: upcomingDailyBills,
+            trackedCategories: trackedCategorySpends
         )
         saveSnapshot(snapshot)
     }
@@ -152,6 +209,9 @@ extension TodayWidgetDataManager {
         let allBills = (try? context.fetch(FetchDescriptor<FinanceBill>())) ?? []
         let bills = allBills.filter { activeWs?.matches(workspaceId: $0.workspaceId) ?? true }
 
+        let allShifts = (try? context.fetch(FetchDescriptor<BudgetShift>())) ?? []
+        let shifts = allShifts.filter { activeWs?.matches(workspaceId: $0.workspaceId) ?? true }
+
         update(
             transactions: transactions,
             categories: categories,
@@ -159,7 +219,8 @@ extension TodayWidgetDataManager {
             preferences: preferences,
             currencyOverride: activeWs?.currencyCode,
             workspaceColorName: activeWs?.colorName,
-            workspaceId: activeWs?.id
+            workspaceId: activeWs?.id,
+            shifts: shifts
         )
     }
 }
