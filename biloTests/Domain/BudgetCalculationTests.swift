@@ -79,64 +79,93 @@ struct BudgetCalculationTests {
         #expect(isEqualPaceNeutral)
     }
 
-    @Test func budgetPaceStatusTransitionsBetweenSafeWarningAndCritical() {
+    @Test func budgetHealthEvaluatesRealOverspendingWithoutLinearPace() {
         let budgetLimit = 3_000_000
-        let expectedSpend = 1_000_000 // Day 10 of 30
 
-        // 1. Safe (spent <= expectedSpend) -> Green
-        let safeStatus = BudgetCycleCard.PaceStatus.status(
-            spent: 800_000,
-            expectedSpend: expectedSpend,
-            budgetLimit: budgetLimit
+        // 1. Healthy: spent + upcoming bills <= budget, 0 categories over -> Green
+        let healthy = BudgetCycleCard.BudgetHealth.evaluate(
+            spent: 2_000_000,
+            upcomingBills: 500_000,
+            budgetLimit: budgetLimit,
+            overBudgetCategoryCount: 0
         )
-        #expect(safeStatus == .safe)
-        #expect(safeStatus.color == Palette.green)
-        #expect(safeStatus.title == "On track")
+        #expect(healthy == .healthy)
+        #expect(healthy.color == Palette.green)
 
-        let exactlyOnPace = BudgetCycleCard.PaceStatus.status(
-            spent: 1_000_000,
-            expectedSpend: expectedSpend,
-            budgetLimit: budgetLimit
+        // Exactly at 100% committed is still within budget
+        let exact = BudgetCycleCard.BudgetHealth.evaluate(
+            spent: 2_500_000,
+            upcomingBills: 500_000,
+            budgetLimit: budgetLimit,
+            overBudgetCategoryCount: 0
         )
-        #expect(exactlyOnPace == .safe)
-        #expect(exactlyOnPace.color == Palette.green)
+        #expect(exact == .healthy)
 
-        // 2. Warning / Not good pace (spent > expectedSpend, but within 20% tolerance) -> Yellow
-        let warningStatus = BudgetCycleCard.PaceStatus.status(
-            spent: 1_100_000, // 10% over expected, 100k over pace (tolerance = max(200k, 150k) = 200k)
-            expectedSpend: expectedSpend,
-            budgetLimit: budgetLimit
+        // 2. Category over: total committed <= budget, but 1+ categories exceeded 100% -> Yellow
+        let categoryOver = BudgetCycleCard.BudgetHealth.evaluate(
+            spent: 1_500_000,
+            upcomingBills: 500_000,
+            budgetLimit: budgetLimit,
+            overBudgetCategoryCount: 1
         )
-        #expect(warningStatus == .warning)
-        #expect(warningStatus.color == Palette.yellow)
-        #expect(warningStatus.title == "Pacing fast")
+        #expect(categoryOver == .categoryOver)
+        #expect(categoryOver.color == Palette.yellow)
 
-        // 3. Critical / Over pace much (over tolerance or over total budget) -> Red (coral)
-        let criticalPaceStatus = BudgetCycleCard.PaceStatus.status(
-            spent: 1_350_000, // 350k over expected (exceeds 200k tolerance)
-            expectedSpend: expectedSpend,
-            budgetLimit: budgetLimit
+        // 3. Over budget: spent + upcoming bills > budget -> Coral
+        let overWithBills = BudgetCycleCard.BudgetHealth.evaluate(
+            spent: 2_600_000,
+            upcomingBills: 500_000,
+            budgetLimit: budgetLimit,
+            overBudgetCategoryCount: 0
         )
-        #expect(criticalPaceStatus == .critical)
-        #expect(criticalPaceStatus.color == Palette.coral)
-        #expect(criticalPaceStatus.title == "Running hot")
+        #expect(overWithBills == .overBudget)
+        #expect(overWithBills.color == Palette.coral)
 
-        // 4. Over total budget limit -> Critical (Red)
-        let overBudgetStatus = BudgetCycleCard.PaceStatus.status(
+        // 4. Over budget from spent alone -> Coral (takes precedence over categoryOver)
+        let overSpent = BudgetCycleCard.BudgetHealth.evaluate(
             spent: 3_200_000,
-            expectedSpend: expectedSpend,
-            budgetLimit: budgetLimit
+            upcomingBills: 0,
+            budgetLimit: budgetLimit,
+            overBudgetCategoryCount: 2
         )
-        #expect(overBudgetStatus == .critical)
-        #expect(overBudgetStatus.color == Palette.coral)
+        #expect(overSpent == .overBudget)
+        #expect(overSpent.color == Palette.coral)
 
-        // 5. No budget limit set (0) -> Safe
-        let noBudgetStatus = BudgetCycleCard.PaceStatus.status(
+        // 5. No budget limit set (0) -> Healthy
+        let noBudget = BudgetCycleCard.BudgetHealth.evaluate(
             spent: 500_000,
-            expectedSpend: 0,
-            budgetLimit: 0
+            upcomingBills: 200_000,
+            budgetLimit: 0,
+            overBudgetCategoryCount: 0
         )
-        #expect(noBudgetStatus == .safe)
+        #expect(noBudget == .healthy)
+    }
+
+    @Test func upcomingBillsTotalCountsUnpaidCycleOccurrencesAndSkipsToday() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+
+        func date(_ y: Int, _ m: Int, _ d: Int) -> Date {
+            calendar.date(from: DateComponents(year: y, month: m, day: d))!
+        }
+
+        let today = date(2026, 11, 10)
+        let nextCycle = date(2026, 12, 1)
+
+        let dueToday = FinanceBill(title: "Internet", amount: 300_000, dueDate: date(2026, 11, 10), frequency: "Monthly")
+        let monthlyInCycle = FinanceBill(title: "Rent", amount: 2_000_000, dueDate: date(2026, 11, 20), frequency: "Monthly")
+        let weeklyInCycle = FinanceBill(title: "Gym", amount: 100_000, dueDate: date(2026, 11, 15), frequency: "Weekly") // Nov 15, 22, 29 = 3 occurrences
+        let nextCycleBill = FinanceBill(title: "Next Month", amount: 500_000, dueDate: date(2026, 12, 1), frequency: "Monthly")
+
+        let total = BudgetCycleCard.upcomingBillsTotal(
+            bills: [dueToday, monthlyInCycle, weeklyInCycle, nextCycleBill],
+            relativeTo: today,
+            cycleEnd: nextCycle,
+            calendar: calendar
+        )
+
+        // 2,000,000 (Rent) + 3 * 100,000 (Gym on Nov 15, 22, 29) = 2,300,000
+        #expect(total == 2_300_000)
     }
 
     @Test func netWorthHistoryZeroAssetsReturnsAllZerosAndFlatTrend() {

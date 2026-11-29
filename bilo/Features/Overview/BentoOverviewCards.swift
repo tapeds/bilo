@@ -62,39 +62,39 @@ struct SafeToSpendBentoCard: View {
         safePerDay > 0 && spentToday > safePerDay
     }
 
-    private var hasHeadroom: Bool {
-        safePerDay >= dailyAverage
-    }
-
-    private var paceDifference: Int {
-        abs(safePerDay - dailyAverage)
+    private var leftToday: Int {
+        max(safePerDay - spentToday, 0)
     }
 
     private var isOutOfBudget: Bool {
         totalBudget > 0 && safePerDay == 0
     }
 
+    private var isAtDailyLimit: Bool {
+        safePerDay > 0 && spentToday == safePerDay
+    }
+
     private var paceColor: Color {
-        if totalBudget == 0 || paceDifference == 0 {
+        if totalBudget == 0 {
             return Palette.muted
         } else if isOutOfBudget || isOverDailyToday {
             return Palette.coral
-        } else if hasHeadroom {
-            return Palette.green
-        } else {
+        } else if isAtDailyLimit {
             return Palette.yellow
+        } else {
+            return Palette.green
         }
     }
 
     private var statusIcon: String {
-        if totalBudget == 0 || paceDifference == 0 {
+        if totalBudget == 0 {
             return "minus"
         } else if isOutOfBudget || isOverDailyToday {
             return "exclamationmark.circle"
-        } else if hasHeadroom {
-            return "arrow.up.right"
+        } else if isAtDailyLimit {
+            return "minus.circle"
         } else {
-            return "arrow.down.right"
+            return "checkmark.circle"
         }
     }
 
@@ -105,12 +105,10 @@ struct SafeToSpendBentoCard: View {
             return "Budget exhausted"
         } else if isOverDailyToday {
             return "\(formatCompact(spentToday - safePerDay, code: currencyCode)) over today"
-        } else if paceDifference == 0 {
-            return "On pace"
-        } else if hasHeadroom {
-            return "\(formatCompact(paceDifference, code: currencyCode)) headroom"
+        } else if isAtDailyLimit {
+            return "Daily limit reached"
         } else {
-            return "\(formatCompact(paceDifference, code: currencyCode)) over avg"
+            return "\(formatCompact(leftToday, code: currencyCode)) left today"
         }
     }
 

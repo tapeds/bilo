@@ -5,6 +5,8 @@ struct BudgetsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Query private var categories: [FinanceCategory]
     @Query private var transactions: [FinanceTransaction]
+    @Query private var bills: [FinanceBill]
+    @Query private var budgetShifts: [BudgetShift]
     @Query private var preferences: [FinancePreferences]
     @Query private var workspaces: [FinanceWorkspace]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
@@ -24,6 +26,10 @@ struct BudgetsSheet: View {
 
     private var scopedTransactions: [FinanceTransaction] {
         transactions.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
+    }
+
+    private var scopedBills: [FinanceBill] {
+        bills.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
     }
 
     private var startDay: Int { preferences.first?.cycleStartDay ?? 1 }
@@ -66,53 +72,55 @@ struct BudgetsSheet: View {
 
     private var overBudgetCount: Int {
         let map = spentByCategory
+        let calendar = Calendar.current
+        let start = cycleStart
         return scopedCategories.filter { category in
-            category.budget > 0 && (map[category.name] ?? 0) > category.budget
+            let effective = BudgetShiftCalculator.effectiveBudget(
+                for: category,
+                shifts: budgetShifts,
+                cycleStartDate: start,
+                calendar: calendar
+            )
+            return effective > 0 && (map[category.name] ?? 0) > effective
         }.count
     }
 
-    private var cycleLength: Int {
-        max(Calendar.current.dateComponents([.day], from: cycleStart, to: nextCycle).day ?? 30, 1)
+    private var upcomingBills: Int {
+        BudgetCycleCard.upcomingBillsTotal(bills: scopedBills, relativeTo: .now, cycleEnd: nextCycle)
     }
 
-    private var elapsedDays: Int {
-        let dayCount = Calendar.current.dateComponents([.day], from: cycleStart, to: Calendar.current.startOfDay(for: .now)).day ?? 0
-        return min(max(dayCount + 1, 1), cycleLength)
+    private var budgetHealth: BudgetCycleCard.BudgetHealth {
+        BudgetCycleCard.BudgetHealth.evaluate(
+            spent: totalSpent,
+            upcomingBills: upcomingBills,
+            budgetLimit: totalBudget,
+            overBudgetCategoryCount: overBudgetCount
+        )
     }
-
-    private var expectedSpend: Int { totalBudget * elapsedDays / cycleLength }
-    private var overPace: Int { max(totalSpent - expectedSpend, 0) }
 
     private var paceStatusColor: Color {
         guard totalBudget > 0 else { return Palette.green }
-        if totalSpent <= expectedSpend && overBudgetCount == 0 {
-            return Palette.green
-        }
-        let tolerance = max(Int(Double(expectedSpend) * 0.20), totalBudget / 20)
-        if totalSpent >= totalBudget || overPace > tolerance || overBudgetCount > 0 {
-            return Palette.coral
-        }
-        return Palette.yellow
+        return budgetHealth.color
     }
 
     private var paceBadgeTitle: String {
-        if overBudgetCount > 0 {
-            return "\(overBudgetCount) over budget"
-        } else if totalSpent >= totalBudget {
+        switch budgetHealth {
+        case .overBudget:
             return "Over budget"
-        } else if paceStatusColor == Palette.yellow {
-            return "Pacing fast"
-        } else {
-            return "On track"
+        case .categoryOver:
+            return "\(overBudgetCount) over budget"
+        case .healthy:
+            return "Within budget"
         }
     }
 
     private var paceBadgeIcon: String {
-        if overBudgetCount > 0 || totalSpent >= totalBudget {
+        switch budgetHealth {
+        case .overBudget:
             return "exclamationmark.circle.fill"
-        } else if paceStatusColor == Palette.yellow {
+        case .categoryOver:
             return "exclamationmark.triangle.fill"
-        } else {
+        case .healthy:
             return "checkmark.circle.fill"
         }
     }

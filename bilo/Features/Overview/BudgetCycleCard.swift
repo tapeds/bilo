@@ -5,6 +5,8 @@ struct BudgetCycleCard: View {
     @Query private var categories: [FinanceCategory]
     @Query private var preferences: [FinancePreferences]
     @Query private var transactions: [FinanceTransaction]
+    @Query private var bills: [FinanceBill]
+    @Query private var budgetShifts: [BudgetShift]
     @Query private var workspaces: [FinanceWorkspace]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
 
@@ -18,6 +20,10 @@ struct BudgetCycleCard: View {
 
     private var scopedTransactions: [FinanceTransaction] {
         transactions.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
+    }
+
+    private var scopedBills: [FinanceBill] {
+        bills.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
     }
 
     private var startDay: Int { preferences.first?.cycleStartDay ?? 1 }
@@ -42,145 +48,250 @@ struct BudgetCycleCard: View {
             $0.isRegularExpense && $0.date >= start && $0.date < end
         }
     }
-    private var dailySpending: [Int] {
-        let length = cycleLength
-        let start = cycleStart
-        let calendar = Calendar.current
-        var spending = Array(repeating: 0, count: length)
-        for transaction in cycleExpenses {
-            let day = calendar.dateComponents([.day], from: start, to: transaction.date).day ?? -1
-            if spending.indices.contains(day) { spending[day] += Int(transaction.effectivePersonalAmount.rounded()) }
-        }
-        return spending
+    private var spent: Int {
+        Int(cycleExpenses.reduce(0.0) { $0 + $1.effectivePersonalAmount }.rounded())
     }
-    private var spent: Int { dailySpending.prefix(elapsedDays).reduce(0, +) }
-    private var remaining: Int { max(budgetLimit - spent, 0) }
-    private var dailyAverage: Int { spent / max(elapsedDays, 1) }
-    private var expectedSpend: Int { budgetLimit * elapsedDays / cycleLength }
-    private var overPace: Int { max(spent - expectedSpend, 0) }
-    private var overPaceCount: Int {
-        let elapsed = elapsedDays
-        let length = cycleLength
-        let spentByCategory = Dictionary(grouping: cycleExpenses, by: \.categoryName)
-            .mapValues { $0.reduce(0.0) { $0 + $1.effectivePersonalAmount } }
-        return scopedCategories.filter { category in
-            let actual = spentByCategory[category.name] ?? 0
-            return category.budget > 0 && actual > Double(category.budget * elapsed / length)
-        }.count
+    private var upcomingBills: Int {
+        Self.upcomingBillsTotal(bills: scopedBills, relativeTo: .now, cycleEnd: nextCycle)
     }
-    private var activeBudgetCount: Int { scopedCategories.filter { $0.budget > 0 }.count }
+    private var committed: Int { spent + upcomingBills }
+    private var freeRemaining: Int { budgetLimit - committed }
+    private var isOverBudget: Bool { budgetLimit > 0 && freeRemaining < 0 }
+    private var usedPercent: Int {
+        guard budgetLimit > 0 else { return 0 }
+        return Int(round(Double(committed) / Double(budgetLimit) * 100))
+    }
 
-    enum PaceStatus: Equatable {
-        case safe      // green: on track or under pace
-        case warning   // yellow: not good pace
-        case critical  // red: over pace much
+    private var categoryBudgetStats: (active: Int, over: Int) {
+        let calendar = Calendar.current
+        let start = cycleStart
+        let spentByCategory = Dictionary(grouping: cycleExpenses, by: \.categoryName)
+            .mapValues { Int($0.reduce(0.0) { $0 + $1.effectivePersonalAmount }.rounded()) }
+        var active = 0
+        var over = 0
+        for category in scopedCategories {
+            let effective = BudgetShiftCalculator.effectiveBudget(
+                for: category,
+                shifts: budgetShifts,
+                cycleStartDate: start,
+                calendar: calendar
+            )
+            guard effective > 0 else { continue }
+            active += 1
+            if (spentByCategory[category.name] ?? 0) > effective {
+                over += 1
+            }
+        }
+        return (active, over)
+    }
+
+    private var activeBudgetCount: Int { categoryBudgetStats.active }
+    private var overBudgetCount: Int { categoryBudgetStats.over }
+    private var onBudgetCount: Int { max(activeBudgetCount - overBudgetCount, 0) }
+
+    enum BudgetHealth: Equatable {
+        case healthy       // green: total committed <= budget and no categories over 100%
+        case categoryOver  // yellow: total committed <= budget, but 1+ categories exceeded 100%
+        case overBudget    // coral: total committed (spent + upcoming bills) > budget
 
         var color: Color {
             switch self {
-            case .safe: return Palette.green
-            case .warning: return Palette.yellow
-            case .critical: return Palette.coral
+            case .healthy: return Palette.green
+            case .categoryOver: return Palette.yellow
+            case .overBudget: return Palette.coral
             }
         }
 
-        var title: String {
-            switch self {
-            case .safe: return "On track"
-            case .warning: return "Pacing fast"
-            case .critical: return "Running hot"
+        static func evaluate(
+            spent: Int,
+            upcomingBills: Int,
+            budgetLimit: Int,
+            overBudgetCategoryCount: Int
+        ) -> BudgetHealth {
+            guard budgetLimit > 0 else { return .healthy }
+            if spent + upcomingBills > budgetLimit {
+                return .overBudget
             }
-        }
-
-        static func status(spent: Int, expectedSpend: Int, budgetLimit: Int) -> PaceStatus {
-            guard budgetLimit > 0 else { return .safe }
-            if spent <= expectedSpend {
-                return .safe
+            if overBudgetCategoryCount > 0 {
+                return .categoryOver
             }
-            let overPace = spent - expectedSpend
-            let significantThreshold = max(Int(Double(expectedSpend) * 0.20), budgetLimit / 20)
-            if spent >= budgetLimit || overPace > significantThreshold {
-                return .critical
-            }
-            return .warning
+            return .healthy
         }
     }
 
-    private var paceStatus: PaceStatus {
-        PaceStatus.status(spent: spent, expectedSpend: expectedSpend, budgetLimit: budgetLimit)
+    /// Sums unpaid bill occurrences falling strictly after today and before the end of the current cycle.
+    /// Bills due today or earlier are already synced into transactions by `BillSyncService`.
+    static func upcomingBillsTotal(
+        bills: [FinanceBill],
+        relativeTo referenceDate: Date = .now,
+        cycleEnd: Date,
+        calendar: Calendar = .current
+    ) -> Int {
+        let today = calendar.startOfDay(for: referenceDate)
+        let end = calendar.startOfDay(for: cycleEnd)
+        guard end > today else { return 0 }
+
+        var total = 0
+        for bill in bills {
+            var due = calendar.startOfDay(for: bill.dueDate)
+            var guardCount = 0
+            while due < end && guardCount < 16 {
+                guardCount += 1
+                if due > today {
+                    total += bill.amount
+                }
+                let nextDue: Date?
+                switch bill.frequency {
+                case "Weekly":
+                    nextDue = calendar.date(byAdding: .day, value: 7, to: due)
+                case "Yearly":
+                    nextDue = calendar.date(byAdding: .year, value: 1, to: due)
+                default:
+                    nextDue = calendar.date(byAdding: .month, value: 1, to: due)
+                }
+                guard let advanced = nextDue, advanced > due else { break }
+                due = advanced
+            }
+        }
+        return total
+    }
+
+    private var health: BudgetHealth {
+        BudgetHealth.evaluate(
+            spent: spent,
+            upcomingBills: upcomingBills,
+            budgetLimit: budgetLimit,
+            overBudgetCategoryCount: overBudgetCount
+        )
     }
 
     private var statusTitle: String {
         guard budgetLimit > 0 else { return "No budget set" }
-        if spent >= budgetLimit {
+        if isOverBudget {
             return "Over budget"
         }
-        return paceStatus.title
+        return upcomingBills > 0 ? "Left after bills" : "Left in budget"
     }
 
     private var statusColor: Color {
         guard budgetLimit > 0 else { return Palette.muted }
-        return paceStatus.color
+        return health.color
     }
 
-    private var remainingColor: Color {
-        guard budgetLimit > 0 else { return Palette.ink }
-        return paceStatus.color
+    private var spentBarColor: Color {
+        switch health {
+        case .healthy: return Palette.green
+        case .categoryOver: return Palette.yellow
+        case .overBudget: return Palette.coral
+        }
+    }
+
+    private var billsBarColor: Color {
+        isOverBudget ? Palette.coral.opacity(0.45) : Palette.ink.opacity(0.32)
+    }
+
+    private var headerBadgeText: String {
+        guard activeBudgetCount > 0 else { return "No budgets" }
+        if overBudgetCount > 0 {
+            return "\(overBudgetCount) over budget"
+        }
+        return "\(usedPercent)% used"
+    }
+
+    private var headerBadgeColor: Color {
+        guard activeBudgetCount > 0 else { return Palette.muted }
+        if overBudgetCount > 0 || isOverBudget {
+            return health.color
+        }
+        return Palette.muted
+    }
+
+    private var onBudgetColor: Color {
+        guard activeBudgetCount > 0 else { return Palette.muted }
+        return overBudgetCount > 0 ? health.color : Palette.green
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
+        VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(FinanceMonthCycle.title(for: cycleStart, startDay: startDay))
                     .font(.cabin(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
                 Spacer()
-                Text(activeBudgetCount > 0 ? "\(overPaceCount) of \(activeBudgetCount) over pace" : "No budgets")
+                Text(headerBadgeText)
                     .font(.cabin(size: 12, weight: .medium))
-                    .foregroundStyle(overPaceCount > 0 ? statusColor : Palette.muted)
+                    .foregroundStyle(headerBadgeColor)
+                    .contentTransition(.numericText())
             }
+
             VStack(alignment: .leading, spacing: 4) {
                 Text(statusTitle)
-                    .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(statusColor)
-                Text(spent, format: .currency(code: currencyCode).precision(.fractionLength(0)))
-                    .font(.cabin(size: 33, weight: .bold)).tracking(-0.8).foregroundStyle(Palette.ink)
+                    .font(.cabin(size: 17, weight: .semibold))
+                    .foregroundStyle(statusColor)
+
+                let heroAmount = budgetLimit > 0 ? abs(freeRemaining) : spent
+                Text(heroAmount, format: .currency(code: currencyCode).precision(.fractionLength(0)))
+                    .font(.cabin(size: 33, weight: .bold)).tracking(-0.8)
+                    .foregroundStyle(isOverBudget ? Palette.coral : Palette.ink)
                     .contentTransition(.numericText())
-                    .animation(.biloData, value: spent)
-                HStack(spacing: 5) {
-                    Text("of \(budgetLimit, format: .currency(code: currencyCode).precision(.fractionLength(0))) total budget")
-                        .font(.cabin(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
-                        .contentTransition(.numericText())
-                    if budgetLimit > 0 && overPace > 0 {
-                        Text("·")
-                            .font(.cabin(size: 13, weight: .medium))
-                            .foregroundStyle(Palette.muted.opacity(0.6))
-                        HStack(spacing: 3) {
-                            Image(systemName: "arrow.up.right")
-                                .font(.system(size: 10, weight: .bold))
-                            Text("\(overPace.formatted(.currency(code: currencyCode).precision(.fractionLength(0)))) ahead")
-                                .font(.cabin(size: 12, weight: .semibold))
+                    .animation(.biloData, value: heroAmount)
+
+                if budgetLimit > 0 {
+                    HStack(spacing: 6) {
+                        HStack(spacing: 4) {
+                            Circle()
+                                .fill(spentBarColor)
+                                .frame(width: 6, height: 6)
+                            Text("Spent \(TodayWidgetFormatter.formatCompactCurrency(spent, code: currencyCode))")
+                                .font(.cabin(size: 12, weight: .medium))
+                                .foregroundStyle(Palette.muted)
                                 .contentTransition(.numericText())
                         }
-                        .foregroundStyle(paceStatus.color)
+                        if upcomingBills > 0 {
+                            Text("·")
+                                .font(.cabin(size: 12, weight: .medium))
+                                .foregroundStyle(Palette.muted.opacity(0.6))
+                            HStack(spacing: 4) {
+                                Circle()
+                                    .fill(billsBarColor)
+                                    .frame(width: 6, height: 6)
+                                Text("Bills \(TodayWidgetFormatter.formatCompactCurrency(upcomingBills, code: currencyCode))")
+                                    .font(.cabin(size: 12, weight: .medium))
+                                    .foregroundStyle(Palette.muted)
+                                    .contentTransition(.numericText())
+                            }
+                        }
                     }
+                    .padding(.top, 2)
                 }
             }
+
             if budgetLimit > 0 {
-                BudgetUsageGraph(
+                StackedBudgetBar(
                     budgetLimit: budgetLimit,
-                    cycleLength: cycleLength,
-                    elapsedDays: elapsedDays,
-                    dailySpending: dailySpending,
-                    tint: paceStatus.color
+                    spent: spent,
+                    upcomingBills: upcomingBills,
+                    spentColor: spentBarColor,
+                    billsColor: billsBarColor
                 )
-                .padding(.top, 4)
+                .padding(.vertical, 4)
             } else {
                 Text("Add budgets to your categories in settings to see your monthly plan.")
                     .font(.cabin(size: 14, weight: .medium)).foregroundStyle(Palette.muted)
-                    .padding(.vertical, 18)
+                    .padding(.vertical, 10)
             }
+
             HStack(spacing: 0) {
-                metric(title: "Remaining", formattedText: TodayWidgetFormatter.formatCompactCurrency(remaining, code: currencyCode), tint: remainingColor)
+                metric(
+                    title: "Total budget",
+                    formattedText: TodayWidgetFormatter.formatCompactCurrency(budgetLimit, code: currencyCode),
+                    tint: Palette.ink
+                )
                 metricDivider
-                metric(title: "Daily average", formattedText: TodayWidgetFormatter.formatCompactCurrency(dailyAverage, code: currencyCode), tint: Palette.ink)
+                metric(
+                    title: "On budget",
+                    formattedText: activeBudgetCount > 0 ? "\(onBudgetCount)/\(activeBudgetCount)" : "—",
+                    tint: onBudgetColor
+                )
                 metricDivider
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Days left").font(.cabin(size: 11, weight: .bold)).foregroundStyle(Palette.muted)
@@ -214,123 +325,59 @@ struct BudgetCycleCard: View {
     }
 }
 
-private struct BudgetUsageGraph: View {
+private struct StackedBudgetBar: View {
     let budgetLimit: Int
-    let cycleLength: Int
-    let elapsedDays: Int
-    let dailySpending: [Int]
-    var tint: Color = Palette.green
+    let spent: Int
+    let upcomingBills: Int
+    let spentColor: Color
+    let billsColor: Color
+
+    private var spentFraction: CGFloat {
+        guard budgetLimit > 0 else { return 0 }
+        return min(max(CGFloat(spent) / CGFloat(budgetLimit), 0), 1)
+    }
+
+    private var billsFraction: CGFloat {
+        guard budgetLimit > 0, upcomingBills > 0 else { return 0 }
+        let remainingTrack = max(1 - spentFraction, 0)
+        return min(max(CGFloat(upcomingBills) / CGFloat(budgetLimit), 0), remainingTrack)
+    }
 
     var body: some View {
         GeometryReader { proxy in
-            Canvas { context, size in
-                let horizontalInset: CGFloat = 4
-                let topInset: CGFloat = 8
-                let bottomInset: CGFloat = 4
-                let width = max(size.width - horizontalInset * 2, 1)
-                let height = max(size.height - topInset - bottomInset, 1)
+            let totalWidth = proxy.size.width
+            let hasSpent = spentFraction > 0
+            let hasBills = billsFraction > 0
+            let gap: CGFloat = (hasSpent && hasBills) ? 2 : 0
+            let rawSpentWidth = totalWidth * spentFraction
+            let rawBillsWidth = totalWidth * billsFraction
+            let spentWidth = hasSpent ? max(min(rawSpentWidth, totalWidth), 4) : 0
+            let availableForBills = max(totalWidth - spentWidth - gap, 0)
+            let billsWidth = hasBills ? min(max(rawBillsWidth, 4), availableForBills) : 0
 
-                func point(day: Int, amount: Int) -> CGPoint {
-                    let x = horizontalInset + CGFloat(day) / CGFloat(max(cycleLength, 1)) * width
-                    let fraction = min(max(CGFloat(amount) / CGFloat(max(budgetLimit, 1)), 0.0), 1.0)
-                    return CGPoint(x: x, y: topInset + height - fraction * height)
-                }
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(Palette.line.opacity(0.45))
 
-                // 1. Horizontal Zero Baseline
-                var zeroBaseline = Path()
-                zeroBaseline.move(to: point(day: 0, amount: 0))
-                zeroBaseline.addLine(to: point(day: cycleLength, amount: 0))
-                context.stroke(zeroBaseline, with: .color(Palette.line.opacity(0.40)), style: StrokeStyle(lineWidth: 1))
-
-                // 2. Straight Dotted Budget Pace Baseline
-                var target = Path()
-                target.move(to: point(day: 0, amount: 0))
-                target.addLine(to: point(day: cycleLength, amount: budgetLimit))
-                context.stroke(
-                    target,
-                    with: .color(.white.opacity(0.35)),
-                    style: StrokeStyle(lineWidth: 1.8, lineCap: .round, dash: [0.001, 6])
-                )
-
-                // 3. Actual Spending Curve & Smooth Path
-                var points: [CGPoint] = [point(day: 0, amount: 0)]
-                var cumulative = 0
-                for day in 1...max(elapsedDays, 1) {
-                    cumulative += dailySpending.indices.contains(day - 1) ? dailySpending[day - 1] : 0
-                    points.append(point(day: day, amount: cumulative))
-                }
-
-                var actual = Path()
-                actual.move(to: points[0])
-                if points.count == 2 {
-                    actual.addLine(to: points[1])
-                } else {
-                    for i in 1..<points.count {
-                        let prev = points[i - 1]
-                        let curr = points[i]
-                        let midX = (prev.x + curr.x) / 2
-                        actual.addCurve(
-                            to: curr,
-                            control1: CGPoint(x: midX, y: prev.y),
-                            control2: CGPoint(x: midX, y: curr.y)
-                        )
+                HStack(spacing: gap) {
+                    if spentWidth > 0 {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(spentColor)
+                            .frame(width: spentWidth)
+                    }
+                    if billsWidth > 0 {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(billsColor)
+                            .frame(width: billsWidth)
                     }
                 }
-
-                let currentCenter = points.last ?? point(day: max(elapsedDays, 1), amount: cumulative)
-
-                // Fill under the curve that fades if far from current
-                var fill = actual
-                fill.addLine(to: point(day: max(elapsedDays, 1), amount: 0))
-                fill.addLine(to: point(day: 0, amount: 0))
-                fill.closeSubpath()
-
-                // Subtle base fill under the curve
-                let baseGradient = Gradient(stops: [
-                    .init(color: tint.opacity(0.08), location: 0.0),
-                    .init(color: tint.opacity(0.02), location: 1.0)
-                ])
-                context.fill(
-                    fill,
-                    with: .linearGradient(
-                        baseGradient,
-                        startPoint: CGPoint(x: 0, y: topInset),
-                        endPoint: CGPoint(x: 0, y: topInset + height)
-                    )
-                )
-
-                // Current day glow that fades if far from current
-                let glowRadius = max(currentCenter.x - horizontalInset, height * 1.25)
-                let fillFadeGradient = Gradient(stops: [
-                    .init(color: tint.opacity(0.46), location: 0.0),
-                    .init(color: tint.opacity(0.28), location: 0.35),
-                    .init(color: tint.opacity(0.10), location: 0.70),
-                    .init(color: tint.opacity(0.0), location: 1.0)
-                ])
-                context.fill(
-                    fill,
-                    with: .radialGradient(
-                        fillFadeGradient,
-                        center: currentCenter,
-                        startRadius: 0,
-                        endRadius: max(glowRadius, 60)
-                    )
-                )
-
-                context.stroke(actual, with: .color(tint), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
-
-                // 4. Current Day Dot & Halo
-                if elapsedDays > 0 {
-                    let dotCenter = currentCenter
-                    let haloRect = CGRect(x: dotCenter.x - 7, y: dotCenter.y - 7, width: 14, height: 14)
-                    context.fill(Path(ellipseIn: haloRect), with: .color(tint.opacity(0.22)))
-                    let dotRect = CGRect(x: dotCenter.x - 4, y: dotCenter.y - 4, width: 8, height: 8)
-                    context.fill(Path(ellipseIn: dotRect), with: .color(tint))
-                }
+                .clipShape(Capsule())
+                .animation(.biloData, value: spentFraction)
+                .animation(.biloData, value: billsFraction)
             }
         }
-        .frame(height: 128)
-        .accessibilityLabel("Budget spending compared with expected pace")
+        .frame(height: 12)
+        .accessibilityLabel("Budget progress showing spent and upcoming bills")
     }
 }
 
