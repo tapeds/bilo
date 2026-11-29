@@ -8,6 +8,7 @@ struct SettingsSheet: View {
     @Query private var preferences: [FinancePreferences]
     @Query private var workspaces: [FinanceWorkspace]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
+    @AppStorage(UpcomingBillsWindow.storageKey) private var upcomingWindowDays: Int = UpcomingBillsWindow.defaultDays
 
     @State private var showingWorkspaceManager = false
     @State private var showingResetAlert = false
@@ -53,6 +54,29 @@ struct SettingsSheet: View {
                         Spacer()
                         Picker("Month starts on", selection: Binding(get: { monthStartDay }, set: updateCycleDay)) {
                             ForEach(1...31, id: \.self) { day in Text("\(day)").tag(day) }
+                        }
+                        .pickerStyle(.menu)
+                        .tint(Palette.system)
+                    }
+                }
+                .padding(14)
+                .biloCard(cornerRadius: 16)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Upcoming bills").font(.cabin(size: 14, weight: .semibold)).foregroundStyle(Palette.muted)
+                    HStack {
+                        Text("Show bills due in").font(.cabin(size: 14, weight: .semibold)).foregroundStyle(Palette.ink)
+                        Spacer()
+                        Picker(
+                            "Show bills due in",
+                            selection: Binding(
+                                get: { UpcomingBillsWindow.normalizedDays(upcomingWindowDays) },
+                                set: { upcomingWindowDays = UpcomingBillsWindow.normalizedDays($0) }
+                            )
+                        ) {
+                            ForEach(UpcomingBillsWindow.presetOptions, id: \.self) { days in
+                                Text("Next \(days) days").tag(days)
+                            }
                         }
                         .pickerStyle(.menu)
                         .tint(Palette.system)

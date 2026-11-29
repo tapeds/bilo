@@ -29,7 +29,7 @@ final class BiloUITests: XCTestCase {
 
         // Switch to Bills
         app.buttons["Bills"].tap()
-        XCTAssertTrue(app.staticTexts["Next 30 days"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Next 7 days"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Coming up"].exists)
 
         // Switch to Accounts
@@ -158,7 +158,7 @@ final class BiloUITests: XCTestCase {
 
         // Check Bills tab
         app.buttons["Bills"].tap()
-        XCTAssertTrue(app.staticTexts["Next 30 days"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Next 7 days"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == 'Recurring'")).firstMatch.waitForExistence(timeout: 3))
     }
 
@@ -175,6 +175,7 @@ final class BiloUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 3))
         XCTAssertTrue(app.staticTexts["Monthly cycle"].exists)
         XCTAssertTrue(app.staticTexts["Month starts on"].exists)
+        XCTAssertTrue(app.staticTexts["Upcoming bills"].exists)
 
         // Verify Reset all data button exists
         let resetButton = app.buttons["settings.resetAllDataButton"]
@@ -193,10 +194,10 @@ final class BiloUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 3))
 
         // Tap Upcoming card on overview and verify navigation to Bills
-        let upcomingCard = app.staticTexts["Upcoming"]
+        let upcomingCard = app.staticTexts["Upcoming · 7d"]
         if upcomingCard.waitForExistence(timeout: 3) {
             upcomingCard.tap()
-            XCTAssertTrue(app.staticTexts["Next 30 days"].waitForExistence(timeout: 3))
+            XCTAssertTrue(app.staticTexts["Next 7 days"].waitForExistence(timeout: 3))
         }
     }
 

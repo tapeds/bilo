@@ -164,6 +164,7 @@ struct FinanceSyncCoordinator {
             let defaultWs = FinanceWorkspace.makeDefault(currencyCode: "IDR")
             modelContext.insert(defaultWs)
             UserDefaults.standard.set(defaultWs.id.uuidString, forKey: WorkspaceManager.activeWorkspaceKey)
+            UserDefaults.standard.set(UpcomingBillsWindow.defaultDays, forKey: UpcomingBillsWindow.storageKey)
 
             // Reset preferences to default
             let prefs = try modelContext.fetch(FetchDescriptor<FinancePreferences>())

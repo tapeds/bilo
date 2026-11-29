@@ -43,24 +43,36 @@ struct BillsProjectionTests {
         #expect(calendar.component(.day, from: projected) == 5)
     }
 
-    @Test func next30DaysFilterCapturesUpcomingBills() {
+    @Test func upcomingWindowDefault7DaysUsesExactCalendarBoundary() {
+        let today = date(2025, 4, 1) // Tuesday
+
+        let yesterday = FinanceBill(title: "Past", amount: 10_000, dueDate: date(2025, 3, 31))
+        let dueToday = FinanceBill(title: "Today", amount: 20_000, dueDate: date(2025, 4, 1))
+        let dueIn6Days = FinanceBill(title: "Day 6", amount: 30_000, dueDate: date(2025, 4, 7))
+        let dueIn7Days = FinanceBill(title: "Day 7", amount: 40_000, dueDate: date(2025, 4, 8))
+        let dueIn20Days = FinanceBill(title: "Day 20", amount: 50_000, dueDate: date(2025, 4, 21))
+
+        let allBills = [dueIn20Days, dueIn7Days, dueIn6Days, dueToday, yesterday]
+        let next7 = UpcomingBillsWindow.filter(allBills, days: 7, relativeTo: today, calendar: calendar)
+
+        #expect(next7.map(\.title) == ["Today", "Day 6"])
+
+        let next30 = UpcomingBillsWindow.filter(allBills, days: 30, relativeTo: today, calendar: calendar)
+        #expect(next30.map(\.title) == ["Today", "Day 6", "Day 7", "Day 20"])
+    }
+
+    @Test func earliestUpcomingFallsBackBeyondWindow() {
         let today = date(2025, 4, 1)
-        let end = calendar.date(byAdding: .day, value: 30, to: today)!
+        let yesterday = FinanceBill(title: "Past", amount: 10_000, dueDate: date(2025, 3, 31))
+        let dueIn12Days = FinanceBill(title: "Rent", amount: 2_000_000, dueDate: date(2025, 4, 13))
+        let dueIn20Days = FinanceBill(title: "Wifi", amount: 300_000, dueDate: date(2025, 4, 21))
 
-        let dueTomorrow = date(2025, 4, 2)
-        let dueIn20Days = date(2025, 4, 21)
-        let dueIn40Days = date(2025, 5, 11)
-        let dueYesterday = date(2025, 3, 31)
+        let allBills = [dueIn20Days, yesterday, dueIn12Days]
+        let within7 = UpcomingBillsWindow.filter(allBills, days: 7, relativeTo: today, calendar: calendar)
+        let earliest = within7.first ?? UpcomingBillsWindow.earliestUpcoming(from: allBills, relativeTo: today, calendar: calendar)
 
-        let isIncludedTomorrow = dueTomorrow >= today && dueTomorrow < end
-        let isIncluded20Days = dueIn20Days >= today && dueIn20Days < end
-        let isIncluded40Days = dueIn40Days >= today && dueIn40Days < end
-        let isIncludedYesterday = dueYesterday >= today && dueYesterday < end
-
-        #expect(isIncludedTomorrow)
-        #expect(isIncluded20Days)
-        #expect(!isIncluded40Days)
-        #expect(!isIncludedYesterday)
+        #expect(within7.isEmpty)
+        #expect(earliest?.title == "Rent")
     }
 
     @Test func subtextIsOnlyPresentForRecurringBills() {

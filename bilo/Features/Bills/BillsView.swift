@@ -12,6 +12,11 @@ struct BillsView: View {
     @Query private var savedCategories: [FinanceCategory]
     @Query private var workspaces: [FinanceWorkspace]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
+    @AppStorage(UpcomingBillsWindow.storageKey) private var upcomingWindowDays: Int = UpcomingBillsWindow.defaultDays
+
+    private var activeUpcomingDays: Int {
+        UpcomingBillsWindow.normalizedDays(upcomingWindowDays)
+    }
 
     private var activeWorkspace: FinanceWorkspace? {
         WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
@@ -68,14 +73,8 @@ struct BillsView: View {
         }
     }
 
-    private var next30DaysBills: [FinanceBill] {
-        let calendar = Calendar.current
-        let start = calendar.startOfDay(for: .now)
-        let end = calendar.date(byAdding: .day, value: 35, to: start) ?? start
-        return scopedBills.filter { bill in
-            let due = calendar.startOfDay(for: bill.dueDate)
-            return due >= start && due <= end
-        }.sorted { $0.dueDate < $1.dueDate }
+    private var upcomingBills: [FinanceBill] {
+        UpcomingBillsWindow.filter(scopedBills, days: activeUpcomingDays)
     }
 
     private var selectedDayBills: [FinanceBill] {
@@ -100,7 +99,7 @@ struct BillsView: View {
     }
 
     var body: some View {
-        let upcoming = next30DaysBills
+        let upcoming = upcomingBills
         VStack(alignment: .leading, spacing: 20) {
             calendarCard
             nextDueSummary(upcoming)
@@ -203,18 +202,18 @@ struct BillsView: View {
     private func nextDueSummary(_ upcoming: [FinanceBill]) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Next 30 days").font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
+                Text("Next \(activeUpcomingDays) days").font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
                 Text("\(upcoming.count) bills due")
                     .font(.cabin(size: 12, weight: .medium))
                     .foregroundStyle(Palette.muted)
                     .contentTransition(.numericText())
             }
             Spacer()
-            let totalNext30 = upcoming.reduce(0) { $0 + $1.amount }
-            Text(totalNext30, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
+            let totalUpcoming = upcoming.reduce(0) { $0 + $1.amount }
+            Text(totalUpcoming, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
                 .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
                 .contentTransition(.numericText())
-                .animation(.biloData, value: totalNext30)
+                .animation(.biloData, value: totalUpcoming)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .biloCard(cornerRadius: 18)

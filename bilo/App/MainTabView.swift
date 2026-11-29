@@ -21,6 +21,7 @@ struct MainTabView: View {
     @State private var showingAddAccount = false
     @Query(sort: \FinanceWorkspace.createdAt) private var allWorkspaces: [FinanceWorkspace]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
+    @AppStorage(UpcomingBillsWindow.storageKey) private var upcomingWindowDays: Int = UpcomingBillsWindow.defaultDays
     @State private var showingSettings = false
     @State private var showingBudgets = false
     @State private var editingAccount: AccountBalanceTarget?
@@ -413,12 +414,10 @@ struct MainTabView: View {
             topItems.sort { $0.amount > $1.amount }
         }
 
-        let endBills = calendar.date(byAdding: .day, value: 35, to: today) ?? today
-        let next30Bills = wsBills.filter { bill in
-            let due = calendar.startOfDay(for: bill.dueDate)
-            return due >= today && due <= endBills
-        }.sorted { $0.dueDate < $1.dueDate }
-        let upcomingTotal = next30Bills.reduce(0) { $0 + $1.amount }
+        let activeUpcomingDays = UpcomingBillsWindow.normalizedDays(upcomingWindowDays)
+        let upcomingBills = UpcomingBillsWindow.filter(wsBills, days: activeUpcomingDays, relativeTo: today, calendar: calendar)
+        let upcomingTotal = upcomingBills.reduce(0) { $0 + $1.amount }
+        let earliestBill = upcomingBills.first ?? UpcomingBillsWindow.earliestUpcoming(from: wsBills, relativeTo: today, calendar: calendar)
 
         return VStack(spacing: 12) {
             HStack(spacing: 12) {
@@ -439,9 +438,10 @@ struct MainTabView: View {
                 } label: {
                     UpcomingBillsBentoCard(
                         totalDue: upcomingTotal,
-                        billCount: next30Bills.count,
-                        earliestBill: next30Bills.first,
-                        currencyCode: code
+                        billCount: upcomingBills.count,
+                        earliestBill: earliestBill,
+                        currencyCode: code,
+                        windowDays: activeUpcomingDays
                     )
                 }
                 .buttonStyle(.biloSpring(scale: 0.98))

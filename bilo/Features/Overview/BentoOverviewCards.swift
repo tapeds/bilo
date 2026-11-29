@@ -272,6 +272,7 @@ struct UpcomingBillsBentoCard: View {
     let billCount: Int
     let earliestBill: FinanceBill?
     let currencyCode: String
+    var windowDays: Int = UpcomingBillsWindow.defaultDays
 
     private func formatDueDate(_ date: Date) -> String {
         let calendar = Calendar.current
@@ -293,7 +294,7 @@ struct UpcomingBillsBentoCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 HStack(spacing: 5) {
-                    Text("Upcoming")
+                    Text("Upcoming · \(windowDays)d")
                         .font(.cabin(size: 13, weight: .semibold))
                         .foregroundStyle(Palette.muted)
                 }
