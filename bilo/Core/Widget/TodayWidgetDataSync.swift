@@ -67,6 +67,7 @@ extension TodayWidgetDataManager {
         categories: [FinanceCategory],
         bills: [FinanceBill] = [],
         preferences: FinancePreferences?,
+        cycleRule: CycleRule? = nil,
         currencyOverride: String? = nil,
         workspaceColorName: String? = nil,
         workspaceId: UUID? = nil,
@@ -75,16 +76,22 @@ extension TodayWidgetDataManager {
         shifts: [BudgetShift] = []
     ) {
         let today = calendar.startOfDay(for: referenceDate)
-        let startDay = preferences?.cycleStartDay ?? 1
+        let resolvedRule = cycleRule ?? CycleRule(startDay: preferences?.cycleStartDay ?? 1)
         let currencyCode = currencyOverride ?? preferences?.currencyCode ?? "IDR"
 
         // Cycle calculations for Safe-to-Spend
-        let cycleStart = FinanceMonthCycle.start(containing: referenceDate, startDay: startDay, calendar: calendar)
-        let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, startDay: startDay, calendar: calendar)
+        let cycleStart = FinanceMonthCycle.start(containing: referenceDate, rule: resolvedRule, calendar: calendar)
+        let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, rule: resolvedRule, calendar: calendar)
         let daysRemaining = max(calendar.dateComponents([.day], from: today, to: nextCycle).day ?? 1, 1)
 
         let catBudget: (FinanceCategory) -> Int = { cat in
-            BudgetShiftCalculator.effectiveBudget(for: cat, shifts: shifts, cycleStartDate: cycleStart, calendar: calendar)
+            BudgetShiftCalculator.effectiveBudget(
+                for: cat,
+                shifts: shifts,
+                cycleStartDate: cycleStart,
+                cycleEndDate: nextCycle,
+                calendar: calendar
+            )
         }
 
         var todayExpenses = 0.0
@@ -188,7 +195,9 @@ extension TodayWidgetDataManager {
             workspaceId: workspaceId,
             totalBudget: effectiveBudget,
             cycleExpenses: effectiveBaselineExpenses,
-            cycleStartDay: startDay,
+            cycleStartDay: resolvedRule.startDay,
+            cycleWeekendRule: resolvedRule.weekendRule,
+            cycleOverrides: resolvedRule.overrides.isEmpty ? nil : resolvedRule.overrides,
             upcomingDailyExpenses: upcomingDailyExpenses,
             upcomingDailyBills: upcomingDailyBills,
             trackedCategories: trackedCategorySpends
@@ -215,11 +224,15 @@ extension TodayWidgetDataManager {
         let allShifts = (try? context.fetch(FetchDescriptor<BudgetShift>())) ?? []
         let shifts = allShifts.filter { activeWs?.matches(workspaceId: $0.workspaceId) ?? true }
 
+        let fallbackStartDay = preferences?.cycleStartDay ?? 1
+        let cycleRule = activeWs?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+
         update(
             transactions: transactions,
             categories: categories,
             bills: bills,
             preferences: preferences,
+            cycleRule: cycleRule,
             currencyOverride: activeWs?.currencyCode,
             workspaceColorName: activeWs?.colorName,
             workspaceId: activeWs?.id,

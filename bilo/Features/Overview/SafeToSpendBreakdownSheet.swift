@@ -128,10 +128,6 @@ struct SafeToSpendBreakdownSheet: View {
                         .font(.cabin(size: 12, weight: .semibold))
                 }
                 .foregroundStyle(Palette.accent)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background(Palette.accent.opacity(0.12))
-                .clipShape(Capsule())
             }
 
             Divider()

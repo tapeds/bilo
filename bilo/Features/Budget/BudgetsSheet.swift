@@ -32,17 +32,20 @@ struct BudgetsSheet: View {
         bills.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
     }
 
-    private var startDay: Int { preferences.first?.cycleStartDay ?? 1 }
+    private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
+    private var cycleRule: CycleRule {
+        targetWorkspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+    }
     private var currencyCode: String {
         targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
     }
 
     private var cycleStart: Date {
-        FinanceMonthCycle.start(containing: .now, startDay: startDay)
+        FinanceMonthCycle.start(containing: .now, rule: cycleRule)
     }
 
     private var nextCycle: Date {
-        FinanceMonthCycle.nextStart(after: cycleStart, startDay: startDay)
+        FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule)
     }
 
     private var cycleExpenses: [FinanceTransaction] {
@@ -74,11 +77,13 @@ struct BudgetsSheet: View {
         let map = spentByCategory
         let calendar = Calendar.current
         let start = cycleStart
+        let end = nextCycle
         return scopedCategories.filter { category in
             let effective = BudgetShiftCalculator.effectiveBudget(
                 for: category,
                 shifts: budgetShifts,
                 cycleStartDate: start,
+                cycleEndDate: end,
                 calendar: calendar
             )
             return effective > 0 && (map[category.name] ?? 0) > effective
@@ -165,7 +170,7 @@ struct BudgetsSheet: View {
     private var cycleSummaryCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(FinanceMonthCycle.title(for: cycleStart, startDay: startDay))
+                Text(FinanceMonthCycle.title(for: cycleStart, rule: cycleRule))
                     .font(.cabin(size: 13, weight: .medium))
                     .foregroundStyle(Palette.muted)
                 Spacer()

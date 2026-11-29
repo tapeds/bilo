@@ -36,6 +36,7 @@ struct ActivityView: View {
     @Environment(\.modelContext) private var modelContext
     @State private var cycleDate = Date.now
     @State private var showingDatePicker = false
+    @State private var adjustingCycleMonth: CycleMonth?
     @State private var selectedCycleYear = Calendar.current.component(.year, from: .now)
     @State private var selectedCycleMonth = Calendar.current.component(.month, from: .now)
     @State private var categoryFilter = "All categories"
@@ -60,17 +61,24 @@ struct ActivityView: View {
         savedCategories.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
     }
 
-    private var monthStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
+    private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
+    private var cycleRule: CycleRule {
+        activeWorkspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+    }
     private var currencyCode: String {
         activeWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
     }
 
+    private var currentCycleMonth: CycleMonth {
+        FinanceMonthCycle.cycleMonth(containing: cycleDate, rule: cycleRule)
+    }
+
     private var cycleStart: Date {
-        FinanceMonthCycle.start(containing: cycleDate, startDay: monthStartDay)
+        FinanceMonthCycle.startDate(for: currentCycleMonth, rule: cycleRule)
     }
 
     private var nextCycle: Date {
-        FinanceMonthCycle.nextStart(after: cycleStart, startDay: monthStartDay)
+        FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule)
     }
 
     private var entries: [ActivityEntry] {
@@ -118,10 +126,10 @@ struct ActivityView: View {
             if let split = linkedSplit, kind == .expense {
                 splitIsSettled = split.isFullySettled
                 if split.isFullySettled {
-                    splitBadgeText = "Split · Settled"
+                    splitBadgeText = "Settled"
                 } else {
                     let pending = split.unsettledParticipantCount
-                    splitBadgeText = "Split · \(pending) unpaid"
+                    splitBadgeText = "\(pending) unpaid"
                 }
             } else {
                 splitBadgeText = nil
@@ -191,8 +199,6 @@ struct ActivityView: View {
                                     .font(.cabin(size: 14, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
                                     .contentTransition(.numericText())
-                                    .padding(.horizontal, 10).padding(.vertical, 6)
-                                    .background(Palette.line, in: Capsule())
                             }
                             .padding(.bottom, 5)
                             ForEach(group.entries) { entry in
@@ -243,12 +249,32 @@ struct ActivityView: View {
                     Picker("Activity month cycle", selection: $selectedCycleMonth) {
                         ForEach(1...12, id: \.self) { month in
                             let date = cycleStart(year: selectedCycleYear, month: month)
-                            Text(FinanceMonthCycle.title(for: date, startDay: monthStartDay))
+                            Text(FinanceMonthCycle.title(for: date, rule: cycleRule))
                                 .tag(month)
                         }
                     }
                     .pickerStyle(.wheel)
                     .labelsHidden()
+
+                    if activeWorkspace != nil {
+                        let targetMonth = CycleMonth(year: selectedCycleYear, month: selectedCycleMonth)
+                        Button {
+                            showingDatePicker = false
+                            adjustingCycleMonth = targetMonth
+                        } label: {
+                            Label(
+                                cycleRule.hasOverride(for: targetMonth) ? "Edit custom start date" : "Adjust start date for this cycle",
+                                systemImage: "calendar.badge.clock"
+                            )
+                            .font(.cabin(size: 14, weight: .semibold))
+                            .foregroundStyle(Palette.system)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(Palette.accent.opacity(0.22), in: Capsule())
+                        }
+                        .buttonStyle(.biloSpring(scale: 0.96))
+                        .accessibilityIdentifier("activity.adjustCycleStartButton")
+                    }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Palette.paper)
@@ -268,8 +294,17 @@ struct ActivityView: View {
                     }
                 }
             }
-            .presentationDetents([.height(300)])
+            .presentationDetents([.height(360)])
             .presentationDragIndicator(.visible)
+        }
+        .sheet(item: $adjustingCycleMonth) { cm in
+            if let workspace = activeWorkspace {
+                AdjustCycleDateSheet(
+                    workspace: workspace,
+                    cycleMonth: cm,
+                    fallbackStartDay: fallbackStartDay
+                )
+            }
         }
         .sheet(item: $editingTransaction) { tx in
             TransactionEditorSheet(transaction: tx)
@@ -295,24 +330,31 @@ struct ActivityView: View {
             Spacer(minLength: 8)
 
             Button {
-                selectedCycleYear = Calendar.current.component(.year, from: .now)
-                selectedCycleMonth = Calendar.current.component(.month, from: .now)
+                selectedCycleYear = currentCycleMonth.year
+                selectedCycleMonth = currentCycleMonth.month
                 showingDatePicker = true
             } label: {
-                Text(compactCycleTitle)
-                    .font(.cabin(size: 13, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .foregroundStyle(Palette.ink)
-                    .contentTransition(.numericText())
-                    .animation(.biloSelection, value: compactCycleTitle)
-                    .padding(.horizontal, 14)
-                    .frame(height: 38)
-                    .biloCard(cornerRadius: 19, strokeOpacity: 0.18)
+                HStack(spacing: 5) {
+                    Text(compactCycleTitle)
+                        .font(.cabin(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(Palette.ink)
+                        .contentTransition(.numericText())
+                        .animation(.biloSelection, value: compactCycleTitle)
+                    if cycleRule.hasOverride(for: currentCycleMonth) {
+                        Circle()
+                            .fill(Palette.system)
+                            .frame(width: 5, height: 5)
+                    }
+                }
+                .padding(.horizontal, 14)
+                .frame(height: 38)
+                .biloCard(cornerRadius: 19, strokeOpacity: 0.18)
             }
             .buttonStyle(.biloSpring(scale: 0.96))
             .frame(height: 38)
-            .accessibilityLabel("Choose activity month cycle. Current cycle: \(FinanceMonthCycle.title(for: cycleStart, startDay: monthStartDay, includeYear: true))")
+            .accessibilityLabel("Choose activity month cycle. Current cycle: \(FinanceMonthCycle.title(for: cycleStart, rule: cycleRule, includeYear: true))")
             .accessibilityIdentifier("activity.datePicker")
 
             Spacer(minLength: 8)
@@ -332,7 +374,7 @@ struct ActivityView: View {
     }
 
     private var compactCycleTitle: String {
-        let end = FinanceMonthCycle.end(after: cycleStart, startDay: monthStartDay)
+        let end = FinanceMonthCycle.end(after: cycleStart, rule: cycleRule)
         let startDate = cycleStart.formatted(.dateTime.month(.abbreviated).day())
         let endDate = end.formatted(.dateTime.month(.abbreviated).day())
         let startYear = Calendar.current.component(.year, from: cycleStart)
@@ -384,19 +426,13 @@ struct ActivityView: View {
 
     private func shiftMonth(_ offset: Int) {
         withAnimation(.biloSelection) {
-            cycleDate = Calendar.current.date(byAdding: .month, value: offset, to: cycleStart) ?? cycleDate
+            let target = currentCycleMonth.offset(by: offset)
+            cycleDate = FinanceMonthCycle.startDate(for: target, rule: cycleRule)
         }
     }
 
     private func cycleStart(year: Int, month: Int) -> Date {
-        var calendar = Calendar.current
-        calendar.timeZone = .current
-        let monthComponents = DateComponents(year: year, month: month, day: 1)
-        guard let monthDate = calendar.date(from: monthComponents) else { return cycleDate }
-        let dayRange = calendar.range(of: .day, in: .month, for: monthDate)
-        var startComponents = monthComponents
-        startComponents.day = min(monthStartDay, dayRange?.count ?? 28)
-        return calendar.date(from: startComponents) ?? monthDate
+        FinanceMonthCycle.startDate(for: CycleMonth(year: year, month: month), rule: cycleRule)
     }
 }
 
@@ -447,21 +483,26 @@ private struct ActivityEntryRow: View {
             }
 
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    Text(entry.title).font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
-                    if let badge = entry.splitBadgeText {
-                        Text(badge)
-                            .font(.cabin(size: 10, weight: .bold))
-                            .foregroundStyle(entry.splitIsSettled ? Palette.green : Palette.yellow)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background((entry.splitIsSettled ? Palette.green : Palette.yellow).opacity(0.16), in: Capsule())
-                    }
-                }
+                Text(entry.title).font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
                 let subtitle = entry.category.isEmpty
                     ? entry.account
                     : (entry.account.isEmpty ? entry.category : "\(entry.category) · \(entry.account)")
-                Text(subtitle).font(.cabin(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
+                HStack(spacing: 4) {
+                    if !subtitle.isEmpty {
+                        Text(subtitle)
+                            .foregroundStyle(Palette.muted)
+                    }
+                    if let status = entry.splitBadgeText {
+                        if !subtitle.isEmpty {
+                            Text("·")
+                                .foregroundStyle(Palette.muted)
+                        }
+                        Text(status)
+                            .foregroundStyle(entry.splitIsSettled ? Palette.green : Palette.yellow)
+                    }
+                }
+                .font(.cabin(size: 13, weight: .medium))
+                .lineLimit(1)
             }
             Spacer(minLength: 5)
             VStack(alignment: .trailing, spacing: 2) {

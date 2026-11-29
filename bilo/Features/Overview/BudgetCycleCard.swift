@@ -9,6 +9,7 @@ struct BudgetCycleCard: View {
     @Query private var budgetShifts: [BudgetShift]
     @Query private var workspaces: [FinanceWorkspace]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
+    @State private var showingAdjustCycleSheet = false
 
     private var activeWorkspace: FinanceWorkspace? {
         WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
@@ -26,13 +27,17 @@ struct BudgetCycleCard: View {
         bills.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
     }
 
-    private var startDay: Int { preferences.first?.cycleStartDay ?? 1 }
+    private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
+    private var cycleRule: CycleRule {
+        activeWorkspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+    }
     private var currencyCode: String {
         activeWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
     }
     private var budgetLimit: Int { scopedCategories.reduce(0) { $0 + $1.budget } }
-    private var cycleStart: Date { FinanceMonthCycle.start(containing: .now, startDay: startDay) }
-    private var nextCycle: Date { FinanceMonthCycle.nextStart(after: cycleStart, startDay: startDay) }
+    private var currentCycleMonth: CycleMonth { FinanceMonthCycle.cycleMonth(containing: .now, rule: cycleRule) }
+    private var cycleStart: Date { FinanceMonthCycle.startDate(for: currentCycleMonth, rule: cycleRule) }
+    private var nextCycle: Date { FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule) }
     private var cycleLength: Int {
         max(Calendar.current.dateComponents([.day], from: cycleStart, to: nextCycle).day ?? 30, 1)
     }
@@ -65,6 +70,7 @@ struct BudgetCycleCard: View {
     private var categoryBudgetStats: (active: Int, over: Int) {
         let calendar = Calendar.current
         let start = cycleStart
+        let end = nextCycle
         let spentByCategory = Dictionary(grouping: cycleExpenses, by: \.categoryName)
             .mapValues { Int($0.reduce(0.0) { $0 + $1.effectivePersonalAmount }.rounded()) }
         var active = 0
@@ -74,6 +80,7 @@ struct BudgetCycleCard: View {
                 for: category,
                 shifts: budgetShifts,
                 cycleStartDate: start,
+                cycleEndDate: end,
                 calendar: calendar
             )
             guard effective > 0 else { continue }
@@ -214,8 +221,28 @@ struct BudgetCycleCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text(FinanceMonthCycle.title(for: cycleStart, startDay: startDay))
-                    .font(.cabin(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
+                if activeWorkspace != nil {
+                    Button {
+                        showingAdjustCycleSheet = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Text(FinanceMonthCycle.title(for: cycleStart, rule: cycleRule))
+                                .font(.cabin(size: 13, weight: .medium))
+                                .foregroundStyle(Palette.muted)
+                            if cycleRule.hasOverride(for: currentCycleMonth) {
+                                Circle()
+                                    .fill(Palette.system)
+                                    .frame(width: 5, height: 5)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Adjust current cycle start date")
+                    .accessibilityIdentifier("overview.adjustCycleButton")
+                } else {
+                    Text(FinanceMonthCycle.title(for: cycleStart, rule: cycleRule))
+                        .font(.cabin(size: 13, weight: .medium)).foregroundStyle(Palette.muted)
+                }
                 Spacer()
                 Text(headerBadgeText)
                     .font(.cabin(size: 12, weight: .medium))
@@ -306,6 +333,15 @@ struct BudgetCycleCard: View {
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .biloCard(cornerRadius: 22)
+        .sheet(isPresented: $showingAdjustCycleSheet) {
+            if let workspace = activeWorkspace {
+                AdjustCycleDateSheet(
+                    workspace: workspace,
+                    cycleMonth: currentCycleMonth,
+                    fallbackStartDay: fallbackStartDay
+                )
+            }
+        }
     }
 
     private var metricDivider: some View {

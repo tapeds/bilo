@@ -766,9 +766,10 @@ struct AddTransactionSheet: View {
 
         // Check for monthly overspend if it's an Expense
         if kind == "Expense", let targetCat = scopedFinanceCategories.first(where: { $0.name == categoryToSave }), targetCat.budget > 0 {
-            let startDay = preferences.first?.cycleStartDay ?? 1
-            let cycleStart = FinanceMonthCycle.start(containing: date, startDay: startDay)
-            let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, startDay: startDay)
+            let fallbackStartDay = preferences.first?.cycleStartDay ?? 1
+            let rule = targetWorkspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+            let cycleStart = FinanceMonthCycle.start(containing: date, rule: rule)
+            let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, rule: rule)
 
             var cycleSpent = 0.0
             for tx in transactions where tx.isRegularExpense && tx.categoryName == categoryToSave && tx.date >= cycleStart && tx.date < nextCycle {
@@ -778,7 +779,8 @@ struct AddTransactionSheet: View {
             let effectiveBudget = BudgetShiftCalculator.effectiveBudget(
                 for: targetCat,
                 shifts: budgetShifts,
-                cycleStartDate: cycleStart
+                cycleStartDate: cycleStart,
+                cycleEndDate: nextCycle
             )
 
             let personalImpact = splitDraft.isActive
@@ -794,7 +796,8 @@ struct AddTransactionSheet: View {
                     let otherEffective = BudgetShiftCalculator.effectiveBudget(
                         for: other,
                         shifts: budgetShifts,
-                        cycleStartDate: cycleStart
+                        cycleStartDate: cycleStart,
+                        cycleEndDate: nextCycle
                     )
                     var otherSpent = 0.0
                     for tx in transactions where tx.isRegularExpense && tx.categoryName == other.name && tx.date >= cycleStart && tx.date < nextCycle {

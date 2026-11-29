@@ -121,21 +121,9 @@ struct ManageWorkspacesSheet: View {
                         .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
 
                     VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 6) {
-                            Text(workspace.name)
-                                .font(.cabin(size: 16, weight: .semibold))
-                                .foregroundStyle(Palette.ink)
-
-                            if workspace.isDefault {
-                                Text("DEFAULT")
-                                    .font(.cabin(size: 9, weight: .heavy))
-                                    .tracking(0.6)
-                                    .foregroundStyle(Palette.system)
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 2)
-                                    .background(Palette.system.opacity(0.15), in: Capsule())
-                            }
-                        }
+                        Text(workspace.name)
+                            .font(.cabin(size: 16, weight: .semibold))
+                            .foregroundStyle(Palette.ink)
                     }
                 }
             }

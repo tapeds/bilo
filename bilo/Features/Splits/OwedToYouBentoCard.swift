@@ -26,9 +26,6 @@ struct OwedToYouBentoCard: View {
                     Text("\(unsettledSplitCount) \(unsettledSplitCount == 1 ? "split" : "splits")")
                         .font(.cabin(size: 12, weight: .semibold))
                         .foregroundStyle(Palette.yellow)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Palette.yellow.opacity(0.14), in: Capsule())
                 } else {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 12, weight: .bold))

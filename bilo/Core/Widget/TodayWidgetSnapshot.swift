@@ -28,6 +28,8 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
     public var totalBudget: Int?
     public var cycleExpenses: Int?
     public var cycleStartDay: Int?
+    public var cycleWeekendRule: CycleWeekendRule?
+    public var cycleOverrides: [String: String]?
     public var upcomingDailyExpenses: [String: Double]?
     public var upcomingDailyBills: [String: Double]?
     public var trackedCategories: [TodayCategorySpend]?
@@ -42,6 +44,8 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
         totalBudget: Int? = nil,
         cycleExpenses: Int? = nil,
         cycleStartDay: Int? = nil,
+        cycleWeekendRule: CycleWeekendRule? = nil,
+        cycleOverrides: [String: String]? = nil,
         upcomingDailyExpenses: [String: Double]? = nil,
         upcomingDailyBills: [String: Double]? = nil,
         trackedCategories: [TodayCategorySpend]? = nil
@@ -55,6 +59,8 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
         self.totalBudget = totalBudget
         self.cycleExpenses = cycleExpenses
         self.cycleStartDay = cycleStartDay
+        self.cycleWeekendRule = cycleWeekendRule
+        self.cycleOverrides = cycleOverrides
         self.upcomingDailyExpenses = upcomingDailyExpenses
         self.upcomingDailyBills = upcomingDailyBills
         self.trackedCategories = trackedCategories
@@ -88,9 +94,14 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
         var isSameCycle = true
 
         if let totalBudget, let cycleExpenses, let cycleStartDay {
-            let snapshotCycleStart = FinanceMonthCycle.start(containing: snapshotDay, startDay: cycleStartDay, calendar: calendar)
-            let targetCycleStart = FinanceMonthCycle.start(containing: targetDay, startDay: cycleStartDay, calendar: calendar)
-            let targetNextCycle = FinanceMonthCycle.nextStart(after: targetCycleStart, startDay: cycleStartDay, calendar: calendar)
+            let rule = CycleRule(
+                startDay: cycleStartDay,
+                weekendRule: cycleWeekendRule ?? .none,
+                overrides: cycleOverrides ?? [:]
+            )
+            let snapshotCycleStart = FinanceMonthCycle.start(containing: snapshotDay, rule: rule, calendar: calendar)
+            let targetCycleStart = FinanceMonthCycle.start(containing: targetDay, rule: rule, calendar: calendar)
+            let targetNextCycle = FinanceMonthCycle.nextStart(after: targetCycleStart, rule: rule, calendar: calendar)
             let daysRemaining = max(calendar.dateComponents([.day], from: targetDay, to: targetNextCycle).day ?? 1, 1)
 
             isSameCycle = calendar.isDate(snapshotCycleStart, inSameDayAs: targetCycleStart)
@@ -105,7 +116,7 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
 
             var cursor = calendar.date(byAdding: .day, value: 1, to: snapshotDay) ?? targetDay
             while cursor < targetDay {
-                let cursorCycleStart = FinanceMonthCycle.start(containing: cursor, startDay: cycleStartDay, calendar: calendar)
+                let cursorCycleStart = FinanceMonthCycle.start(containing: cursor, rule: rule, calendar: calendar)
                 let inSameCycleAsTarget = calendar.isDate(cursorCycleStart, inSameDayAs: targetCycleStart)
                 if inSameCycleAsTarget {
                     let key = Self.dayKey(for: cursor, calendar: calendar)
@@ -141,6 +152,8 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
             totalBudget: totalBudget,
             cycleExpenses: resolvedCycleExpenses,
             cycleStartDay: cycleStartDay,
+            cycleWeekendRule: cycleWeekendRule,
+            cycleOverrides: cycleOverrides,
             upcomingDailyExpenses: upcomingDailyExpenses,
             upcomingDailyBills: upcomingDailyBills,
             trackedCategories: isSameCycle ? trackedCategories : nil

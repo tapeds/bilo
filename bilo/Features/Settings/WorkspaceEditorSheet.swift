@@ -90,11 +90,8 @@ struct WorkspaceEditorSheet: View {
                     .font(.cabin(size: 18, weight: .bold))
                     .foregroundStyle(Palette.ink)
                 Text(selectedCurrency)
-                    .font(.cabin(size: 11, weight: .bold))
-                    .foregroundStyle(Palette.paper)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(previewColor, in: Capsule())
+                    .font(.cabin(size: 13, weight: .semibold))
+                    .foregroundStyle(previewColor)
                     .contentTransition(.numericText())
             }
             Spacer()

@@ -30,7 +30,10 @@ struct BillsView: View {
         savedCategories.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
     }
 
-    private var monthStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
+    private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
+    private var cycleRule: CycleRule {
+        activeWorkspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+    }
     private var currencyCode: String {
         activeWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
     }
@@ -51,8 +54,12 @@ struct BillsView: View {
         return calendar
     }
 
+    private var currentCycleMonth: CycleMonth {
+        FinanceMonthCycle.cycleMonth(containing: displayedCycleDate, rule: cycleRule, calendar: mondayCalendar)
+    }
+
     private var cycleStart: Date {
-        FinanceMonthCycle.start(containing: displayedCycleDate, startDay: monthStartDay, calendar: mondayCalendar)
+        FinanceMonthCycle.startDate(for: currentCycleMonth, rule: cycleRule, calendar: mondayCalendar)
     }
 
     private func symbolFor(category: String) -> String {
@@ -87,7 +94,7 @@ struct BillsView: View {
 
     private var calendarDays: [Date?] {
         let calendar = mondayCalendar
-        guard let nextCycle = calendar.date(byAdding: .month, value: 1, to: cycleStart) else { return [] }
+        let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule, calendar: calendar)
         let cycleLength = calendar.dateComponents([.day], from: cycleStart, to: nextCycle).day ?? 0
         let weekday = calendar.component(.weekday, from: cycleStart)
         let firstWeekday = calendar.firstWeekday
@@ -116,7 +123,7 @@ struct BillsView: View {
     private var calendarCard: some View {
         VStack(spacing: 14) {
             HStack(spacing: 10) {
-                Text(FinanceMonthCycle.title(for: cycleStart, startDay: monthStartDay, calendar: mondayCalendar))
+                Text(FinanceMonthCycle.title(for: cycleStart, rule: cycleRule, calendar: mondayCalendar))
                     .font(.cabin(size: 22, weight: .semibold)).foregroundStyle(Palette.ink)
                     .contentTransition(.numericText())
                     .animation(.biloSelection, value: cycleStart)
@@ -264,7 +271,8 @@ struct BillsView: View {
 
     private func shiftCalendarMonth(_ offset: Int) {
         withAnimation(.biloSelection) {
-            displayedCycleDate = mondayCalendar.date(byAdding: .month, value: offset, to: cycleStart) ?? displayedCycleDate
+            let target = currentCycleMonth.offset(by: offset)
+            displayedCycleDate = FinanceMonthCycle.startDate(for: target, rule: cycleRule, calendar: mondayCalendar)
         }
     }
 }

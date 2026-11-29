@@ -352,7 +352,7 @@ struct MainTabView: View {
             trackedTodaySpentTotal += catSpentToday
             trackedBaselineExpensesTotal += catBaselineExpenses
 
-            let effectiveCatBudget = BudgetShiftCalculator.effectiveBudget(for: cat, shifts: budgetShifts, cycleStartDate: start, calendar: calendar)
+            let effectiveCatBudget = BudgetShiftCalculator.effectiveBudget(for: cat, shifts: budgetShifts, cycleStartDate: start, cycleEndDate: next, calendar: calendar)
             let catBaseline = Int(catBaselineExpenses.rounded())
             let catSafeDaily = max(effectiveCatBudget - catBaseline, 0) / daysLeft
             let catRemaining = max(effectiveCatBudget - Int(catTotalCycleSpent.rounded()), 0)
@@ -377,7 +377,7 @@ struct MainTabView: View {
         let effectiveSpentToday: Int
 
         if !trackedCats.isEmpty {
-            let trackedBudget = trackedCats.reduce(0) { $0 + BudgetShiftCalculator.effectiveBudget(for: $1, shifts: budgetShifts, cycleStartDate: start, calendar: calendar) }
+            let trackedBudget = trackedCats.reduce(0) { $0 + BudgetShiftCalculator.effectiveBudget(for: $1, shifts: budgetShifts, cycleStartDate: start, cycleEndDate: next, calendar: calendar) }
             effectiveTotalBudget = trackedBudget
             let baseline = Int(trackedBaselineExpensesTotal.rounded())
             effectiveSafeDaily = max(trackedBudget - baseline, 0) / daysLeft
@@ -554,12 +554,15 @@ struct MainTabView: View {
     }
 
     private var totalAssets: Int { workspaceAccounts.reduce(0) { $0 + $1.balance } }
-    private var startDay: Int { preferences.first?.cycleStartDay ?? 1 }
+    private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
+    private var cycleRule: CycleRule {
+        activeWorkspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+    }
     private var cycleStart: Date {
-        FinanceMonthCycle.start(containing: .now, startDay: startDay)
+        FinanceMonthCycle.start(containing: .now, rule: cycleRule)
     }
     private var nextCycle: Date {
-        FinanceMonthCycle.nextStart(after: cycleStart, startDay: startDay)
+        FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule)
     }
 
     private var currencyCode: String {

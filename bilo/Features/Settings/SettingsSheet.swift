@@ -23,7 +23,21 @@ struct SettingsSheet: View {
         WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
     }
 
-    private var monthStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
+    private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
+    private var cycleRule: CycleRule {
+        activeWorkspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+    }
+    private var monthStartDay: Int { cycleRule.startDay }
+    private var monthlyCycleSummary: String {
+        var parts = ["Day \(cycleRule.startDay)"]
+        if cycleRule.weekendRule != .none {
+            parts.append(cycleRule.weekendRule.label)
+        }
+        if !cycleRule.overrides.isEmpty {
+            parts.append("\(cycleRule.overrides.count) custom")
+        }
+        return parts.joined(separator: " · ")
+    }
     private var currencyCode: String {
         activeWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
     }
@@ -47,20 +61,43 @@ struct SettingsSheet: View {
                 .buttonStyle(.biloSpring(scale: 0.98))
 
                 currencyPickerSection
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Monthly cycle").font(.cabin(size: 14, weight: .semibold)).foregroundStyle(Palette.muted)
-                    HStack {
-                        Text("Month starts on").font(.cabin(size: 14, weight: .semibold)).foregroundStyle(Palette.ink)
-                        Spacer()
-                        Picker("Month starts on", selection: Binding(get: { monthStartDay }, set: updateCycleDay)) {
-                            ForEach(1...31, id: \.self) { day in Text("\(day)").tag(day) }
+
+                if let active = activeWorkspace {
+                    NavigationLink {
+                        MonthlyCycleSettingsView(workspace: active)
+                    } label: {
+                        HStack(spacing: 13) {
+                            Image(systemName: "calendar")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(Palette.system)
+                                .frame(width: 36, height: 36)
+                                .background(Palette.accent.opacity(0.24), in: RoundedRectangle(cornerRadius: 12))
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Monthly cycle")
+                                    .font(.cabin(size: 15, weight: .semibold))
+                                    .foregroundStyle(Palette.ink)
+                                HStack(spacing: 4) {
+                                    Text(monthlyCycleSummary)
+                                        .font(.cabin(size: 12, weight: .semibold))
+                                        .foregroundStyle(Palette.system)
+                                        .lineLimit(1)
+                                    Text("· \(active.name)")
+                                        .font(.cabin(size: 12, weight: .medium))
+                                        .foregroundStyle(Palette.muted)
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(Palette.muted)
                         }
-                        .pickerStyle(.menu)
-                        .tint(Palette.system)
+                        .padding(13)
+                        .biloCard(cornerRadius: 16)
                     }
+                    .buttonStyle(.biloSpring(scale: 0.98))
+                    .accessibilityIdentifier("settings.monthlyCycleButton")
                 }
-                .padding(14)
-                .biloCard(cornerRadius: 16)
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Upcoming bills").font(.cabin(size: 14, weight: .semibold)).foregroundStyle(Palette.muted)
@@ -260,15 +297,6 @@ struct SettingsSheet: View {
             modelContext.insert(FinancePreferences(cycleStartDay: monthStartDay, currencyCode: code))
         }
 
-        FinanceSyncCoordinator.saveAndSync(modelContext)
-    }
-
-    private func updateCycleDay(_ day: Int) {
-        if let preference = preferences.first {
-            preference.cycleStartDay = day
-        } else {
-            modelContext.insert(FinancePreferences(cycleStartDay: day))
-        }
         FinanceSyncCoordinator.saveAndSync(modelContext)
     }
 

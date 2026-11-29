@@ -198,29 +198,17 @@ struct CoverOverspendSheet: View {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.system(size: 11, weight: .semibold))
                         Text("Fully covered")
-                            .font(.cabin(size: 11, weight: .bold))
+                            .font(.cabin(size: 12, weight: .semibold))
                     }
                     .foregroundStyle(Palette.green)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background(Palette.green.opacity(0.14))
-                    .clipShape(Capsule())
                 } else if totalAllocated > 0 {
                     Text("\(formatCompact(remainingDeficit)) uncovered")
-                        .font(.cabin(size: 11, weight: .semibold))
+                        .font(.cabin(size: 12, weight: .semibold))
                         .foregroundStyle(Palette.yellow)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Palette.yellow.opacity(0.14))
-                        .clipShape(Capsule())
                 } else {
                     Text("Not covered")
-                        .font(.cabin(size: 11, weight: .semibold))
+                        .font(.cabin(size: 12, weight: .semibold))
                         .foregroundStyle(Palette.coral)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Palette.coral.opacity(0.14))
-                        .clipShape(Capsule())
                 }
             }
 
