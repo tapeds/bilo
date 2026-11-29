@@ -3,9 +3,15 @@ import SwiftData
 
 private enum ActivityKind: Equatable {
     case expense
+    case creditCharge
+    case creditPayment
     case income
     case transfer
     case reimbursement
+
+    var countsTowardCashSpent: Bool {
+        self == .expense || self == .creditPayment
+    }
 }
 
 private struct ActivityEntry: Identifiable {
@@ -24,6 +30,7 @@ private struct ActivityEntry: Identifiable {
     let isSplit: Bool
     let splitBadgeText: String?
     let splitIsSettled: Bool
+    let creditTagText: String?
 }
 
 private struct ActivityDayGroup: Identifiable {
@@ -93,7 +100,8 @@ struct ActivityView: View {
             case "Income": .income
             case "Transfer": .transfer
             case "Reimbursement": .reimbursement
-            default: .expense
+            case "CreditPayment": .creditPayment
+            default: transaction.isCreditCharge ? .creditCharge : .expense
             }
             let category = categoriesByName[transaction.categoryName]
 
@@ -113,17 +121,28 @@ struct ActivityView: View {
                 symbol = "person.2.fill"
                 tint = Palette.green
                 displayCategory = "Reimbursement"
+            } else if kind == .creditPayment {
+                symbol = "creditcard.fill"
+                tint = Palette.accent
+                displayCategory = "Credit payment"
             } else {
                 symbol = category?.icon ?? "tag.fill"
                 tint = CategoryStyle.color(named: category?.colorName, categoryName: transaction.categoryName)
                 displayCategory = transaction.categoryName
             }
 
+            let creditTagText: String?
+            if kind == .creditCharge {
+                creditTagText = transaction.isInstallment ? "\(transaction.effectiveInstallmentMonths)x" : nil
+            } else {
+                creditTagText = nil
+            }
+
             let linkedSplit = transaction.splitId.flatMap { splitsById[$0] }
-            let isSplit = kind == .expense && linkedSplit != nil
+            let isSplit = (kind == .expense || kind == .creditCharge) && linkedSplit != nil
             let splitBadgeText: String?
             let splitIsSettled: Bool
-            if let split = linkedSplit, kind == .expense {
+            if let split = linkedSplit, (kind == .expense || kind == .creditCharge) {
                 splitIsSettled = split.isFullySettled
                 if split.isFullySettled {
                     splitBadgeText = "Settled"
@@ -150,7 +169,8 @@ struct ActivityView: View {
                 tint: tint,
                 isSplit: isSplit,
                 splitBadgeText: splitBadgeText,
-                splitIsSettled: splitIsSettled
+                splitIsSettled: splitIsSettled,
+                creditTagText: creditTagText
             )
         }
     }
@@ -174,7 +194,7 @@ struct ActivityView: View {
 
     var body: some View {
         let currentFiltered = filteredEntries
-        let spent = currentFiltered.filter { $0.kind == .expense }.reduce(0) { $0 + $1.personalAmount }
+        let spent = currentFiltered.filter { $0.kind.countsTowardCashSpent }.reduce(0) { $0 + $1.personalAmount }
         let received = currentFiltered.filter { $0.kind == .income }.reduce(0) { $0 + $1.amount }
         let groups = Dictionary(grouping: currentFiltered) { Calendar.current.startOfDay(for: $0.date) }
         let grouped = groups.keys.sorted(by: >).map { ActivityDayGroup(date: $0, entries: groups[$0] ?? []) }
@@ -194,7 +214,7 @@ struct ActivityView: View {
                                 Text(group.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                                     .font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.muted)
                                 Spacer()
-                                let dailyExpenses = group.entries.filter { $0.kind == .expense }.reduce(0) { $0 + $1.personalAmount }
+                                let dailyExpenses = group.entries.filter { $0.kind.countsTowardCashSpent }.reduce(0) { $0 + $1.personalAmount }
                                 Text("− \(dailyExpenses, format: .currency(code: currencyCode).precision(.fractionLength(0)))")
                                     .font(.cabin(size: 14, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
@@ -492,8 +512,16 @@ private struct ActivityEntryRow: View {
                         Text(subtitle)
                             .foregroundStyle(Palette.muted)
                     }
-                    if let status = entry.splitBadgeText {
+                    if let creditTag = entry.creditTagText {
                         if !subtitle.isEmpty {
+                            Text("·")
+                                .foregroundStyle(Palette.muted)
+                        }
+                        Text(creditTag)
+                            .foregroundStyle(Palette.yellow)
+                    }
+                    if let status = entry.splitBadgeText {
+                        if !subtitle.isEmpty || entry.creditTagText != nil {
                             Text("·")
                                 .foregroundStyle(Palette.muted)
                         }
@@ -509,12 +537,20 @@ private struct ActivityEntryRow: View {
                 let prefix = switch entry.kind {
                 case .income, .reimbursement: "+"
                 case .transfer: "↔"
-                case .expense: "−"
+                case .expense, .creditPayment: "−"
+                case .creditCharge: ""
                 }
                 let displayAmount = entry.isSplit ? entry.personalAmount : entry.amount
-                Text("\(prefix) \(MoneyFormatter.formatCurrency(displayAmount, code: entry.currencyCode))")
+                let amountColor: Color = switch entry.kind {
+                case .reimbursement: Palette.green
+                case .creditCharge: Palette.muted
+                default: Palette.ink
+                }
+                Text(prefix.isEmpty
+                     ? MoneyFormatter.formatCurrency(displayAmount, code: entry.currencyCode)
+                     : "\(prefix) \(MoneyFormatter.formatCurrency(displayAmount, code: entry.currencyCode))")
                     .font(.cabin(size: 14, weight: .semibold))
-                    .foregroundStyle(entry.kind == .reimbursement ? Palette.green : Palette.ink)
+                    .foregroundStyle(amountColor)
                     .lineLimit(1).minimumScaleFactor(0.75)
 
                 if entry.isSplit {

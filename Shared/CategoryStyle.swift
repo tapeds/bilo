@@ -74,7 +74,9 @@ enum CategoryStyle {
         switch kind {
         case "Cash": "banknote.fill"
         case "E-wallet": "wallet.pass.fill"
+        case "Bank": "building.columns.fill"
         case "Savings": "building.columns.fill"
+        case "Credit": "creditcard.fill"
         default: "creditcard.fill"
         }
     }
@@ -85,6 +87,7 @@ enum CategoryStyle {
         case "Cash": Palette.lime
         case "E-wallet": Palette.coral
         case "Savings": Palette.green
+        case "Credit": Palette.yellow
         default: Palette.system
         }
     }

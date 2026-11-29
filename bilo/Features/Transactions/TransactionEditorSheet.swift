@@ -76,7 +76,7 @@ struct TransactionEditorSheet: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
-                    if kind != "Reimbursement" {
+                    if kind != "Reimbursement" && kind != "CreditPayment" {
                         typePicker
                     }
 
@@ -87,7 +87,7 @@ struct TransactionEditorSheet: View {
                         action: { showingAmountEntry = true }
                     )
 
-                    if kind != "Transfer" && kind != "Reimbursement" {
+                    if kind != "Transfer" && kind != "Reimbursement" && kind != "CreditPayment" {
                         CategoryPickerStrip(label: "Select category", items: categories, selectedName: $category)
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                         labeledField(
@@ -97,11 +97,11 @@ struct TransactionEditorSheet: View {
                             text: $title
                         )
                         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-                    } else if kind == "Reimbursement" {
+                    } else if kind == "Reimbursement" || kind == "CreditPayment" {
                         labeledField(
                             "Title",
-                            icon: "person.2.fill",
-                            placeholder: "Repayment note",
+                            icon: kind == "CreditPayment" ? "creditcard.fill" : "person.2.fill",
+                            placeholder: kind == "CreditPayment" ? "Credit payment" : "Repayment note",
                             text: $title
                         )
                     }
@@ -313,16 +313,25 @@ struct TransactionEditorSheet: View {
 
         // 2. Update transaction properties
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let activeFrequency = (kind == "Expense") ? recurringFrequency : nil
+        let selectedIsCredit = scopedAccounts.first(where: { $0.name == account })?.isCreditAccount ?? false
+        let activeFrequency = (kind == "Expense" && !selectedIsCredit) ? recurringFrequency : nil
         transaction.amount = amountValue
         transaction.type = kind
         transaction.accountName = account
         transaction.date = date
         transaction.isRecurring = activeFrequency != nil
+        transaction.isCreditCharge = (kind == "Expense" && selectedIsCredit)
+        if !transaction.isCreditCharge {
+            transaction.installmentMonths = nil
+            transaction.installmentMonthlyAmount = nil
+            transaction.installmentFee = nil
+        }
 
         if kind == "Transfer" {
             transaction.title = "Transfer: \(account) ➔ \(targetAccount.isEmpty ? "Account" : targetAccount)"
             transaction.categoryName = "Transfer"
+        } else if kind == "CreditPayment" {
+            transaction.title = trimmedTitle.isEmpty ? "Paid \(transaction.creditPaymentAccountName ?? "Credit")" : trimmedTitle
         } else {
             transaction.title = trimmedTitle.isEmpty ? category : trimmedTitle
             transaction.categoryName = category

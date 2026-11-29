@@ -26,7 +26,9 @@ struct CycleSpendingSummary {
                 let personal = tx.effectivePersonalAmount
                 expensesTotal += personal
                 expenseTxs.append(tx)
-                byCategoryRaw[tx.categoryName, default: 0] += personal
+                for (catName, catAmount) in tx.categoryExpenseContributions {
+                    byCategoryRaw[catName, default: 0] += catAmount
+                }
             } else if tx.isRegularIncome {
                 incomeTotal += tx.amount
             }
@@ -137,11 +139,11 @@ enum SafeToSpendCalculator {
         for cat in trackedCategories {
             var catCycleSpent = 0.0
             var catSpentToday = 0.0
-            for tx in cycleExpenseList where tx.categoryName == cat.name {
-                let personal = tx.effectivePersonalAmount
-                catCycleSpent += personal
+            for tx in cycleExpenseList {
+                guard let contribution = tx.categoryExpenseContributions[cat.name], contribution > 0 else { continue }
+                catCycleSpent += contribution
                 if calendar.isDate(tx.date, inSameDayAs: referenceDate) {
-                    catSpentToday += personal
+                    catSpentToday += contribution
                 }
             }
             trackedTodayTotal += catSpentToday

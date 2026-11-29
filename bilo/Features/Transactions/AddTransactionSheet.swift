@@ -32,6 +32,11 @@ struct AddTransactionSheet: View {
     @State private var title = ""
     @State private var date = Date.now
     @State private var recurringFrequency: String? = nil
+    @State private var installmentMonths: Int = 1
+    @State private var installmentFeeText: String = "0"
+    @State private var installmentMonthlyOverrideText: String = ""
+    @State private var showingInstallmentFeeEntry = false
+    @State private var showingInstallmentMonthlyEntry = false
     @State private var overspendPayload: OverspendPromptPayload? = nil
     @State private var splitDraft = ExpenseSplitDraft()
     @State private var showingSplitSheet = false
@@ -85,6 +90,36 @@ struct AddTransactionSheet: View {
     private func accountIcon(for accountName: String) -> String {
         guard let acc = scopedAccounts.first(where: { $0.name == accountName }) else { return "wallet.pass.fill" }
         return CategoryStyle.accountIcon(forKind: acc.kind)
+    }
+
+    private var selectedAccountModel: FinanceAccount? {
+        scopedAccounts.first(where: { $0.name == account })
+    }
+
+    private var isSelectedAccountCredit: Bool {
+        kind == "Expense" && (selectedAccountModel?.isCreditAccount ?? false)
+    }
+
+    private var principalAmountValue: Double {
+        Double(amount) ?? 0
+    }
+
+    private var resolvedInstallmentTotals: (total: Double, monthly: Double, fee: Double) {
+        let principal = principalAmountValue
+        let months = max(installmentMonths, 1)
+        guard isSelectedAccountCredit && months > 1 else {
+            return (principal, principal, 0)
+        }
+        let overrideMonthly = Double(MoneyFormatter.parseInt(installmentMonthlyOverrideText))
+        if !installmentMonthlyOverrideText.isEmpty && overrideMonthly > 0 {
+            let total = overrideMonthly * Double(months)
+            let fee = max(total - principal, 0)
+            return (total, overrideMonthly, fee)
+        }
+        let fee = Double(MoneyFormatter.parseInt(installmentFeeText))
+        let total = principal + fee
+        let monthly = (total / Double(months)).rounded()
+        return (total, monthly, fee)
     }
 
     var body: some View {
@@ -160,6 +195,38 @@ struct AddTransactionSheet: View {
                 transactionDate: date,
                 currencyCode: currencyCode,
                 workspaceId: targetWorkspace?.id
+            )
+        }
+        .sheet(isPresented: $showingInstallmentFeeEntry) {
+            BalanceEntrySheet(
+                balanceText: Binding(
+                    get: { installmentFeeText },
+                    set: { newVal in
+                        installmentFeeText = newVal
+                        installmentMonthlyOverrideText = ""
+                    }
+                ),
+                currencySymbol: currencySymbol,
+                currencyCode: currencyCode
+            )
+        }
+        .sheet(isPresented: $showingInstallmentMonthlyEntry) {
+            BalanceEntrySheet(
+                balanceText: Binding(
+                    get: {
+                        installmentMonthlyOverrideText.isEmpty
+                            ? String(resolvedInstallmentTotals.monthly.roundedInt)
+                            : installmentMonthlyOverrideText
+                    },
+                    set: { newVal in
+                        installmentMonthlyOverrideText = newVal
+                        let monthly = Double(MoneyFormatter.parseInt(newVal))
+                        let fee = max(monthly * Double(max(installmentMonths, 1)) - principalAmountValue, 0)
+                        installmentFeeText = String(fee.roundedInt)
+                    }
+                ),
+                currencySymbol: currencySymbol,
+                currencyCode: currencyCode
             )
         }
         .onAppear {
@@ -420,8 +487,13 @@ struct AddTransactionSheet: View {
                         categoryPicker
                         labeledField("Title", icon: "building.2", placeholder: "Optional", text: $title)
                         dateField
+                        if isSelectedAccountCredit {
+                            installmentField
+                        }
                         splitField
-                        recurringField
+                        if !isSelectedAccountCredit {
+                            recurringField
+                        }
                     }
                 }
                 .padding(.horizontal, 16).padding(.bottom, 18)
@@ -544,6 +616,101 @@ struct AddTransactionSheet: View {
         DatePickerCard(label: "Date", date: $date, displayedComponents: [.date, .hourAndMinute])
     }
 
+    // MARK: - Installment Field (Credit / PayLater)
+
+    private var installmentField: some View {
+        let presets = [1, 3, 6, 12]
+        let selectedPresetLabel: String = switch installmentMonths {
+        case 1: "Full"
+        case 3: "3x"
+        case 6: "6x"
+        case 12: "12x"
+        default: "\(installmentMonths)x"
+        }
+        let totals = resolvedInstallmentTotals
+
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Installment")
+                    .font(.cabin(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.muted)
+                Spacer()
+                if installmentMonths > 1 {
+                    HStack(spacing: 10) {
+                        Button {
+                            if installmentMonths > 1 {
+                                installmentMonths -= 1
+                                installmentMonthlyOverrideText = ""
+                            }
+                        } label: {
+                            Image(systemName: "minus.circle.fill")
+                                .font(.system(size: 18))
+                                .foregroundStyle(Palette.muted)
+                        }
+                        .buttonStyle(.plain)
+
+                        Text("\(installmentMonths) mo")
+                            .font(.cabin(size: 13, weight: .semibold))
+                            .foregroundStyle(Palette.yellow)
+
+                        Button {
+                            if installmentMonths < 36 {
+                                installmentMonths += 1
+                                installmentMonthlyOverrideText = ""
+                            }
+                        } label: {
+                            Image(systemName: "plus.circle.fill")
+                                .font(.system(size: 18))
+                                .foregroundStyle(Palette.muted)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            SegmentedPillPicker(
+                options: presets.map { $0 == 1 ? "Full" : "\($0)x" },
+                selection: presets.contains(installmentMonths) ? selectedPresetLabel : nil,
+                namespace: pickerNamespace,
+                pillId: "addTxInstallmentPill",
+                label: { $0 },
+                activeTint: { _ in Palette.yellow },
+                onSelect: { opt in
+                    if opt == "Full" {
+                        installmentMonths = 1
+                        installmentFeeText = "0"
+                        installmentMonthlyOverrideText = ""
+                    } else if let n = Int(opt.dropLast()) {
+                        installmentMonths = n
+                        installmentMonthlyOverrideText = ""
+                    }
+                }
+            )
+
+            if installmentMonths > 1 {
+                HStack(spacing: 10) {
+                    AmountTriggerCard(
+                        label: "Monthly payment",
+                        currencySymbol: currencySymbol,
+                        formattedValue: MoneyFormatter.formatPlainNumber(totals.monthly.roundedInt, code: currencyCode),
+                        action: { showingInstallmentMonthlyEntry = true }
+                    )
+
+                    AmountTriggerCard(
+                        label: "Fee / interest",
+                        currencySymbol: currencySymbol,
+                        formattedValue: MoneyFormatter.formatPlainNumber(totals.fee.roundedInt, code: currencyCode),
+                        action: { showingInstallmentFeeEntry = true }
+                    )
+                }
+
+                Text("\(installmentMonths)× \(MoneyFormatter.formatCurrency(totals.monthly.roundedInt, code: currencyCode))/mo · Total \(MoneyFormatter.formatCurrency(totals.total.roundedInt, code: currencyCode))")
+                    .font(.cabin(size: 12, weight: .medium))
+                    .foregroundStyle(Palette.muted)
+            }
+        }
+    }
+
     // MARK: - Split Field
 
     private var splitField: some View {
@@ -604,8 +771,8 @@ struct AddTransactionSheet: View {
             categoryToSave = category
         }
 
-        // Check for monthly overspend if it's an Expense
-        if kind == "Expense", let targetCat = scopedFinanceCategories.first(where: { $0.name == categoryToSave }), targetCat.budget > 0 {
+        // Check for monthly overspend if it's a cash-basis Expense (credit swipes hit budget on payoff)
+        if kind == "Expense", !isSelectedAccountCredit, let targetCat = scopedFinanceCategories.first(where: { $0.name == categoryToSave }), targetCat.budget > 0 {
             let rule = WorkspaceManager.resolvedCycleRule(workspace: targetWorkspace, preferences: preferences.first)
             let cycleStart = FinanceMonthCycle.start(containing: date, rule: rule)
             let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, rule: rule)
@@ -656,15 +823,23 @@ struct AddTransactionSheet: View {
     }
 
     private func commitSave(title: String, categoryName: String, value: Double) {
+        let isCredit = isSelectedAccountCredit
+        let totals = resolvedInstallmentTotals
+        let finalAmount = (isCredit && installmentMonths > 1) ? totals.total : value
+
         let savedTransaction = FinanceTransaction(
             title: title,
-            amount: value,
+            amount: finalAmount,
             type: kind,
             accountName: account,
             categoryName: categoryName,
             date: date,
             isRecurring: false,
-            workspaceId: targetWorkspace?.id
+            workspaceId: targetWorkspace?.id,
+            isCreditCharge: isCredit,
+            installmentMonths: (isCredit && installmentMonths > 1) ? installmentMonths : nil,
+            installmentMonthlyAmount: (isCredit && installmentMonths > 1) ? totals.monthly : nil,
+            installmentFee: (isCredit && installmentMonths > 1 && totals.fee > 0) ? totals.fee : nil
         )
         modelContext.insert(savedTransaction)
 
@@ -672,7 +847,7 @@ struct AddTransactionSheet: View {
             ExpenseSplitService.upsertSplit(draft: splitDraft, for: savedTransaction, in: modelContext)
         }
 
-        if let frequency = recurringFrequency, kind == "Expense" {
+        if let frequency = recurringFrequency, kind == "Expense", !isCredit {
             let bill = FinanceBill(
                 title: title,
                 amount: value.roundedInt,

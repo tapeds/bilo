@@ -26,6 +26,7 @@ struct MainTabView: View {
     @State private var showingBudgets = false
     @State private var showingSplits = false
     @State private var editingAccount: AccountBalanceTarget?
+    @State private var inspectingCreditAccount: AccountBalanceTarget?
     @Query private var accounts: [FinanceAccount]
     @Query private var categories: [FinanceCategory]
     @Query private var transactions: [FinanceTransaction]
@@ -107,6 +108,9 @@ struct MainTabView: View {
         .sheet(item: $editingAccount, onDismiss: syncWidgetSnapshot) { target in
             AccountEditorSheet(account: target.account, workspaceId: activeWorkspace?.id)
         }
+        .sheet(item: $inspectingCreditAccount, onDismiss: syncWidgetSnapshot) { target in
+            CreditAccountDetailSheet(account: target.account)
+        }
         .onAppear {
             let def = WorkspaceManager.ensureDefaultWorkspace(in: modelContext)
             if activeWorkspaceIdString.isEmpty {
@@ -149,6 +153,7 @@ struct MainTabView: View {
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
                 BillSyncService.syncDueBills(modelContext: modelContext)
+                CreditNotificationManager.rescheduleReminders(from: modelContext)
                 DraftExpenseStore.shared.reload()
             }
             if newPhase == .active || newPhase == .background {
@@ -348,8 +353,36 @@ struct MainTabView: View {
 
         let activeUpcomingDays = UpcomingBillsWindow.normalizedDays(upcomingWindowDays)
         let upcomingBills = UpcomingBillsWindow.filter(wsBills, days: activeUpcomingDays, relativeTo: today, calendar: calendar)
-        let upcomingTotal = upcomingBills.reduce(0) { $0 + $1.amount }
+        let upcomingCredit = CreditAccountCalculator.upcomingObligations(
+            accounts: wsAccs,
+            transactions: wsTxs,
+            days: activeUpcomingDays,
+            relativeTo: today,
+            calendar: calendar
+        )
+        let allCredit = CreditAccountCalculator.allActiveObligations(
+            accounts: wsAccs,
+            transactions: wsTxs,
+            relativeTo: today,
+            calendar: calendar
+        )
+        let upcomingTotal = upcomingBills.reduce(0) { $0 + $1.amount } + upcomingCredit.reduce(0) { $0 + $1.amount }
+        let upcomingCount = upcomingBills.count + upcomingCredit.count
         let earliestBill = upcomingBills.first ?? UpcomingBillsWindow.earliestUpcoming(from: wsBills, relativeTo: today, calendar: calendar)
+        let earliestCredit = upcomingCredit.first ?? allCredit.first
+
+        let resolvedEarliest: (title: String, dueDate: Date)? = {
+            switch (earliestBill, earliestCredit) {
+            case let (b?, c?):
+                return b.dueDate <= c.dueDate ? (b.title, b.dueDate) : (c.title, c.dueDate)
+            case let (b?, nil):
+                return (b.title, b.dueDate)
+            case let (nil, c?):
+                return (c.title, c.dueDate)
+            case (nil, nil):
+                return nil
+            }
+        }()
 
         let wsSplits = workspaceSplits
         let totalOwedToMe = wsSplits.reduce(0.0) { $0 + $1.totalOwedToMe }.roundedInt
@@ -375,8 +408,10 @@ struct MainTabView: View {
                 } label: {
                     UpcomingBillsBentoCard(
                         totalDue: upcomingTotal,
-                        billCount: upcomingBills.count,
+                        billCount: upcomingCount,
                         earliestBill: earliestBill,
+                        earliestTitle: resolvedEarliest?.title,
+                        earliestDueDate: resolvedEarliest?.dueDate,
                         currencyCode: code,
                         windowDays: activeUpcomingDays
                     )
@@ -425,49 +460,117 @@ struct MainTabView: View {
         }
     }
 
+    private var liquidAccounts: [FinanceAccount] {
+        workspaceAccounts.filter { !$0.isCreditAccount }
+    }
+
+    private var creditAccounts: [FinanceAccount] {
+        workspaceAccounts.filter(\.isCreditAccount)
+    }
+
+    private var totalLiquidAssets: Int {
+        liquidAccounts.reduce(0) { $0 + $1.balance }
+    }
+
+    private var totalCreditOwed: Int {
+        creditAccounts.reduce(0) { $0 + $1.owedAmount }
+    }
+
     private var accountsContent: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let wsTxs = workspaceTransactions
+        let hasCredit = !creditAccounts.isEmpty
+        return VStack(alignment: .leading, spacing: 16) {
             totalAssetsCard
             if workspaceAccounts.isEmpty {
                 EmptyStateCard(icon: "creditcard", message: "No accounts yet")
             } else {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("Your accounts")
-                        .font(.cabin(size: 18, weight: .semibold))
-                        .foregroundStyle(Palette.ink)
+                if !liquidAccounts.isEmpty {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Your accounts")
+                            .font(.cabin(size: 18, weight: .semibold))
+                            .foregroundStyle(Palette.ink)
+                            .padding(.top, 4)
+
+                        VStack(spacing: 11) {
+                            ForEach(liquidAccounts) { account in
+                                AccountCard(
+                                    name: account.name,
+                                    kind: "\(account.kind) · \(currencyCode)",
+                                    balance: TodayWidgetFormatter.formatCurrency(account.balance, code: currencyCode),
+                                    symbol: CategoryStyle.accountIcon(forKind: account.kind),
+                                    tint: CategoryStyle.accountTint(forKind: account.kind, colorName: account.colorName)
+                                ) {
+                                    editingAccount = AccountBalanceTarget(account: account)
+                                }
+                                .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                            }
+                        }
+                        .animation(.biloData, value: liquidAccounts.map(\.persistentModelID))
+                    }
+                }
+
+                if hasCredit {
+                    VStack(alignment: .leading, spacing: 14) {
+                        HStack {
+                            Text("Credit & PayLater")
+                                .font(.cabin(size: 18, weight: .semibold))
+                                .foregroundStyle(Palette.ink)
+                            Spacer()
+                            if totalCreditOwed > 0 {
+                                Text("\(MoneyFormatter.formatCompactCurrency(totalCreditOwed, code: currencyCode)) owed")
+                                    .font(.cabin(size: 13, weight: .semibold))
+                                    .foregroundStyle(Palette.yellow)
+                            }
+                        }
                         .padding(.top, 4)
 
-                    VStack(spacing: 11) {
-                        ForEach(workspaceAccounts) { account in
-                            AccountCard(
-                                name: account.name,
-                                kind: "\(account.kind) · \(currencyCode)",
-                                balance: TodayWidgetFormatter.formatCurrency(account.balance, code: currencyCode),
-                                symbol: CategoryStyle.accountIcon(forKind: account.kind),
-                                tint: CategoryStyle.accountTint(forKind: account.kind, colorName: account.colorName)
-                            ) {
-                                editingAccount = AccountBalanceTarget(account: account)
+                        VStack(spacing: 11) {
+                            ForEach(creditAccounts) { account in
+                                let summary = CreditAccountCalculator.summarize(
+                                    account: account,
+                                    transactions: wsTxs
+                                )
+                                CreditAccountCard(
+                                    summary: summary,
+                                    currencyCode: currencyCode,
+                                    tint: CategoryStyle.accountTint(forKind: account.kind, colorName: account.colorName)
+                                ) {
+                                    inspectingCreditAccount = AccountBalanceTarget(account: account)
+                                }
+                                .transition(.opacity.combined(with: .scale(scale: 0.98)))
                             }
-                            .transition(.opacity.combined(with: .scale(scale: 0.98)))
                         }
+                        .animation(.biloData, value: creditAccounts.map(\.persistentModelID))
                     }
-                    .animation(.biloData, value: workspaceAccounts.map(\.persistentModelID))
                 }
             }
         }
     }
 
     private var totalAssetsCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        let hasCredit = !creditAccounts.isEmpty
+        return VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .top, spacing: 16) {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text("Total assets")
+                    Text(hasCredit ? "Net worth" : "Total assets")
                         .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.muted)
                     Text(totalAssets, format: .currency(code: currencyCode).locale(TodayWidgetFormatter.locale(for: currencyCode)).precision(.fractionLength(0)))
                         .font(.cabin(size: 33, weight: .bold)).tracking(-0.6).foregroundStyle(Palette.ink)
                         .lineLimit(1).minimumScaleFactor(0.72)
                         .contentTransition(.numericText())
                         .animation(.biloData, value: totalAssets)
+
+                    if hasCredit {
+                        HStack(spacing: 6) {
+                            Text("Assets \(MoneyFormatter.formatCompactCurrency(totalLiquidAssets, code: currencyCode))")
+                                .foregroundStyle(Palette.muted)
+                            Text("·")
+                                .foregroundStyle(Palette.muted.opacity(0.6))
+                            Text("Credit \(MoneyFormatter.formatCompactCurrency(totalCreditOwed, code: currencyCode))")
+                                .foregroundStyle(totalCreditOwed > 0 ? Palette.yellow : Palette.muted)
+                        }
+                        .font(.cabin(size: 12, weight: .semibold))
+                    }
                 }
                 Spacer(minLength: 4)
             }

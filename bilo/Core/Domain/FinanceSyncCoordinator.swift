@@ -9,6 +9,7 @@ struct FinanceSyncCoordinator {
             print("Failed to save ModelContext: \(error)")
         }
         TodayWidgetDataManager.shared.update(from: modelContext)
+        CreditNotificationManager.rescheduleReminders(from: modelContext)
     }
 
     static func targetAccountName(for transaction: FinanceTransaction) -> String? {
@@ -78,6 +79,14 @@ struct FinanceSyncCoordinator {
                let target = matchingAccount(named: targetName, workspaceId: transaction.workspaceId, in: resolvedAccounts) {
                 target.balance += delta
             }
+        case "CreditPayment":
+            if let source = matchingAccount(named: transaction.accountName, workspaceId: transaction.workspaceId, in: resolvedAccounts) {
+                source.balance -= delta
+            }
+            if let creditName = transaction.creditPaymentAccountName,
+               let creditAccount = matchingAccount(named: creditName, workspaceId: transaction.workspaceId, in: resolvedAccounts) {
+                creditAccount.balance += delta
+            }
         default:
             break
         }
@@ -91,6 +100,12 @@ struct FinanceSyncCoordinator {
             for tx in transactions {
                 if tx.accountName == oldName {
                     tx.accountName = newName
+                }
+                if tx.creditPaymentAccountName == oldName {
+                    tx.creditPaymentAccountName = newName
+                }
+                if tx.type == "CreditPayment" && tx.title == "Paid \(oldName)" {
+                    tx.title = "Paid \(newName)"
                 }
                 if tx.type == "Transfer" {
                     if tx.title.contains("Transfer: \(oldName) ➔ ") {
@@ -205,6 +220,9 @@ struct FinanceSyncCoordinator {
         initialBalance: Int,
         colorName: String,
         workspaceId: UUID?,
+        creditLimit: Int? = nil,
+        statementDay: Int? = nil,
+        dueDay: Int? = nil,
         in modelContext: ModelContext
     ) -> FinanceAccount {
         let account = FinanceAccount(
@@ -212,7 +230,10 @@ struct FinanceSyncCoordinator {
             kind: kind,
             balance: 0,
             colorName: colorName,
-            workspaceId: workspaceId
+            workspaceId: workspaceId,
+            creditLimit: creditLimit,
+            statementDay: statementDay,
+            dueDay: dueDay
         )
         modelContext.insert(account)
 
@@ -225,7 +246,8 @@ struct FinanceSyncCoordinator {
                 accountName: name,
                 categoryName: "",
                 date: .now,
-                workspaceId: workspaceId
+                workspaceId: workspaceId,
+                isCreditCharge: account.isCreditAccount && txType == "Expense"
             )
             modelContext.insert(initialTx)
             applyBalanceChange(for: initialTx, in: modelContext)
@@ -252,7 +274,8 @@ struct FinanceSyncCoordinator {
             accountName: account.name,
             categoryName: "",
             date: .now,
-            workspaceId: workspaceId
+            workspaceId: workspaceId,
+            isCreditCharge: account.isCreditAccount && txType == "Expense"
         )
         modelContext.insert(adjustmentTx)
         applyBalanceChange(for: adjustmentTx, in: modelContext)

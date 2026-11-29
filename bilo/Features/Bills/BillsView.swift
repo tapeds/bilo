@@ -6,10 +6,13 @@ struct BillsView: View {
     @State private var displayedCycleDate = Date.now
     @State private var selectedDate: Date?
     @State private var editingBill: FinanceBill?
+    @State private var selectedCreditAccount: FinanceAccount?
 
     @Query private var preferences: [FinancePreferences]
     @Query(sort: \FinanceBill.dueDate) private var savedBills: [FinanceBill]
     @Query private var savedCategories: [FinanceCategory]
+    @Query private var savedAccounts: [FinanceAccount]
+    @Query private var savedTransactions: [FinanceTransaction]
     @Query private var workspaces: [FinanceWorkspace]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
     @AppStorage(UpcomingBillsWindow.storageKey) private var upcomingWindowDays: Int = UpcomingBillsWindow.defaultDays
@@ -24,6 +27,16 @@ struct BillsView: View {
 
     private var scopedBills: [FinanceBill] { savedBills.scoped(to: activeWorkspace) }
     private var scopedCategories: [FinanceCategory] { savedCategories.scoped(to: activeWorkspace) }
+    private var scopedAccounts: [FinanceAccount] { savedAccounts.scoped(to: activeWorkspace) }
+    private var scopedTransactions: [FinanceTransaction] { savedTransactions.scoped(to: activeWorkspace) }
+
+    private var allCreditObligations: [UpcomingCreditObligation] {
+        CreditAccountCalculator.allActiveObligations(accounts: scopedAccounts, transactions: scopedTransactions)
+    }
+
+    private var upcomingCreditObligations: [UpcomingCreditObligation] {
+        CreditAccountCalculator.upcomingObligations(accounts: scopedAccounts, transactions: scopedTransactions, days: activeUpcomingDays)
+    }
 
     private var cycleRule: CycleRule {
         WorkspaceManager.resolvedCycleRule(workspace: activeWorkspace, preferences: preferences.first)
@@ -38,6 +51,9 @@ struct BillsView: View {
         var counts: [Date: Int] = [:]
         for bill in scopedBills {
             counts[calendar.startOfDay(for: bill.dueDate), default: 0] += 1
+        }
+        for obligation in allCreditObligations {
+            counts[calendar.startOfDay(for: obligation.dueDate), default: 0] += 1
         }
         return counts
     }
@@ -76,6 +92,14 @@ struct BillsView: View {
         }
     }
 
+    private var selectedDayCreditObligations: [UpcomingCreditObligation] {
+        guard let selectedDate else { return [] }
+        let calendar = Calendar.current
+        return allCreditObligations.filter { obligation in
+            calendar.isDate(obligation.dueDate, inSameDayAs: selectedDate)
+        }
+    }
+
     private var calendarDays: [Date?] {
         let calendar = mondayCalendar
         let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule, calendar: calendar)
@@ -91,16 +115,20 @@ struct BillsView: View {
 
     var body: some View {
         let upcoming = upcomingBills
+        let upcomingCredit = upcomingCreditObligations
         VStack(alignment: .leading, spacing: 20) {
             calendarCard
-            nextDueSummary(upcoming)
-            timeline(upcoming)
+            nextDueSummary(upcoming, creditObligations: upcomingCredit)
+            timeline(upcoming, creditObligations: upcomingCredit)
         }
         .onAppear {
             BillSyncService.syncDueBills(modelContext: modelContext)
         }
         .sheet(item: $editingBill) { bill in
             BillEditorSheet(bill: bill)
+        }
+        .sheet(item: $selectedCreditAccount) { account in
+            CreditAccountDetailSheet(account: account)
         }
     }
 
@@ -190,17 +218,18 @@ struct BillsView: View {
         .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).month(.wide).day()) + (hasBill ? (billCount == 1 ? ", 1 bill due" : ", \(billCount) bills due") : ""))
     }
 
-    private func nextDueSummary(_ upcoming: [FinanceBill]) -> some View {
-        HStack(spacing: 8) {
+    private func nextDueSummary(_ upcoming: [FinanceBill], creditObligations: [UpcomingCreditObligation]) -> some View {
+        let totalCount = upcoming.count + creditObligations.count
+        let totalUpcoming = upcoming.reduce(0) { $0 + $1.amount } + creditObligations.reduce(0) { $0 + $1.amount }
+        return HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Next \(activeUpcomingDays) days").font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text("\(upcoming.count) bills due")
+                Text("\(totalCount) \(totalCount == 1 ? "payment" : "payments") due")
                     .font(.cabin(size: 12, weight: .medium))
                     .foregroundStyle(Palette.muted)
                     .contentTransition(.numericText())
             }
             Spacer()
-            let totalUpcoming = upcoming.reduce(0) { $0 + $1.amount }
             Text(totalUpcoming, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
                 .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
                 .contentTransition(.numericText())
@@ -210,8 +239,12 @@ struct BillsView: View {
         .biloCard(cornerRadius: 18)
     }
 
-    private func timeline(_ upcoming: [FinanceBill]) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func timeline(_ upcoming: [FinanceBill], creditObligations: [UpcomingCreditObligation]) -> some View {
+        let visibleBills = selectedDate == nil ? upcoming : selectedDayBills
+        let visibleCredits = selectedDate == nil ? creditObligations : selectedDayCreditObligations
+        let isEmpty = visibleBills.isEmpty && visibleCredits.isEmpty
+
+        return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Coming up").font(.cabin(size: 18, weight: .semibold)).foregroundStyle(Palette.ink)
                 Spacer()
@@ -221,9 +254,8 @@ struct BillsView: View {
                     .font(.cabin(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
                     .transition(.opacity.combined(with: .offset(y: -2)))
             }
-            let visibleBills = selectedDate == nil ? upcoming : selectedDayBills
             Group {
-                if visibleBills.isEmpty {
+                if isEmpty {
                     EmptyStateCard(
                         icon: "calendar",
                         message: selectedDate == nil ? "No bills coming up" : "No bills on this day"
@@ -231,6 +263,19 @@ struct BillsView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
                 } else {
                     VStack(spacing: 10) {
+                        ForEach(visibleCredits) { obligation in
+                            Button {
+                                selectedCreditAccount = obligation.account
+                            } label: {
+                                TimelineCreditRow(
+                                    obligation: obligation,
+                                    currencyCode: currencyCode,
+                                    currencyLocale: currencyLocale
+                                )
+                            }
+                            .buttonStyle(.biloSpring(scale: 0.98))
+                            .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                        }
                         ForEach(visibleBills) { bill in
                             Button {
                                 editingBill = bill
@@ -249,6 +294,7 @@ struct BillsView: View {
                 }
             }
             .animation(.biloData, value: visibleBills.map(\.persistentModelID))
+            .animation(.biloData, value: visibleCredits.map(\.id))
             .animation(.biloSelection, value: selectedDate)
         }
     }
@@ -292,6 +338,57 @@ private struct TimelineBillRow: View {
             Text(bill.amount, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
                 .font(.cabin(size: 14, weight: .semibold))
                 .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .padding(14)
+        .biloCard(cornerRadius: 18)
+    }
+}
+
+private struct TimelineCreditRow: View {
+    let obligation: UpcomingCreditObligation
+    let currencyCode: String
+    let currencyLocale: Locale
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(spacing: 2) {
+                Text(obligation.dueDate.formatted(.dateTime.month(.abbreviated)))
+                    .font(.cabin(size: 12, weight: .bold))
+                    .tracking(0.7)
+                    .foregroundStyle(obligation.isOverdue ? Palette.coral : Palette.yellow)
+                Text(obligation.dueDate.formatted(.dateTime.day()))
+                    .font(.cabin(size: 16, weight: .semibold))
+                    .foregroundStyle(obligation.isOverdue ? Palette.coral : Palette.ink)
+            }
+            .frame(width: 36)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(obligation.title)
+                    .font(.cabin(size: 16, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Text("Credit / PayLater")
+                        .foregroundStyle(Palette.muted)
+                    if obligation.isOverdue {
+                        Text("· Overdue")
+                            .foregroundStyle(Palette.coral)
+                    } else if obligation.summary.isStatementClosed {
+                        Text("· Statement due")
+                            .foregroundStyle(Palette.yellow)
+                    }
+                }
+                .font(.cabin(size: 12, weight: .medium))
+                .lineLimit(1)
+            }
+
+            Spacer(minLength: 6)
+
+            Text(obligation.amount, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
+                .font(.cabin(size: 14, weight: .semibold))
+                .foregroundStyle(obligation.isOverdue ? Palette.coral : Palette.ink)
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
         }

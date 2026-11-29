@@ -87,8 +87,12 @@ extension TodayWidgetDataManager {
 
             var dayTxTotal = 0.0
             for tx in transactions where tx.isRegularExpense && calendar.isDate(tx.date, inSameDayAs: day) {
-                if !safeResult.hasTrackedCategories || safeResult.trackedCategoryNames.contains(tx.categoryName) {
+                if !safeResult.hasTrackedCategories {
                     dayTxTotal += tx.effectivePersonalAmount
+                } else {
+                    for (catName, catAmount) in tx.categoryExpenseContributions where safeResult.trackedCategoryNames.contains(catName) {
+                        dayTxTotal += catAmount
+                    }
                 }
             }
 

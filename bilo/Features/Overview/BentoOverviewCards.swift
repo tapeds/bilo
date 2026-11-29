@@ -231,18 +231,37 @@ struct UpcomingBillsBentoCard: View {
     let totalDue: Int
     let billCount: Int
     let earliestBill: FinanceBill?
+    var earliestTitle: String? = nil
+    var earliestDueDate: Date? = nil
     let currencyCode: String
     var windowDays: Int = UpcomingBillsWindow.defaultDays
 
+    private var resolvedEarliestTitle: String? {
+        earliestTitle ?? earliestBill?.title
+    }
+
+    private var resolvedEarliestDueDate: Date? {
+        earliestDueDate ?? earliestBill?.dueDate
+    }
+
+    private var isEarliestOverdue: Bool {
+        guard let due = resolvedEarliestDueDate else { return false }
+        let calendar = Calendar.current
+        return calendar.startOfDay(for: due) < calendar.startOfDay(for: .now)
+    }
+
     private func formatDueDate(_ date: Date) -> String {
         let calendar = Calendar.current
+        let now = calendar.startOfDay(for: .now)
+        let due = calendar.startOfDay(for: date)
+        if due < now {
+            return "Overdue"
+        }
         if calendar.isDateInToday(date) {
             return "Today"
         } else if calendar.isDateInTomorrow(date) {
             return "Tomorrow"
         }
-        let now = calendar.startOfDay(for: .now)
-        let due = calendar.startOfDay(for: date)
         let days = calendar.dateComponents([.day], from: now, to: due).day ?? 0
         if days > 1 && days <= 7 {
             return "in \(days)d"
@@ -273,15 +292,15 @@ struct UpcomingBillsBentoCard: View {
                     .contentTransition(.numericText())
                     .animation(.biloData, value: totalDue)
 
-                if let earliestBill {
+                if let nextTitle = resolvedEarliestTitle, let nextDate = resolvedEarliestDueDate {
                     HStack(spacing: 4) {
-                        Text("Next: \(earliestBill.title)")
+                        Text("Next: \(nextTitle)")
                             .font(.cabin(size: 11, weight: .medium))
                             .foregroundStyle(Palette.muted)
                             .lineLimit(1)
-                        Text("· \(formatDueDate(earliestBill.dueDate))")
+                        Text("· \(formatDueDate(nextDate))")
                             .font(.cabin(size: 11, weight: .semibold))
-                            .foregroundStyle(Palette.accent)
+                            .foregroundStyle(isEarliestOverdue ? Palette.coral : Palette.accent)
                             .lineLimit(1)
                     }
                 } else {
