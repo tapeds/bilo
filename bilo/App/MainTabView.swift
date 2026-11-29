@@ -187,6 +187,9 @@ struct MainTabView: View {
         .onChange(of: activeWorkspaceIdString) { _, _ in
             syncWidgetSnapshot()
         }
+        .onChange(of: cycleRule) { _, _ in
+            syncWidgetSnapshot()
+        }
     }
 
     private func syncWidgetSnapshot() {
@@ -195,9 +198,11 @@ struct MainTabView: View {
             categories: workspaceCategories,
             bills: workspaceBills,
             preferences: preferences.first,
+            cycleRule: cycleRule,
             currencyOverride: currencyCode,
             workspaceColorName: activeWorkspace?.colorName,
-            workspaceId: activeWorkspace?.id
+            workspaceId: activeWorkspace?.id,
+            shifts: budgetShifts
         )
     }
 

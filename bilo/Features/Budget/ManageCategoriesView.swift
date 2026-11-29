@@ -6,6 +6,7 @@ struct ManageCategoriesView: View {
     @Query private var categories: [FinanceCategory]
     @Query private var preferences: [FinancePreferences]
     @Query private var workspaces: [FinanceWorkspace]
+    @Query private var budgetShifts: [BudgetShift]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
 
     var workspaceId: UUID? = nil
@@ -24,8 +25,39 @@ struct ManageCategoriesView: View {
         categories.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
     }
 
+    private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
+    private var cycleRule: CycleRule {
+        targetWorkspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+    }
+    private var cycleStart: Date {
+        FinanceMonthCycle.start(containing: .now, rule: cycleRule)
+    }
+    private var nextCycle: Date {
+        FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule)
+    }
+
     private var currencyCode: String {
         targetWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+    }
+
+    private func effectiveBudget(for category: FinanceCategory) -> Int {
+        BudgetShiftCalculator.effectiveBudget(
+            for: category,
+            shifts: budgetShifts,
+            cycleStartDate: cycleStart,
+            cycleEndDate: nextCycle,
+            calendar: Calendar.current
+        )
+    }
+
+    private func netShift(for category: FinanceCategory) -> Int {
+        BudgetShiftCalculator.netAdjustment(
+            for: category.name,
+            shifts: budgetShifts,
+            cycleStartDate: cycleStart,
+            cycleEndDate: nextCycle,
+            calendar: Calendar.current
+        )
     }
 
     private func formattedBalance(_ amount: Int) -> String {
@@ -75,19 +107,32 @@ struct ManageCategoriesView: View {
                                             .foregroundStyle(categoryColor(category))
                                     }
 
+                                    let adjustment = netShift(for: category)
+                                    let effective = effectiveBudget(for: category)
+                                    let hasBudget = category.budget > 0 || effective > 0
                                     VStack(alignment: .leading, spacing: 3) {
                                         Text(category.name)
                                             .font(.cabin(size: 16, weight: .semibold))
                                             .foregroundStyle(Palette.ink)
-                                        if category.budget > 0 {
-                                            HStack(spacing: 6) {
-                                                Text("Budget: \(formattedBalance(category.budget))")
-                                                    .font(.cabin(size: 13, weight: .medium))
-                                                    .foregroundStyle(Palette.muted)
-                                                if category.trackInSafeToSpend {
-                                                    Text("• Safe to spend")
-                                                        .font(.cabin(size: 11, weight: .semibold))
-                                                        .foregroundStyle(Palette.accent)
+                                        if hasBudget {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                HStack(spacing: 6) {
+                                                    Text("Budget: \(formattedBalance(category.budget))")
+                                                        .font(.cabin(size: 13, weight: .medium))
+                                                        .foregroundStyle(Palette.muted)
+                                                    if category.trackInSafeToSpend {
+                                                        Text("• Safe to spend")
+                                                            .font(.cabin(size: 11, weight: .semibold))
+                                                            .foregroundStyle(Palette.accent)
+                                                    }
+                                                }
+
+                                                if adjustment != 0 {
+                                                    let sign = adjustment > 0 ? "+" : "-"
+                                                    let compactAdj = TodayWidgetFormatter.formatCompactCurrency(abs(adjustment), code: currencyCode)
+                                                    Text("\(formattedBalance(effective)) this cycle (\(sign)\(compactAdj))")
+                                                        .font(.cabin(size: 12, weight: .semibold))
+                                                        .foregroundStyle(adjustment > 0 ? Palette.accent : Palette.muted)
                                                 }
                                             }
                                         } else {

@@ -75,19 +75,30 @@ struct BudgetsSheet: View {
 
     private var overBudgetCount: Int {
         let map = spentByCategory
-        let calendar = Calendar.current
-        let start = cycleStart
-        let end = nextCycle
         return scopedCategories.filter { category in
-            let effective = BudgetShiftCalculator.effectiveBudget(
-                for: category,
-                shifts: budgetShifts,
-                cycleStartDate: start,
-                cycleEndDate: end,
-                calendar: calendar
-            )
+            let effective = effectiveBudget(for: category)
             return effective > 0 && (map[category.name] ?? 0) > effective
         }.count
+    }
+
+    private func effectiveBudget(for category: FinanceCategory) -> Int {
+        BudgetShiftCalculator.effectiveBudget(
+            for: category,
+            shifts: budgetShifts,
+            cycleStartDate: cycleStart,
+            cycleEndDate: nextCycle,
+            calendar: Calendar.current
+        )
+    }
+
+    private func netShift(for category: FinanceCategory) -> Int {
+        BudgetShiftCalculator.netAdjustment(
+            for: category.name,
+            shifts: budgetShifts,
+            cycleStartDate: cycleStart,
+            cycleEndDate: nextCycle,
+            calendar: Calendar.current
+        )
     }
 
     private var upcomingBills: Int {
@@ -257,7 +268,7 @@ struct BudgetsSheet: View {
                     .font(.cabin(size: 14, weight: .semibold))
                     .foregroundStyle(Palette.muted)
                 Spacer()
-                let budgetedCount = scopedCategories.filter { $0.budget > 0 }.count
+                let budgetedCount = scopedCategories.filter { $0.budget > 0 || effectiveBudget(for: $0) > 0 }.count
                 if budgetedCount > 0 {
                     Text("\(budgetedCount) of \(scopedCategories.count) budgeted")
                         .font(.cabin(size: 12, weight: .medium))
@@ -280,9 +291,12 @@ struct BudgetsSheet: View {
     }
 
     private func categoryRow(category: FinanceCategory, spent: Int) -> some View {
-        let hasBudget = category.budget > 0
-        let progress = hasBudget ? CGFloat(spent) / CGFloat(category.budget) : 0
-        let isOver = hasBudget && spent > category.budget
+        let effective = effectiveBudget(for: category)
+        let adjustment = netShift(for: category)
+        let hasBudget = category.budget > 0 || effective > 0
+        let targetBudget = effective > 0 ? effective : category.budget
+        let progress = hasBudget && targetBudget > 0 ? CGFloat(spent) / CGFloat(targetBudget) : 0
+        let isOver = hasBudget && targetBudget > 0 && spent > targetBudget
         let tint = categoryColor(category)
 
         return VStack(spacing: 10) {
@@ -312,9 +326,21 @@ struct BudgetsSheet: View {
                         .font(.cabin(size: 15, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                     if hasBudget {
-                        Text("\(formattedBalance(spent)) of \(formattedBalance(category.budget))")
-                            .font(.cabin(size: 12, weight: .medium))
-                            .foregroundStyle(Palette.muted)
+                        HStack(spacing: 4) {
+                            Text("\(formattedBalance(spent)) of \(formattedBalance(targetBudget))")
+                                .font(.cabin(size: 12, weight: .medium))
+                                .foregroundStyle(Palette.muted)
+
+                            if adjustment > 0 {
+                                Text("· +\(TodayWidgetFormatter.formatCompactCurrency(adjustment, code: currencyCode)) borrowed")
+                                    .font(.cabin(size: 11, weight: .semibold))
+                                    .foregroundStyle(Palette.accent)
+                            } else if adjustment < 0 {
+                                Text("· -\(TodayWidgetFormatter.formatCompactCurrency(abs(adjustment), code: currencyCode)) lent")
+                                    .font(.cabin(size: 11, weight: .semibold))
+                                    .foregroundStyle(Palette.muted)
+                            }
+                        }
                     } else {
                         Text("Spent \(formattedBalance(spent))")
                             .font(.cabin(size: 12, weight: .medium))
