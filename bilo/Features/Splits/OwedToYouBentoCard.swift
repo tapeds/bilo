@@ -13,23 +13,14 @@ struct OwedToYouBentoCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                HStack(spacing: 6) {
-                    Image(systemName: "person.2.fill")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Palette.yellow)
-                    Text("Owed to you")
-                        .font(.cabin(size: 14, weight: .semibold))
-                        .foregroundStyle(Palette.muted)
-                }
+                Text("Owed to you")
+                    .font(.cabin(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.muted)
                 Spacer()
                 if unsettledSplitCount > 0 {
                     Text("\(unsettledSplitCount) \(unsettledSplitCount == 1 ? "split" : "splits")")
                         .font(.cabin(size: 12, weight: .semibold))
                         .foregroundStyle(Palette.yellow)
-                } else {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Palette.muted)
                 }
             }
 

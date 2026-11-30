@@ -189,7 +189,7 @@ struct BudgetCycleCard: View {
                     .foregroundStyle(statusColor)
 
                 let heroAmount = budgetLimit > 0 ? abs(freeRemaining) : spent
-                Text(heroAmount, format: .currency(code: currencyCode).precision(.fractionLength(0)))
+                Text(MoneyFormatter.formatCurrency(heroAmount, code: currencyCode))
                     .font(.cabin(size: 33, weight: .bold)).tracking(-0.8)
                     .foregroundStyle(isOverBudget ? Palette.coral : Palette.ink)
                     .contentTransition(.numericText())

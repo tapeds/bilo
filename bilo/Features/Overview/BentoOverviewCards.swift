@@ -507,7 +507,7 @@ private struct SparklineWave: View {
     private var trendColor: Color {
         switch trend {
         case .up:
-            return Palette.accent
+            return Palette.green
         case .down:
             return Palette.coral
         case .flat:

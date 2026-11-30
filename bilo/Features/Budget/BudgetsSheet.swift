@@ -179,23 +179,14 @@ struct BudgetsSheet: View {
             }
 
             if totalBudget > 0 {
-                GeometryReader { proxy in
-                    let progress = min(CGFloat(totalSpent) / CGFloat(max(totalBudget, 1)), 1.0)
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Palette.line.opacity(0.40))
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: [paceStatusColor, paceStatusColor.opacity(0.72)],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .frame(width: max(proxy.size.width * progress, 0))
-                    }
-                    .animation(.biloData, value: progress)
-                }
-                .frame(height: 6)
+                let summaryProgress = FinanceMath.progressFraction(totalSpent, of: totalBudget)
+                LinearProgressBar(
+                    progress: summaryProgress,
+                    tint: paceStatusColor,
+                    height: 6,
+                    trackOpacity: 0.40
+                )
+                .animation(.biloData, value: summaryProgress)
 
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
@@ -343,22 +334,13 @@ struct BudgetsSheet: View {
             }
 
             if hasBudget {
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Palette.line.opacity(0.35))
-                        Capsule()
-                            .fill(
-                                LinearGradient(
-                                    colors: isOver ? [Palette.coral, Palette.coral.opacity(0.75)] : [tint, tint.opacity(0.70)],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
-                            .frame(width: max(proxy.size.width * min(progress, 1.0), 0))
-                    }
-                    .animation(.biloData, value: progress)
-                }
-                .frame(height: 5)
+                LinearProgressBar(
+                    progress: progress,
+                    tint: isOver ? Palette.coral : tint,
+                    height: 5,
+                    trackOpacity: 0.35
+                )
+                .animation(.biloData, value: progress)
                 .padding(.leading, 48)
             }
         }

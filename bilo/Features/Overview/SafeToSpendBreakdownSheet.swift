@@ -127,7 +127,7 @@ struct SafeToSpendBreakdownSheet: View {
                     Text("\(daysRemaining) \(daysRemaining == 1 ? "day" : "days") left")
                         .font(.cabin(size: 12, weight: .semibold))
                 }
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.muted)
             }
 
             Divider()
@@ -287,7 +287,7 @@ struct SafeToSpendBreakdownSheet: View {
 
             LinearProgressBar(
                 progress: todayProgress,
-                tint: isOverToday ? Palette.coral : (catStatus == .atLimit ? Palette.yellow : item.color),
+                tint: (isOverToday || catStatus == .exhausted) ? Palette.coral : (catStatus == .atLimit ? Palette.yellow : item.color),
                 height: 5,
                 trackOpacity: 0.4
             )

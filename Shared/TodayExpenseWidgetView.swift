@@ -18,12 +18,14 @@ public struct TodayExpenseWidgetView: View {
     }
 
     private var ambientColors: Palette.AmbientColors {
-        if isOverPace {
-            return Palette.AmbientColors(
-                primary: Palette.coral,
-                secondary: Color(red: 0.95, green: 0.55, blue: 0.70)
-            )
-        } else {
+        switch status {
+        case .overToday, .exhausted:
+            return Palette.AmbientColors(primary: Palette.coral, secondary: Palette.coral.opacity(0.65))
+        case .atLimit, .tight:
+            return Palette.AmbientColors(primary: Palette.yellow, secondary: Palette.yellow.opacity(0.65))
+        case .onTrack:
+            return Palette.AmbientColors(primary: Palette.green, secondary: Palette.green.opacity(0.65))
+        case .noBudget:
             return Palette.ambientColors(
                 for: .overview,
                 colorName: snapshot.workspaceColorName,
@@ -84,40 +86,27 @@ public struct TodayExpenseWidgetView: View {
 
             Spacer(minLength: 10)
 
-            // Progress / Segmented Bar + Percentage Tag
+            // Progress Bar + Percentage Tag
             HStack(alignment: .center, spacing: 8) {
-                if let categories = snapshot.trackedCategories, !categories.isEmpty {
-                    CategorySegmentedWidgetBar(
-                        items: categories,
-                        safePerDay: snapshot.safePerDay
-                    )
-                } else {
-                    GeometryReader { proxy in
-                        ZStack(alignment: .leading) {
-                            // Translucent Track
-                            Capsule()
-                                .fill(Palette.line.opacity(0.38))
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Palette.line.opacity(0.38))
 
-                            // Progress Fill
+                        if progress > 0 {
                             Capsule()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [tint, tint.opacity(0.72)],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
-                                )
-                                .frame(width: max(proxy.size.width * progress, progress > 0 ? 6 : 0))
+                                .fill(tint)
+                                .frame(width: max(proxy.size.width * progress, 6))
                                 .shadow(
-                                    color: isOverPace ? Palette.coral.opacity(0.35) : tint.opacity(0.20),
+                                    color: tint.opacity(isOverPace ? 0.35 : 0.20),
                                     radius: 4,
                                     x: 0,
                                     y: 1
                                 )
                         }
                     }
-                    .frame(height: 6)
                 }
+                .frame(height: 6)
 
                 // Percentage Readout
                 Text(percentageText)
@@ -203,44 +192,6 @@ public struct TodayExpenseWidgetView: View {
                     lineWidth: 1
                 )
         }
-    }
-}
-
-// MARK: - Category Segmented Bar for Widget
-
-struct CategorySegmentedWidgetBar: View {
-    let items: [TodayCategorySpend]
-    let safePerDay: Double
-
-    var body: some View {
-        GeometryReader { proxy in
-            let totalWidth = proxy.size.width
-            let safeTarget = max(safePerDay, 1.0)
-            let activeItems = items.filter { $0.spentToday > 0 }
-            let totalSpent = activeItems.reduce(0.0) { $0 + $1.spentToday }
-
-            ZStack(alignment: .leading) {
-                // Background Track
-                Capsule()
-                    .fill(Palette.line.opacity(0.38))
-
-                // Segments
-                if totalSpent > 0 {
-                    let filledWidth = ((totalSpent / safeTarget) * totalWidth).clamped(to: 6.0...totalWidth)
-                    HStack(spacing: 1.5) {
-                        ForEach(activeItems, id: \.name) { item in
-                            let itemRatio = item.spentToday / totalSpent
-                            let itemWidth = max(filledWidth * itemRatio - 1.5, 3.0)
-                            RoundedRectangle(cornerRadius: 3, style: .continuous)
-                                .fill(CategoryStyle.color(named: item.colorName, categoryName: item.name))
-                                .frame(width: itemWidth)
-                        }
-                    }
-                    .clipShape(Capsule())
-                }
-            }
-        }
-        .frame(height: 6)
     }
 }
 
