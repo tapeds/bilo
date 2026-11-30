@@ -3,13 +3,7 @@ import SwiftData
 
 struct FinanceSyncCoordinator {
     static func saveAndSync(_ modelContext: ModelContext) {
-        do {
-            try modelContext.save()
-        } catch {
-            print("Failed to save ModelContext: \(error)")
-        }
-        TodayWidgetDataManager.shared.update(from: modelContext)
-        CreditNotificationManager.rescheduleReminders(from: modelContext)
+        FinanceSyncEngine.shared.commitAndSync(modelContext)
     }
 
     static func targetAccountName(for transaction: FinanceTransaction) -> String? {

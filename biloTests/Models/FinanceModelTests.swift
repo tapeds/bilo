@@ -72,7 +72,7 @@ struct FinanceModelTests {
     }
 
     @Test func schemaV1ContainsAllCoreModels() {
-        let schema = Schema(versionedSchema: FinanceSchemaV1.self)
+        let schema = FinanceSchema.schema
         let entityNames = schema.entities.map(\.name)
         #expect(entityNames.contains("FinanceCategory"))
         #expect(entityNames.contains("FinanceAccount"))

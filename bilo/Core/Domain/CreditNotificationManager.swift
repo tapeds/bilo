@@ -2,8 +2,47 @@ import Foundation
 import SwiftData
 import UserNotifications
 
+/// Pure value representation of a scheduled credit due reminder.
+struct ScheduledCreditNotification: Equatable {
+    let id: String
+    let title: String
+    let body: String
+    let triggerComponents: DateComponents
+}
+
+/// Adapter seam for scheduling local credit due notifications (live `UNUserNotificationCenter` or in-memory test fake).
+protocol CreditNotificationScheduling {
+    func pendingRequestIdentifiers(completion: @escaping ([String]) -> Void)
+    func removePendingRequests(withIdentifiers identifiers: [String])
+    func add(_ notification: ScheduledCreditNotification)
+}
+
+/// Live adapter backed by `UNUserNotificationCenter.current()`.
+struct LiveCreditNotificationAdapter: CreditNotificationScheduling {
+    func pendingRequestIdentifiers(completion: @escaping ([String]) -> Void) {
+        UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
+            completion(requests.map(\.identifier))
+        }
+    }
+
+    func removePendingRequests(withIdentifiers identifiers: [String]) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+
+    func add(_ notification: ScheduledCreditNotification) {
+        let content = UNMutableNotificationContent()
+        content.title = notification.title
+        content.body = notification.body
+        content.sound = .default
+
+        let trigger = UNCalendarNotificationTrigger(dateMatching: notification.triggerComponents, repeats: false)
+        let request = UNNotificationRequest(identifier: notification.id, content: content, trigger: trigger)
+        UNUserNotificationCenter.current().add(request)
+    }
+}
+
 enum CreditNotificationManager {
-    private static let identifierPrefix = "bilo.credit."
+    static let identifierPrefix = "bilo.credit."
 
     static func requestPermissionIfNeeded() {
         let center = UNUserNotificationCenter.current()
@@ -13,7 +52,12 @@ enum CreditNotificationManager {
         }
     }
 
-    static func rescheduleReminders(from modelContext: ModelContext, referenceDate: Date = .now) {
+    static func rescheduleReminders(
+        from modelContext: ModelContext,
+        referenceDate: Date = .now,
+        calendar: Calendar = .current,
+        scheduler: CreditNotificationScheduling = LiveCreditNotificationAdapter()
+    ) {
         let accounts = (try? modelContext.fetch(FetchDescriptor<FinanceAccount>())) ?? []
         let transactions = (try? modelContext.fetch(FetchDescriptor<FinanceTransaction>())) ?? []
         let preferences = (try? modelContext.fetch(FetchDescriptor<FinancePreferences>()))?.first
@@ -24,7 +68,9 @@ enum CreditNotificationManager {
             transactions: transactions,
             workspaces: workspaces,
             preferences: preferences,
-            referenceDate: referenceDate
+            referenceDate: referenceDate,
+            calendar: calendar,
+            scheduler: scheduler
         )
     }
 
@@ -34,17 +80,15 @@ enum CreditNotificationManager {
         workspaces: [FinanceWorkspace],
         preferences: FinancePreferences?,
         referenceDate: Date = .now,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        scheduler: CreditNotificationScheduling = LiveCreditNotificationAdapter()
     ) {
-        let center = UNUserNotificationCenter.current()
         let creditAccounts = accounts.filter(\.isCreditAccount)
 
-        center.getPendingNotificationRequests { requests in
-            let staleIds = requests
-                .map(\.identifier)
-                .filter { $0.hasPrefix(identifierPrefix) }
+        scheduler.pendingRequestIdentifiers { pendingIds in
+            let staleIds = pendingIds.filter { $0.hasPrefix(identifierPrefix) }
             if !staleIds.isEmpty {
-                center.removePendingNotificationRequests(withIdentifiers: staleIds)
+                scheduler.removePendingRequests(withIdentifiers: staleIds)
             }
 
             guard !creditAccounts.isEmpty else { return }
@@ -85,41 +129,21 @@ enum CreditNotificationManager {
                         body = "\(formattedAmount) is due on \(dueDateText)."
                     }
 
-                    scheduleSingle(
-                        center: center,
-                        id: "\(identifierPrefix)\(safeName).\(daysBefore)d",
-                        title: title,
-                        body: body,
-                        onDay: targetDay,
-                        referenceDate: referenceDate,
-                        calendar: calendar
+                    var comps = calendar.dateComponents([.year, .month, .day], from: targetDay)
+                    comps.hour = 9
+                    comps.minute = 0
+                    guard let fireDate = calendar.date(from: comps), fireDate > referenceDate else { continue }
+
+                    scheduler.add(
+                        ScheduledCreditNotification(
+                            id: "\(identifierPrefix)\(safeName).\(daysBefore)d",
+                            title: title,
+                            body: body,
+                            triggerComponents: comps
+                        )
                     )
                 }
             }
         }
-    }
-
-    private static func scheduleSingle(
-        center: UNUserNotificationCenter,
-        id: String,
-        title: String,
-        body: String,
-        onDay day: Date,
-        referenceDate: Date,
-        calendar: Calendar
-    ) {
-        var comps = calendar.dateComponents([.year, .month, .day], from: day)
-        comps.hour = 9
-        comps.minute = 0
-        guard let fireDate = calendar.date(from: comps), fireDate > referenceDate else { return }
-
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-
-        let trigger = UNCalendarNotificationTrigger(dateMatching: comps, repeats: false)
-        let request = UNNotificationRequest(identifier: id, content: content, trigger: trigger)
-        center.add(request)
     }
 }

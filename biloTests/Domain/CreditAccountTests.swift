@@ -16,7 +16,7 @@ struct CreditAccountTests {
     }
 
     private func makeContainer() throws -> ModelContainer {
-        let schema = Schema(versionedSchema: FinanceSchemaV1.self)
+        let schema = FinanceSchema.schema
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
         return try ModelContainer(for: schema, configurations: [config])
     }

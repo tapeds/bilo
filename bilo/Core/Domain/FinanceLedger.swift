@@ -35,7 +35,7 @@ struct FinanceLedger {
 
     init(
         modelContext: ModelContext,
-        onCommit: @escaping (ModelContext) -> Void = { FinanceSyncCoordinator.saveAndSync($0) }
+        onCommit: @escaping (ModelContext) -> Void = { FinanceSyncEngine.shared.commitAndSync($0) }
     ) {
         self.modelContext = modelContext
         self.onCommit = onCommit

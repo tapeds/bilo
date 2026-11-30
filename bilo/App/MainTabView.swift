@@ -97,18 +97,18 @@ struct MainTabView: View {
         )
         .tint(Palette.accent)
         .preferredColorScheme(.dark)
-        .sheet(isPresented: $showingAdd, onDismiss: syncWidgetSnapshot) { AddTransactionSheet(workspaceId: activeWorkspace?.id) }
-        .sheet(isPresented: $showingSettings, onDismiss: syncWidgetSnapshot) { SettingsSheet() }
-        .sheet(isPresented: $showingBudgets, onDismiss: syncWidgetSnapshot) { BudgetsSheet(workspaceId: activeWorkspace?.id) }
-        .sheet(isPresented: $showingSplits, onDismiss: syncWidgetSnapshot) { SplitsOverviewSheet(workspaceId: activeWorkspace?.id) }
-        .sheet(isPresented: $showingWorkspaceManager, onDismiss: syncWidgetSnapshot) {
+        .sheet(isPresented: $showingAdd) { AddTransactionSheet(workspaceId: activeWorkspace?.id) }
+        .sheet(isPresented: $showingSettings) { SettingsSheet() }
+        .sheet(isPresented: $showingBudgets) { BudgetsSheet(workspaceId: activeWorkspace?.id) }
+        .sheet(isPresented: $showingSplits) { SplitsOverviewSheet(workspaceId: activeWorkspace?.id) }
+        .sheet(isPresented: $showingWorkspaceManager) {
             ManageWorkspacesSheet()
         }
-        .sheet(isPresented: $showingAddAccount, onDismiss: syncWidgetSnapshot) { AccountEditorSheet(workspaceId: activeWorkspace?.id) }
-        .sheet(item: $editingAccount, onDismiss: syncWidgetSnapshot) { target in
+        .sheet(isPresented: $showingAddAccount) { AccountEditorSheet(workspaceId: activeWorkspace?.id) }
+        .sheet(item: $editingAccount) { target in
             AccountEditorSheet(account: target.account, workspaceId: activeWorkspace?.id)
         }
-        .sheet(item: $inspectingCreditAccount, onDismiss: syncWidgetSnapshot) { target in
+        .sheet(item: $inspectingCreditAccount) { target in
             CreditAccountDetailSheet(account: target.account)
         }
         .onAppear {
@@ -116,8 +116,7 @@ struct MainTabView: View {
             if activeWorkspaceIdString.isEmpty {
                 activeWorkspaceIdString = def.id.uuidString
             }
-            BillSyncService.syncDueBills(modelContext: modelContext)
-            syncWidgetSnapshot()
+            FinanceSyncEngine.shared.handleLifecycleRefresh(in: modelContext)
             DraftExpenseStore.shared.reload()
             if appState.showingAddTransaction {
                 showingAdd = true
@@ -143,34 +142,18 @@ struct MainTabView: View {
             showingAdd = true
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
-            BillSyncService.syncDueBills(modelContext: modelContext)
-            syncWidgetSnapshot()
+            FinanceSyncEngine.shared.handleLifecycleRefresh(in: modelContext)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
-            BillSyncService.syncDueBills(modelContext: modelContext)
-            syncWidgetSnapshot()
+            FinanceSyncEngine.shared.handleLifecycleRefresh(in: modelContext)
         }
         .onChange(of: scenePhase) { _, newPhase in
             if newPhase == .active {
-                BillSyncService.syncDueBills(modelContext: modelContext)
-                CreditNotificationManager.rescheduleReminders(from: modelContext)
+                FinanceSyncEngine.shared.handleLifecycleRefresh(in: modelContext)
                 DraftExpenseStore.shared.reload()
-            }
-            if newPhase == .active || newPhase == .background {
+            } else if newPhase == .background {
                 syncWidgetSnapshot()
             }
-        }
-        .onChange(of: transactions) { _, _ in
-            syncWidgetSnapshot()
-        }
-        .onChange(of: accounts) { _, _ in
-            syncWidgetSnapshot()
-        }
-        .onChange(of: categories) { _, _ in
-            syncWidgetSnapshot()
-        }
-        .onChange(of: bills) { _, _ in
-            syncWidgetSnapshot()
         }
         .onChange(of: preferences) { _, _ in
             syncWidgetSnapshot()
@@ -197,7 +180,7 @@ struct MainTabView: View {
     }
 
     private func syncWidgetSnapshot() {
-        TodayWidgetDataManager.shared.update(from: workspaceSnapshot)
+        FinanceSyncEngine.shared.refreshWidget(from: workspaceSnapshot)
     }
 
     private var header: some View {
