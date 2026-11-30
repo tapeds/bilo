@@ -157,7 +157,7 @@ struct BudgetCalculationTests {
         let weeklyInCycle = FinanceBill(title: "Gym", amount: 100_000, dueDate: date(2026, 11, 15), frequency: "Weekly") // Nov 15, 22, 29 = 3 occurrences
         let nextCycleBill = FinanceBill(title: "Next Month", amount: 500_000, dueDate: date(2026, 12, 1), frequency: "Monthly")
 
-        let total = BudgetCycleCard.upcomingBillsTotal(
+        let total = WorkspaceSnapshot.upcomingBillsTotal(
             bills: [dueToday, monthlyInCycle, weeklyInCycle, nextCycleBill],
             relativeTo: today,
             cycleEnd: nextCycle,
@@ -318,8 +318,8 @@ struct BudgetCalculationTests {
 
         let shifts = [shiftNov, shiftDec]
 
-        let foodEffectiveNov = BudgetShiftCalculator.effectiveBudget(for: food, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
-        let shoppingEffectiveNov = BudgetShiftCalculator.effectiveBudget(for: shopping, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
+        let foodEffectiveNov = WorkspaceSnapshot.effectiveBudget(for: food, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
+        let shoppingEffectiveNov = WorkspaceSnapshot.effectiveBudget(for: shopping, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
 
         // Food should have 2,000,000 + 300,000 = 2,300,000
         #expect(foodEffectiveNov == 2_300_000)
@@ -345,9 +345,9 @@ struct BudgetCalculationTests {
 
         let shifts = [shift1, shift2]
 
-        let foodEffective = BudgetShiftCalculator.effectiveBudget(for: food, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
-        let shoppingEffective = BudgetShiftCalculator.effectiveBudget(for: shopping, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
-        let entertainmentEffective = BudgetShiftCalculator.effectiveBudget(for: entertainment, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
+        let foodEffective = WorkspaceSnapshot.effectiveBudget(for: food, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
+        let shoppingEffective = WorkspaceSnapshot.effectiveBudget(for: shopping, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
+        let entertainmentEffective = WorkspaceSnapshot.effectiveBudget(for: entertainment, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
 
         #expect(foodEffective == 2_500_000)
         #expect(shoppingEffective == 700_000)

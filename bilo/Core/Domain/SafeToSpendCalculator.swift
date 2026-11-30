@@ -103,7 +103,7 @@ enum SafeToSpendCalculator {
         let elapsed = cycleProgress.elapsedDays
 
         let effectiveBudgetFor: (FinanceCategory) -> Int = { cat in
-            BudgetShiftCalculator.effectiveBudget(
+            WorkspaceSnapshot.effectiveBudget(
                 for: cat,
                 shifts: shifts,
                 cycleStartDate: start,

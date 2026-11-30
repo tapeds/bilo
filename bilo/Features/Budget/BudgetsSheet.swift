@@ -20,71 +20,36 @@ struct BudgetsSheet: View {
         return WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
     }
 
-    private var scopedCategories: [FinanceCategory] {
-        categories.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
+    private var snapshot: WorkspaceSnapshot {
+        WorkspaceSnapshot.build(
+            workspace: targetWorkspace,
+            preferences: preferences.first,
+            transactions: transactions,
+            categories: categories,
+            bills: bills,
+            shifts: budgetShifts
+        )
     }
 
-    private var scopedTransactions: [FinanceTransaction] { transactions.scoped(to: targetWorkspace) }
-    private var scopedBills: [FinanceBill] { bills.scoped(to: targetWorkspace) }
-
-    private var cycleRule: CycleRule {
-        WorkspaceManager.resolvedCycleRule(workspace: targetWorkspace, preferences: preferences.first)
-    }
-    private var currencyCode: String {
-        WorkspaceManager.resolvedCurrency(workspace: targetWorkspace, preferences: preferences.first)
-    }
-
-    private var cycleStart: Date { FinanceMonthCycle.start(containing: .now, rule: cycleRule) }
-    private var nextCycle: Date { FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule) }
-
-    private var spendingSummary: CycleSpendingSummary {
-        CycleSpendingSummary.compute(transactions: scopedTransactions, cycleStart: cycleStart, cycleEnd: nextCycle)
-    }
-
-    private var spentByCategory: [String: Int] { spendingSummary.spentByCategory }
-    private var totalBudget: Int { scopedCategories.reduce(0) { $0 + $1.budget } }
-    private var totalSpent: Int { spendingSummary.totalExpenses }
+    private var scopedCategories: [FinanceCategory] { snapshot.categories }
+    private var cycleRule: CycleRule { snapshot.cycleRule }
+    private var currencyCode: String { snapshot.currencyCode }
+    private var cycleStart: Date { snapshot.cycleStart }
+    private var nextCycle: Date { snapshot.nextCycle }
+    private var spentByCategory: [String: Int] { snapshot.spendingSummary.spentByCategory }
+    private var totalBudget: Int { snapshot.totalBudget }
+    private var totalSpent: Int { snapshot.spendingSummary.totalExpenses }
     private var remainingBudget: Int { max(totalBudget - totalSpent, 0) }
-
-    private var overBudgetCount: Int {
-        let map = spentByCategory
-        return scopedCategories.filter { category in
-            let effective = effectiveBudget(for: category)
-            return effective > 0 && (map[category.name] ?? 0) > effective
-        }.count
-    }
+    private var overBudgetCount: Int { snapshot.overBudgetCount }
+    private var upcomingBills: Int { snapshot.upcomingBillsInCycle }
+    private var budgetHealth: BudgetHealth { snapshot.budgetHealth }
 
     private func effectiveBudget(for category: FinanceCategory) -> Int {
-        BudgetShiftCalculator.effectiveBudget(
-            for: category,
-            shifts: budgetShifts,
-            cycleStartDate: cycleStart,
-            cycleEndDate: nextCycle,
-            calendar: Calendar.current
-        )
+        snapshot.effectiveBudget(for: category)
     }
 
     private func netShift(for category: FinanceCategory) -> Int {
-        BudgetShiftCalculator.netAdjustment(
-            for: category.name,
-            shifts: budgetShifts,
-            cycleStartDate: cycleStart,
-            cycleEndDate: nextCycle,
-            calendar: Calendar.current
-        )
-    }
-
-    private var upcomingBills: Int {
-        BudgetCycleCard.upcomingBillsTotal(bills: scopedBills, relativeTo: .now, cycleEnd: nextCycle)
-    }
-
-    private var budgetHealth: BudgetHealth {
-        BudgetHealth.evaluate(
-            spent: totalSpent,
-            upcomingBills: upcomingBills,
-            budgetLimit: totalBudget,
-            overBudgetCategoryCount: overBudgetCount
-        )
+        snapshot.netShift(for: category.name)
     }
 
     private var paceStatusColor: Color { budgetHealth.color }

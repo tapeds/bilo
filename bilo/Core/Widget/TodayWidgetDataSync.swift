@@ -120,29 +120,24 @@ extension TodayWidgetDataManager {
         saveSnapshot(snapshot)
     }
 
-    public func update(from context: ModelContext) {
-        let preferences = (try? context.fetch(FetchDescriptor<FinancePreferences>()))?.first
-        let workspaces = (try? context.fetch(FetchDescriptor<FinanceWorkspace>())) ?? []
-
-        let activeId = UserDefaults.standard.string(forKey: WorkspaceManager.activeWorkspaceKey) ?? ""
-        let activeWs = WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeId)
-
-        let categories = ((try? context.fetch(FetchDescriptor<FinanceCategory>())) ?? []).scoped(to: activeWs)
-        let transactions = ((try? context.fetch(FetchDescriptor<FinanceTransaction>())) ?? []).scoped(to: activeWs)
-        let bills = ((try? context.fetch(FetchDescriptor<FinanceBill>())) ?? []).scoped(to: activeWs)
-        let shifts = ((try? context.fetch(FetchDescriptor<BudgetShift>())) ?? []).scoped(to: activeWs)
-        let cycleRule = WorkspaceManager.resolvedCycleRule(workspace: activeWs, preferences: preferences)
-
+    func update(from snapshot: WorkspaceSnapshot) {
         update(
-            transactions: transactions,
-            categories: categories,
-            bills: bills,
-            preferences: preferences,
-            cycleRule: cycleRule,
-            currencyOverride: activeWs?.currencyCode,
-            workspaceColorName: activeWs?.colorName,
-            workspaceId: activeWs?.id,
-            shifts: shifts
+            transactions: snapshot.transactions,
+            categories: snapshot.categories,
+            bills: snapshot.bills,
+            preferences: nil,
+            cycleRule: snapshot.cycleRule,
+            currencyOverride: snapshot.currencyCode,
+            workspaceColorName: snapshot.workspace?.colorName,
+            workspaceId: snapshot.workspace?.id,
+            referenceDate: snapshot.referenceDate,
+            calendar: snapshot.calendar,
+            shifts: snapshot.shifts
         )
+    }
+
+    public func update(from context: ModelContext) {
+        let snapshot = WorkspaceSnapshot.fetch(from: context)
+        update(from: snapshot)
     }
 }

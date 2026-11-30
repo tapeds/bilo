@@ -18,36 +18,24 @@ struct ManageCategoriesView: View {
         WorkspaceManager.resolveWorkspace(id: workspaceId, from: workspaces, activeIdString: activeWorkspaceIdString)
     }
 
-    private var scopedCategories: [FinanceCategory] { categories.scoped(to: targetWorkspace) }
-
-    private var cycleRule: CycleRule {
-        WorkspaceManager.resolvedCycleRule(workspace: targetWorkspace, preferences: preferences.first)
+    private var snapshot: WorkspaceSnapshot {
+        WorkspaceSnapshot.build(
+            workspace: targetWorkspace,
+            preferences: preferences.first,
+            categories: categories,
+            shifts: budgetShifts
+        )
     }
-    private var cycleStart: Date { FinanceMonthCycle.start(containing: .now, rule: cycleRule) }
-    private var nextCycle: Date { FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule) }
 
-    private var currencyCode: String {
-        WorkspaceManager.resolvedCurrency(workspace: targetWorkspace, preferences: preferences.first)
-    }
+    private var scopedCategories: [FinanceCategory] { snapshot.categories }
+    private var currencyCode: String { snapshot.currencyCode }
 
     private func effectiveBudget(for category: FinanceCategory) -> Int {
-        BudgetShiftCalculator.effectiveBudget(
-            for: category,
-            shifts: budgetShifts,
-            cycleStartDate: cycleStart,
-            cycleEndDate: nextCycle,
-            calendar: Calendar.current
-        )
+        snapshot.effectiveBudget(for: category)
     }
 
     private func netShift(for category: FinanceCategory) -> Int {
-        BudgetShiftCalculator.netAdjustment(
-            for: category.name,
-            shifts: budgetShifts,
-            cycleStartDate: cycleStart,
-            cycleEndDate: nextCycle,
-            calendar: Calendar.current
-        )
+        snapshot.netShift(for: category.name)
     }
 
     private func formattedBalance(_ amount: Int) -> String {

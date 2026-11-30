@@ -88,9 +88,13 @@ struct ActivityView: View {
         FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule)
     }
 
+    private var scopedSplits: [FinanceExpenseSplit] {
+        savedSplits.scoped(to: activeWorkspace)
+    }
+
     private var entries: [ActivityEntry] {
         let categoriesByName = Dictionary(scopedCategories.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        let splitsById = Dictionary(savedSplits.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let splitsById = Dictionary(scopedSplits.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let code = currencyCode
         return scopedTransactions.map { transaction in
             let isInitialBalance = transaction.title == "Initial balance"

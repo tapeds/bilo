@@ -778,10 +778,11 @@ struct AddTransactionSheet: View {
             let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, rule: rule)
             let cycleSummary = CycleSpendingSummary.compute(transactions: scopedTransactions, cycleStart: cycleStart, cycleEnd: nextCycle)
 
+            let scopedShifts = budgetShifts.scoped(to: targetWorkspace)
             let cycleSpent = Double(cycleSummary.spentByCategory[categoryToSave] ?? 0)
-            let effectiveBudget = BudgetShiftCalculator.effectiveBudget(
+            let effectiveBudget = WorkspaceSnapshot.effectiveBudget(
                 for: targetCat,
-                shifts: budgetShifts,
+                shifts: scopedShifts,
                 cycleStartDate: cycleStart,
                 cycleEndDate: nextCycle
             )
@@ -795,9 +796,9 @@ struct AddTransactionSheet: View {
                 let deficit = abs(remainingAfterTx).roundedInt
                 var surplusList: [(category: FinanceCategory, availableSurplus: Int)] = []
                 for other in scopedFinanceCategories where other.name != categoryToSave && other.budget > 0 {
-                    let otherEffective = BudgetShiftCalculator.effectiveBudget(
+                    let otherEffective = WorkspaceSnapshot.effectiveBudget(
                         for: other,
-                        shifts: budgetShifts,
+                        shifts: scopedShifts,
                         cycleStartDate: cycleStart,
                         cycleEndDate: nextCycle
                     )

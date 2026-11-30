@@ -2,114 +2,27 @@ import SwiftUI
 import SwiftData
 
 struct BudgetCycleCard: View {
-    @Query private var categories: [FinanceCategory]
-    @Query private var preferences: [FinancePreferences]
-    @Query private var transactions: [FinanceTransaction]
-    @Query private var bills: [FinanceBill]
-    @Query private var budgetShifts: [BudgetShift]
-    @Query private var workspaces: [FinanceWorkspace]
-    @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
+    let snapshot: WorkspaceSnapshot
+    let fallbackStartDay: Int
+
     @State private var showingAdjustCycleSheet = false
 
-    private var activeWorkspace: FinanceWorkspace? {
-        WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
-    }
-
-    private var scopedCategories: [FinanceCategory] { categories.scoped(to: activeWorkspace) }
-    private var scopedTransactions: [FinanceTransaction] { transactions.scoped(to: activeWorkspace) }
-    private var scopedBills: [FinanceBill] { bills.scoped(to: activeWorkspace) }
-
-    private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
-    private var cycleRule: CycleRule {
-        WorkspaceManager.resolvedCycleRule(workspace: activeWorkspace, preferences: preferences.first)
-    }
-    private var currencyCode: String {
-        WorkspaceManager.resolvedCurrency(workspace: activeWorkspace, preferences: preferences.first)
-    }
-    private var budgetLimit: Int { scopedCategories.reduce(0) { $0 + $1.budget } }
-    private var cycleProgress: CycleProgress { FinanceMonthCycle.cycleProgress(asOf: .now, rule: cycleRule) }
-    private var currentCycleMonth: CycleMonth { cycleProgress.cycleMonth }
-    private var cycleStart: Date { cycleProgress.start }
-    private var nextCycle: Date { cycleProgress.nextStart }
-    private var cycleLength: Int { cycleProgress.length }
-    private var elapsedDays: Int { cycleProgress.elapsedDays }
-    private var daysRemaining: Int { cycleProgress.daysAfterToday }
-    private var spendingSummary: CycleSpendingSummary {
-        CycleSpendingSummary.compute(transactions: scopedTransactions, cycleStart: cycleStart, cycleEnd: nextCycle)
-    }
-    private var spent: Int { spendingSummary.totalExpenses }
-    private var upcomingBills: Int {
-        Self.upcomingBillsTotal(bills: scopedBills, relativeTo: .now, cycleEnd: nextCycle)
-    }
-    private var committed: Int { spent + upcomingBills }
-    private var freeRemaining: Int { budgetLimit - committed }
-    private var isOverBudget: Bool { budgetLimit > 0 && freeRemaining < 0 }
-    private var usedPercent: Int { FinanceMath.percentageInt(committed, of: budgetLimit) }
-
-    private var categoryBudgetStats: (active: Int, over: Int) {
-        let calendar = Calendar.current
-        let start = cycleStart
-        let end = nextCycle
-        let spentByCategory = spendingSummary.spentByCategory
-        var active = 0
-        var over = 0
-        for category in scopedCategories {
-            let effective = BudgetShiftCalculator.effectiveBudget(
-                for: category,
-                shifts: budgetShifts,
-                cycleStartDate: start,
-                cycleEndDate: end,
-                calendar: calendar
-            )
-            guard effective > 0 else { continue }
-            active += 1
-            if (spentByCategory[category.name] ?? 0) > effective {
-                over += 1
-            }
-        }
-        return (active, over)
-    }
-
-    private var activeBudgetCount: Int { categoryBudgetStats.active }
-    private var overBudgetCount: Int { categoryBudgetStats.over }
-    private var onBudgetCount: Int { max(activeBudgetCount - overBudgetCount, 0) }
-
-    /// Sums unpaid bill occurrences falling strictly after today and before the end of the current cycle.
-    /// Bills due today or earlier are already synced into transactions by `BillSyncService`.
-    static func upcomingBillsTotal(
-        bills: [FinanceBill],
-        relativeTo referenceDate: Date = .now,
-        cycleEnd: Date,
-        calendar: Calendar = .current
-    ) -> Int {
-        let today = calendar.startOfDay(for: referenceDate)
-        let end = calendar.startOfDay(for: cycleEnd)
-        guard end > today else { return 0 }
-
-        var total = 0
-        for bill in bills {
-            var due = calendar.startOfDay(for: bill.dueDate)
-            var guardCount = 0
-            while due < end && guardCount < 16 {
-                guardCount += 1
-                if due > today {
-                    total += bill.amount
-                }
-                guard let advanced = bill.nextDueDate(after: due, calendar: calendar), advanced > due else { break }
-                due = calendar.startOfDay(for: advanced)
-            }
-        }
-        return total
-    }
-
-    private var health: BudgetHealth {
-        BudgetHealth.evaluate(
-            spent: spent,
-            upcomingBills: upcomingBills,
-            budgetLimit: budgetLimit,
-            overBudgetCategoryCount: overBudgetCount
-        )
-    }
+    private var activeWorkspace: FinanceWorkspace? { snapshot.workspace }
+    private var cycleRule: CycleRule { snapshot.cycleRule }
+    private var currencyCode: String { snapshot.currencyCode }
+    private var budgetLimit: Int { snapshot.totalBudget }
+    private var currentCycleMonth: CycleMonth { snapshot.currentCycleMonth }
+    private var cycleStart: Date { snapshot.cycleStart }
+    private var daysRemaining: Int { snapshot.daysRemainingAfterToday }
+    private var spent: Int { snapshot.spendingSummary.totalExpenses }
+    private var upcomingBills: Int { snapshot.upcomingBillsInCycle }
+    private var freeRemaining: Int { snapshot.freeRemainingBudget }
+    private var isOverBudget: Bool { snapshot.isOverBudget }
+    private var usedPercent: Int { snapshot.usedPercent }
+    private var activeBudgetCount: Int { snapshot.activeBudgetCount }
+    private var overBudgetCount: Int { snapshot.overBudgetCount }
+    private var onBudgetCount: Int { snapshot.onBudgetCount }
+    private var health: BudgetHealth { snapshot.budgetHealth }
 
     private var statusTitle: String {
         guard budgetLimit > 0 else { return "No budget set" }
@@ -271,7 +184,7 @@ struct BudgetCycleCard: View {
                 AdjustCycleDateSheet(
                     workspace: workspace,
                     cycleMonth: currentCycleMonth,
-                    fallbackStartDay: preferences.first?.cycleStartDay ?? 1
+                    fallbackStartDay: fallbackStartDay
                 )
             }
         }
@@ -351,5 +264,10 @@ private struct StackedBudgetBar: View {
 }
 
 #Preview {
-    BudgetCycleCard().padding().background(Palette.paper)
+    BudgetCycleCard(
+        snapshot: WorkspaceSnapshot.build(workspace: nil, preferences: nil),
+        fallbackStartDay: 1
+    )
+    .padding()
+    .background(Palette.paper)
 }

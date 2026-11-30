@@ -183,18 +183,21 @@ struct MainTabView: View {
         }
     }
 
-    private func syncWidgetSnapshot() {
-        TodayWidgetDataManager.shared.update(
-            transactions: workspaceTransactions,
-            categories: workspaceCategories,
-            bills: workspaceBills,
+    private var workspaceSnapshot: WorkspaceSnapshot {
+        WorkspaceSnapshot.build(
+            workspace: activeWorkspace,
             preferences: preferences.first,
-            cycleRule: cycleRule,
-            currencyOverride: currencyCode,
-            workspaceColorName: activeWorkspace?.colorName,
-            workspaceId: activeWorkspace?.id,
-            shifts: budgetShifts
+            transactions: transactions,
+            categories: categories,
+            accounts: accounts,
+            bills: bills,
+            shifts: budgetShifts,
+            splits: expenseSplits
         )
+    }
+
+    private func syncWidgetSnapshot() {
+        TodayWidgetDataManager.shared.update(from: workspaceSnapshot)
     }
 
     private var header: some View {
@@ -276,44 +279,40 @@ struct MainTabView: View {
     }
 
     private var overviewContent: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        let snapshot = workspaceSnapshot
+        return VStack(alignment: .leading, spacing: 24) {
             Button {
                 showingBudgets = true
             } label: {
-                BudgetCycleCard()
+                BudgetCycleCard(
+                    snapshot: snapshot,
+                    fallbackStartDay: preferences.first?.cycleStartDay ?? 1
+                )
             }
             .buttonStyle(.biloSpring(scale: 0.99))
 
             DraftExpenseReviewDropdown()
 
-            overviewSummaryGrid
+            overviewSummaryGrid(snapshot: snapshot)
         }
     }
 
-    private var overviewSummaryGrid: some View {
-        let wsTxs = workspaceTransactions
-        let wsCats = workspaceCategories
-        let wsAccs = workspaceAccounts
-        let wsBills = workspaceBills
-        let code = currencyCode
-        let calendar = Calendar.current
-        let today = calendar.startOfDay(for: .now)
-        let progress = FinanceMonthCycle.cycleProgress(asOf: .now, rule: cycleRule, calendar: calendar)
+    private func overviewSummaryGrid(snapshot: WorkspaceSnapshot) -> some View {
+        let wsTxs = snapshot.transactions
+        let wsCats = snapshot.categories
+        let wsAccs = snapshot.accounts
+        let wsBills = snapshot.bills
+        let code = snapshot.currencyCode
+        let calendar = snapshot.calendar
+        let today = calendar.startOfDay(for: snapshot.referenceDate)
 
-        let assets = wsAccs.reduce(0) { $0 + $1.balance }
-        let spending = CycleSpendingSummary.compute(transactions: wsTxs, cycleStart: progress.start, cycleEnd: progress.nextStart)
+        let assets = snapshot.totalAssets
+        let spending = snapshot.spendingSummary
         let expenses = spending.totalExpenses
         let income = spending.totalIncome
         let netFlow = spending.netFlow
 
-        let safe = SafeToSpendCalculator.compute(
-            transactions: wsTxs,
-            categories: wsCats,
-            shifts: budgetShifts,
-            cycleProgress: progress,
-            referenceDate: .now,
-            calendar: calendar
-        )
+        let safe = snapshot.safeToSpend
         let categorySafeItems: [CategorySafeToSpendItem] = safe.categoryMetrics.map { m in
             CategorySafeToSpendItem(
                 id: m.name,
@@ -332,11 +331,7 @@ struct MainTabView: View {
         let effectiveSpentToday = safe.spentToday
         let daysLeft = safe.daysRemaining
 
-        let history = NetWorthHistoryCalculator.calculateDailyNetWorth(
-            currentTotalAssets: assets,
-            cycleStart: progress.start,
-            transactions: spending.cycleTransactions
-        )
+        let history = snapshot.netWorthHistory
 
         var topItems: [TopCategoryItem] = []
         if spending.totalExpensesDouble > 0 {

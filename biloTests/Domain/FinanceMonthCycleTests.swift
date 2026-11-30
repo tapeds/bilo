@@ -142,7 +142,7 @@ struct FinanceMonthCycleTests {
             cycleStartDate: date(2026, 11, 28)
         )
         // Cycle start shifted to Nov 27, ends Dec 28
-        let net = BudgetShiftCalculator.netAdjustment(
+        let net = WorkspaceSnapshot.netShiftAdjustment(
             for: "Food",
             shifts: [shift],
             cycleStartDate: date(2026, 11, 27),
