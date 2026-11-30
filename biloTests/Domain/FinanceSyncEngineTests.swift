@@ -170,4 +170,25 @@ struct FinanceSyncEngineTests {
         #expect(snap.effectiveBudget(for: food) == 2_000_000)
         #expect(snap.netShift(for: "Food") == 0)
     }
+
+    @Test func resetAllDataClearsPendingCreditReminders() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+
+        let ws = FinanceWorkspace.makeDefault(currencyCode: "IDR")
+        context.insert(ws)
+        try context.save()
+
+        let adapter = InMemoryCreditNotificationAdapter()
+        adapter.pendingIds = ["bilo.credit.BCA_Visa.3d", "bilo.credit.BCA_Visa.0d", "other.notification"]
+
+        let ledger = FinanceLedger(modelContext: context) { ctx in
+            try? ctx.save()
+        }
+        ledger.resetAllData(notificationScheduler: adapter)
+
+        #expect(adapter.removedIds == ["bilo.credit.BCA_Visa.3d", "bilo.credit.BCA_Visa.0d"])
+        #expect(adapter.pendingIds == ["other.notification"])
+        #expect(adapter.scheduled.isEmpty)
+    }
 }

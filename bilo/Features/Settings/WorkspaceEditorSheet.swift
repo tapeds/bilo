@@ -209,32 +209,14 @@ struct WorkspaceEditorSheet: View {
 
     private func saveWorkspace() {
         guard canSave else { return }
-        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        let targetWorkspace: FinanceWorkspace
-        if let existing = workspace {
-            existing.name = trimmedName
-            existing.icon = selectedIcon
-            existing.colorName = selectedColor
-            existing.currencyCode = selectedCurrency
-            targetWorkspace = existing
-        } else {
-            let newWs = FinanceWorkspace(
-                name: trimmedName,
-                icon: selectedIcon,
-                colorName: selectedColor,
-                currencyCode: selectedCurrency,
-                isDefault: false
-            )
-            modelContext.insert(newWs)
-            targetWorkspace = newWs
-        }
-
-        if let preference = preferences.first, (targetWorkspace.isDefault || targetWorkspace.id.uuidString == activeWorkspaceIdString) {
-            preference.currencyCode = selectedCurrency
-        }
-
-        FinanceSyncEngine.shared.commitAndSync(modelContext)
+        let targetWorkspace = FinanceLedger(modelContext: modelContext).saveWorkspace(
+            workspace,
+            name: name,
+            icon: selectedIcon,
+            colorName: selectedColor,
+            currencyCode: selectedCurrency,
+            activeWorkspaceIdString: activeWorkspaceIdString
+        )
         onSaved?(targetWorkspace)
         dismiss()
     }

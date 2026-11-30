@@ -167,14 +167,10 @@ struct ManageCategoriesView: View {
                 .accessibilityLabel("Add category")
             }
         }
-        .sheet(isPresented: $showingAddCategory, onDismiss: {
-            TodayWidgetDataManager.shared.update(from: modelContext)
-        }) {
+        .sheet(isPresented: $showingAddCategory) {
             CategoryEditorSheet(workspaceId: targetWorkspace?.id)
         }
-        .sheet(item: $editingCategory, onDismiss: {
-            TodayWidgetDataManager.shared.update(from: modelContext)
-        }) { cat in
+        .sheet(item: $editingCategory) { cat in
             CategoryEditorSheet(category: cat, workspaceId: targetWorkspace?.id)
         }
     }

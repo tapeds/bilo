@@ -116,19 +116,21 @@ struct AdjustCycleDateSheet: View {
     }
 
     private func saveOverride() {
-        let calendar = Calendar.current
-        if calendar.isDate(selectedDate, inSameDayAs: defaultDate) {
-            workspace.setCycleOverride(for: cycleMonth, date: nil, calendar: calendar)
-        } else {
-            workspace.setCycleOverride(for: cycleMonth, date: selectedDate, calendar: calendar)
-        }
-        FinanceSyncEngine.shared.commitAndSync(modelContext)
+        FinanceLedger(modelContext: modelContext).setCycleOverride(
+            for: workspace,
+            month: cycleMonth,
+            date: selectedDate,
+            defaultDate: defaultDate
+        )
         dismiss()
     }
 
     private func resetOverride() {
-        workspace.setCycleOverride(for: cycleMonth, date: nil)
-        FinanceSyncEngine.shared.commitAndSync(modelContext)
+        FinanceLedger(modelContext: modelContext).setCycleOverride(
+            for: workspace,
+            month: cycleMonth,
+            date: nil
+        )
         dismiss()
     }
 }
@@ -360,8 +362,7 @@ struct MonthlyCycleSettingsView: View {
 
             if isCustom {
                 Button {
-                    workspace.setCycleOverride(for: cm, date: nil)
-                    FinanceSyncEngine.shared.commitAndSync(modelContext)
+                    FinanceLedger(modelContext: modelContext).setCycleOverride(for: workspace, month: cm, date: nil)
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.system(size: 12, weight: .semibold))
@@ -381,15 +382,7 @@ struct MonthlyCycleSettingsView: View {
     }
 
     private func updateCycleDay(_ day: Int) {
-        workspace.cycleStartDay = day
-        if workspace.isDefault {
-            if let preference = preferences.first {
-                preference.cycleStartDay = day
-            } else {
-                modelContext.insert(FinancePreferences(cycleStartDay: day))
-            }
-        }
-        FinanceSyncEngine.shared.commitAndSync(modelContext)
+        FinanceLedger(modelContext: modelContext).updateCycleStartDay(day, for: workspace)
     }
 
     private func shortWeekendLabel(for option: CycleWeekendRule) -> String {
@@ -401,8 +394,7 @@ struct MonthlyCycleSettingsView: View {
     }
 
     private func updateWeekendRule(_ newRule: CycleWeekendRule) {
-        workspace.cycleWeekendRule = newRule
-        FinanceSyncEngine.shared.commitAndSync(modelContext)
+        FinanceLedger(modelContext: modelContext).updateCycleWeekendRule(newRule, for: workspace)
     }
 }
 

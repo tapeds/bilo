@@ -354,9 +354,8 @@ struct SafeToSpendBreakdownSheet: View {
                 get: { cat.trackInSafeToSpend },
                 set: { newValue in
                     withAnimation(.biloSelection) {
-                        cat.trackInSafeToSpend = newValue
+                        FinanceLedger(modelContext: modelContext).setCategorySafeToSpendTracking(cat, tracked: newValue)
                     }
-                    FinanceSyncEngine.shared.commitAndSync(modelContext)
                 }
             ))
             .labelsHidden()

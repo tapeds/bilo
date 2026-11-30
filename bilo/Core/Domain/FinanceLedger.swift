@@ -1185,7 +1185,85 @@ struct FinanceLedger {
         onCommit(modelContext)
     }
 
-    func resetAllData() {
+    @discardableResult
+    func saveWorkspace(
+        _ existing: FinanceWorkspace?,
+        name: String,
+        icon: String,
+        colorName: String,
+        currencyCode: String,
+        activeWorkspaceIdString: String
+    ) -> FinanceWorkspace {
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let targetWorkspace: FinanceWorkspace
+        if let existing {
+            existing.name = trimmedName
+            existing.icon = icon
+            existing.colorName = colorName
+            existing.currencyCode = currencyCode
+            targetWorkspace = existing
+        } else {
+            let newWs = FinanceWorkspace(
+                name: trimmedName,
+                icon: icon,
+                colorName: colorName,
+                currencyCode: currencyCode,
+                isDefault: false
+            )
+            modelContext.insert(newWs)
+            targetWorkspace = newWs
+        }
+
+        if targetWorkspace.isDefault || targetWorkspace.id.uuidString == activeWorkspaceIdString {
+            if let prefs = try? modelContext.fetch(FetchDescriptor<FinancePreferences>()), let first = prefs.first {
+                first.currencyCode = currencyCode
+            } else {
+                modelContext.insert(FinancePreferences(cycleStartDay: 1, currencyCode: currencyCode))
+            }
+        }
+
+        onCommit(modelContext)
+        return targetWorkspace
+    }
+
+    func setCycleOverride(
+        for workspace: FinanceWorkspace,
+        month: CycleMonth,
+        date: Date?,
+        defaultDate: Date? = nil,
+        calendar: Calendar = .current
+    ) {
+        if let date, let defaultDate, calendar.isDate(date, inSameDayAs: defaultDate) {
+            workspace.setCycleOverride(for: month, date: nil, calendar: calendar)
+        } else {
+            workspace.setCycleOverride(for: month, date: date, calendar: calendar)
+        }
+        onCommit(modelContext)
+    }
+
+    func updateCycleStartDay(_ day: Int, for workspace: FinanceWorkspace) {
+        workspace.cycleStartDay = day
+        if workspace.isDefault {
+            if let prefs = try? modelContext.fetch(FetchDescriptor<FinancePreferences>()), let first = prefs.first {
+                first.cycleStartDay = day
+            } else {
+                modelContext.insert(FinancePreferences(cycleStartDay: day))
+            }
+        }
+        onCommit(modelContext)
+    }
+
+    func updateCycleWeekendRule(_ newRule: CycleWeekendRule, for workspace: FinanceWorkspace) {
+        workspace.cycleWeekendRule = newRule
+        onCommit(modelContext)
+    }
+
+    func setCategorySafeToSpendTracking(_ category: FinanceCategory, tracked: Bool) {
+        category.trackInSafeToSpend = tracked
+        onCommit(modelContext)
+    }
+
+    func resetAllData(notificationScheduler: CreditNotificationScheduling = FinanceSyncEngine.shared.notificationScheduler) {
         do {
             for tx in try modelContext.fetch(FetchDescriptor<FinanceTransaction>()) { modelContext.delete(tx) }
             for split in try modelContext.fetch(FetchDescriptor<FinanceExpenseSplit>()) { modelContext.delete(split) }
@@ -1212,6 +1290,13 @@ struct FinanceLedger {
             try modelContext.save()
             TodayWidgetDataManager.shared.saveSnapshot(.zeroState)
             DraftExpenseStore.shared.clearAll()
+            CreditNotificationManager.rescheduleReminders(
+                accounts: [],
+                transactions: [],
+                workspaces: [],
+                preferences: nil,
+                scheduler: notificationScheduler
+            )
         } catch {
             print("Failed to reset all data: \(error)")
         }

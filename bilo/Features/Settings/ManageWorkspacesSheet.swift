@@ -81,13 +81,10 @@ struct ManageWorkspacesSheet: View {
             .sheet(isPresented: $showingCreateSheet) {
                 WorkspaceEditorSheet { newWs in
                     activeWorkspaceIdString = newWs.id.uuidString
-                    TodayWidgetDataManager.shared.update(from: modelContext)
                 }
             }
             .sheet(item: $editingWorkspace) { ws in
-                WorkspaceEditorSheet(workspace: ws) { updated in
-                    TodayWidgetDataManager.shared.update(from: modelContext)
-                }
+                WorkspaceEditorSheet(workspace: ws)
             }
             .alert("Delete Workspace?", isPresented: $showingDeleteAlert, presenting: workspaceToDelete) { ws in
                 Button("Delete", role: .destructive) {
@@ -232,6 +229,5 @@ struct ManageWorkspacesSheet: View {
                 activeWorkspaceIdString = fallback.id.uuidString
             }
         }
-        TodayWidgetDataManager.shared.update(from: modelContext)
     }
 }
