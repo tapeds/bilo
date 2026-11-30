@@ -43,28 +43,36 @@ struct MainTabView: View {
         WorkspaceManager.resolveActiveWorkspace(from: allWorkspaces, activeIdString: activeWorkspaceIdString)
     }
 
-    private var workspaceTransactions: [FinanceTransaction] { transactions.scoped(to: activeWorkspace) }
-    private var workspaceAccounts: [FinanceAccount] { accounts.scoped(to: activeWorkspace) }
-
     var body: some View {
         mainInterface
     }
 
     private var mainInterface: some View {
-        ZStack(alignment: .bottom) {
+        let snapshot = workspaceSnapshot
+        return ZStack(alignment: .bottom) {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
                     header
                     Group {
                         switch selectedTab {
                         case .overview:
-                            overviewContent
+                            overviewContent(snapshot: snapshot)
                         case .activity:
-                            ActivityView()
+                            ActivityView(
+                                snapshot: snapshot,
+                                fallbackStartDay: preferences.first?.cycleStartDay ?? 1
+                            )
                         case .bills:
-                            BillsView()
+                            BillsView(
+                                snapshot: snapshot,
+                                upcomingWindowDays: upcomingWindowDays
+                            )
                         case .accounts:
-                            accountsContent
+                            AccountsView(
+                                snapshot: snapshot,
+                                onEditAccount: { editingAccount = AccountBalanceTarget(account: $0) },
+                                onInspectCreditAccount: { inspectingCreditAccount = AccountBalanceTarget(account: $0) }
+                            )
                         }
                     }
                     .id(selectedTab)
@@ -150,7 +158,7 @@ struct MainTabView: View {
         .onChange(of: activeWorkspaceIdString) { _, _ in
             syncWidgetSnapshot()
         }
-        .onChange(of: cycleRule) { _, _ in
+        .onChange(of: snapshot.cycleRule) { _, _ in
             syncWidgetSnapshot()
         }
     }
@@ -250,9 +258,8 @@ struct MainTabView: View {
         }
     }
 
-    private var overviewContent: some View {
-        let snapshot = workspaceSnapshot
-        return VStack(alignment: .leading, spacing: 24) {
+    private func overviewContent(snapshot: WorkspaceSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
             Button {
                 showingBudgets = true
             } label: {
@@ -270,14 +277,7 @@ struct MainTabView: View {
     }
 
     private func overviewSummaryGrid(snapshot: WorkspaceSnapshot) -> some View {
-        let wsTxs = snapshot.transactions
-        let wsCats = snapshot.categories
-        let wsAccs = snapshot.accounts
-        let wsBills = snapshot.bills
         let code = snapshot.currencyCode
-        let calendar = snapshot.calendar
-        let today = calendar.startOfDay(for: snapshot.referenceDate)
-
         let assets = snapshot.totalAssets
         let spending = snapshot.spendingSummary
         let expenses = spending.totalExpenses
@@ -297,46 +297,28 @@ struct MainTabView: View {
                 spentToday: m.spentToday
             )
         }
-        let effectiveSafeDaily = safe.safePerDay
-        let effectiveTotalBudget = safe.totalBudget
-        let effectiveDailyAvg = safe.dailyAverage
-        let effectiveSpentToday = safe.spentToday
-        let daysLeft = safe.daysRemaining
 
-        let history = snapshot.netWorthHistory
-
-        var topItems: [TopCategoryItem] = []
-        if spending.totalExpensesDouble > 0 {
-            let categoriesByName = Dictionary(wsCats.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-            for (name, amount) in spending.spentByCategory {
-                let catModel = categoriesByName[name]
-                let icon = catModel?.icon ?? CategoryStyle.fallbackIcon(forCategoryName: name)
-                let color = CategoryStyle.color(named: catModel?.colorName, categoryName: name)
-                let pct = Double(amount) / spending.totalExpensesDouble
-                topItems.append(TopCategoryItem(name: name, amount: amount, icon: icon, color: color, percentage: pct))
-            }
-            topItems.sort { $0.amount > $1.amount }
+        let topItems: [TopCategoryItem] = snapshot.topCategories.map { item in
+            TopCategoryItem(
+                name: item.name,
+                amount: item.amount,
+                icon: item.icon,
+                color: CategoryStyle.color(named: item.colorName, categoryName: item.name),
+                percentage: item.percentage
+            )
         }
 
         let obligations = snapshot.upcomingObligations(windowDays: upcomingWindowDays)
-        let activeUpcomingDays = obligations.windowDays
-        let upcomingTotal = obligations.totalAmount
-        let upcomingCount = obligations.count
-        let resolvedEarliest = obligations.earliest
-
-        let totalOwedToMe = snapshot.totalOwedToMe
-        let unsettledSplitsCount = snapshot.unsettledSplitsCount
-        let splitPersonSummaries = snapshot.splitPersonSummaries
 
         return VStack(spacing: 12) {
             HStack(spacing: 12) {
                 SafeToSpendBentoCard(
-                    safePerDay: effectiveSafeDaily,
-                    dailyAverage: effectiveDailyAvg,
+                    safePerDay: safe.safePerDay,
+                    dailyAverage: safe.dailyAverage,
                     currencyCode: code,
-                    totalBudget: effectiveTotalBudget,
-                    spentToday: effectiveSpentToday,
-                    daysRemaining: daysLeft,
+                    totalBudget: safe.totalBudget,
+                    spentToday: safe.spentToday,
+                    daysRemaining: safe.daysRemaining,
                     categories: categorySafeItems
                 )
 
@@ -346,13 +328,13 @@ struct MainTabView: View {
                     }
                 } label: {
                     UpcomingBillsBentoCard(
-                        totalDue: upcomingTotal,
-                        billCount: upcomingCount,
+                        totalDue: obligations.totalAmount,
+                        billCount: obligations.count,
                         earliestBill: obligations.earliestBill,
-                        earliestTitle: resolvedEarliest?.title,
-                        earliestDueDate: resolvedEarliest?.dueDate,
+                        earliestTitle: obligations.earliest?.title,
+                        earliestDueDate: obligations.earliest?.dueDate,
                         currencyCode: code,
-                        windowDays: activeUpcomingDays
+                        windowDays: obligations.windowDays
                     )
                 }
                 .buttonStyle(.biloSpring(scale: 0.98))
@@ -368,9 +350,9 @@ struct MainTabView: View {
 
                 NetWorthBentoCard(
                     totalAssets: assets,
-                    accountCount: wsAccs.count,
+                    accountCount: snapshot.accounts.count,
                     currencyCode: code,
-                    history: history
+                    history: snapshot.netWorthHistory
                 )
             }
 
@@ -378,9 +360,9 @@ struct MainTabView: View {
                 showingSplits = true
             } label: {
                 OwedToYouBentoCard(
-                    totalOwed: totalOwedToMe,
-                    personSummaries: splitPersonSummaries,
-                    unsettledSplitCount: unsettledSplitsCount,
+                    totalOwed: snapshot.totalOwedToMe,
+                    personSummaries: snapshot.splitPersonSummaries,
+                    unsettledSplitCount: snapshot.unsettledSplitsCount,
                     currencyCode: code
                 )
             }
@@ -397,133 +379,6 @@ struct MainTabView: View {
             }
             .buttonStyle(.biloSpring(scale: 0.99))
         }
-    }
-
-    private var liquidAccounts: [FinanceAccount] {
-        workspaceAccounts.filter { !$0.isCreditAccount }
-    }
-
-    private var creditAccounts: [FinanceAccount] {
-        workspaceAccounts.filter(\.isCreditAccount)
-    }
-
-    private var totalLiquidAssets: Int {
-        liquidAccounts.reduce(0) { $0 + $1.balance }
-    }
-
-    private var totalCreditOwed: Int {
-        creditAccounts.reduce(0) { $0 + $1.owedAmount }
-    }
-
-    private var accountsContent: some View {
-        let wsTxs = workspaceTransactions
-        let hasCredit = !creditAccounts.isEmpty
-        return VStack(alignment: .leading, spacing: 16) {
-            totalAssetsCard
-            if workspaceAccounts.isEmpty {
-                EmptyStateCard(icon: "creditcard", message: "No accounts yet")
-            } else {
-                if !liquidAccounts.isEmpty {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text("Your accounts")
-                            .font(.cabin(size: 18, weight: .semibold))
-                            .foregroundStyle(Palette.ink)
-                            .padding(.top, 4)
-
-                        VStack(spacing: 11) {
-                            ForEach(liquidAccounts) { account in
-                                AccountCard(
-                                    name: account.name,
-                                    kind: "\(account.kind) · \(currencyCode)",
-                                    balance: MoneyFormatter.formatCurrency(account.balance, code: currencyCode),
-                                    symbol: CategoryStyle.accountIcon(forKind: account.kind),
-                                    tint: CategoryStyle.accountTint(forKind: account.kind, colorName: account.colorName)
-                                ) {
-                                    editingAccount = AccountBalanceTarget(account: account)
-                                }
-                                .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                            }
-                        }
-                        .animation(.biloData, value: liquidAccounts.map(\.persistentModelID))
-                    }
-                }
-
-                if hasCredit {
-                    VStack(alignment: .leading, spacing: 14) {
-                        HStack {
-                            Text("Credit & PayLater")
-                                .font(.cabin(size: 18, weight: .semibold))
-                                .foregroundStyle(Palette.ink)
-                            Spacer()
-                            if totalCreditOwed > 0 {
-                                Text("\(MoneyFormatter.formatCompactCurrency(totalCreditOwed, code: currencyCode)) owed")
-                                    .font(.cabin(size: 13, weight: .semibold))
-                                    .foregroundStyle(Palette.yellow)
-                            }
-                        }
-                        .padding(.top, 4)
-
-                        VStack(spacing: 11) {
-                            ForEach(creditAccounts) { account in
-                                let summary = CreditAccountCalculator.summarize(
-                                    account: account,
-                                    transactions: wsTxs
-                                )
-                                CreditAccountCard(
-                                    summary: summary,
-                                    currencyCode: currencyCode,
-                                    tint: CategoryStyle.accountTint(forKind: account.kind, colorName: account.colorName)
-                                ) {
-                                    inspectingCreditAccount = AccountBalanceTarget(account: account)
-                                }
-                                .transition(.opacity.combined(with: .scale(scale: 0.98)))
-                            }
-                        }
-                        .animation(.biloData, value: creditAccounts.map(\.persistentModelID))
-                    }
-                }
-            }
-        }
-    }
-
-    private var totalAssetsCard: some View {
-        let hasCredit = !creditAccounts.isEmpty
-        return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(hasCredit ? "Net worth" : "Total assets")
-                        .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.muted)
-                    Text(totalAssets, format: .currency(code: currencyCode).locale(MoneyFormatter.locale(for: currencyCode)).precision(.fractionLength(0)))
-                        .font(.cabin(size: 33, weight: .bold)).tracking(-0.6).foregroundStyle(Palette.ink)
-                        .lineLimit(1).minimumScaleFactor(0.72)
-                        .contentTransition(.numericText())
-                        .animation(.biloData, value: totalAssets)
-
-                    if hasCredit {
-                        HStack(spacing: 6) {
-                            Text("Assets \(MoneyFormatter.formatCompactCurrency(totalLiquidAssets, code: currencyCode))")
-                                .foregroundStyle(Palette.muted)
-                            Text("·")
-                                .foregroundStyle(Palette.muted.opacity(0.6))
-                            Text("Credit \(MoneyFormatter.formatCompactCurrency(totalCreditOwed, code: currencyCode))")
-                                .foregroundStyle(totalCreditOwed > 0 ? Palette.yellow : Palette.muted)
-                        }
-                        .font(.cabin(size: 12, weight: .semibold))
-                    }
-                }
-                Spacer(minLength: 4)
-            }
-        }
-        .padding(18)
-        .background(Palette.fluidWash(primary: Palette.accent, secondary: Color.white, cornerRadius: 22))
-    }
-
-    private var totalAssets: Int { workspaceAccounts.reduce(0) { $0 + $1.balance } }
-    private var cycleRule: CycleRule {
-        WorkspaceManager.resolvedCycleRule(workspace: activeWorkspace, preferences: preferences.first)
-    }
-    private var currencyCode: String {
-        WorkspaceManager.resolvedCurrency(workspace: activeWorkspace, preferences: preferences.first)
     }
 
     private var bottomBar: some View {

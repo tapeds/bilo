@@ -13,35 +13,19 @@ struct TransactionEditorSheet: View {
 
     let transaction: FinanceTransaction
 
-    @State private var title: String
-    @State private var amountText: String
-    @State private var kind: String
-    @State private var account: String
-    @State private var targetAccount: String
-    @State private var category: String
-    @State private var date: Date
-    @State private var recurringFrequency: String?
+    @State private var form: TransactionFormModel
     @State private var didResolveInitialFrequency = false
     @State private var showingAmountEntry = false
+    @State private var showingInstallmentFeeEntry = false
+    @State private var showingInstallmentMonthlyEntry = false
     @State private var splitDraft = ExpenseSplitDraft()
     @State private var showingSplitSheet = false
     @State private var didLoadSplit = false
     @Namespace private var pickerNamespace
 
-    private let frequencyOptions = ["Weekly", "Monthly", "Yearly"]
-
     init(transaction: FinanceTransaction) {
         self.transaction = transaction
-        _title = State(initialValue: transaction.title)
-        _amountText = State(initialValue: MoneyFormatter.formatEditableAmount(transaction.amount))
-        _kind = State(initialValue: transaction.type)
-        _account = State(initialValue: transaction.accountName)
-        _category = State(initialValue: transaction.categoryName)
-        _date = State(initialValue: transaction.date)
-        _recurringFrequency = State(initialValue: transaction.isRecurring ? "Monthly" : nil)
-
-        let target = FinanceLedger.targetAccountName(for: transaction) ?? ""
-        _targetAccount = State(initialValue: target)
+        _form = State(initialValue: TransactionFormModel(transaction: transaction))
     }
 
     private var targetWorkspace: FinanceWorkspace? {
@@ -58,8 +42,16 @@ struct TransactionEditorSheet: View {
         MoneyFormatter.currencySymbol(for: currencyCode)
     }
 
+    private var selectedAccountModel: FinanceAccount? {
+        scopedAccounts.first(where: { $0.name == form.accountName })
+    }
+
+    private var isSelectedAccountCredit: Bool {
+        form.type == .expense && (selectedAccountModel?.isCreditAccount ?? false)
+    }
+
     private var categories: [(name: String, icon: String, color: Color)] {
-        if kind == "Income" {
+        if form.type == .income {
             return CategoryStyle.fallbackIncomeCategories
         }
         if scopedFinanceCategories.isEmpty { return CategoryStyle.fallbackExpenseCategories }
@@ -68,89 +60,99 @@ struct TransactionEditorSheet: View {
         }
     }
 
-    private var amountValue: Double {
-        MoneyFormatter.parseDouble(amountText)
-    }
-
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
-                    if kind != "Reimbursement" && kind != "CreditPayment" {
+                    if form.type.isEditableType {
                         typePicker
                     }
 
                     AmountTriggerCard(
                         label: "Amount",
                         currencySymbol: currencySymbol,
-                        formattedValue: MoneyFormatter.formatPlainNumber(amountValue.roundedInt, code: currencyCode),
+                        formattedValue: MoneyFormatter.formatPlainNumber(form.principalAmountValue.roundedInt, code: currencyCode),
                         action: { showingAmountEntry = true }
                     )
 
-                    if kind != "Transfer" && kind != "Reimbursement" && kind != "CreditPayment" {
-                        CategoryPickerStrip(label: "Select category", items: categories, selectedName: $category)
+                    if form.type == .expense || form.type == .income {
+                        CategoryPickerStrip(label: "Select category", items: categories, selectedName: $form.categoryName)
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                         labeledField(
-                            kind == "Income" ? "From where" : "Title",
-                            icon: kind == "Income" ? "arrow.down.left.circle" : "building.2",
-                            placeholder: kind == "Income" ? "e.g. Salary, Client, Freelance" : "e.g. Groceries, Coffee",
-                            text: $title
+                            form.type == .income ? "From where" : "Title",
+                            icon: form.type == .income ? "arrow.down.left.circle" : "building.2",
+                            placeholder: form.type == .income ? "e.g. Salary, Client, Freelance" : "e.g. Groceries, Coffee",
+                            text: $form.title
                         )
                         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
-                    } else if kind == "Reimbursement" || kind == "CreditPayment" {
+                    } else if form.type == .reimbursement || form.type == .creditPayment {
                         labeledField(
                             "Title",
-                            icon: kind == "CreditPayment" ? "creditcard.fill" : "person.2.fill",
-                            placeholder: kind == "CreditPayment" ? "Credit payment" : "Repayment note",
-                            text: $title
+                            icon: form.type.icon,
+                            placeholder: form.type == .creditPayment ? "Credit payment" : "Repayment note",
+                            text: $form.title
                         )
                     }
 
-                    if kind == "Transfer" {
+                    if form.type == .transfer {
                         transferAccountsSection
                             .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                     } else {
                         AccountPickerCard(
-                            label: kind == "Income" ? "Deposit into" : "Paid from",
+                            label: form.type == .income ? "Deposit into" : "Paid from",
                             accounts: scopedAccounts,
-                            selectedAccountName: $account
+                            selectedAccountName: $form.accountName
                         )
                         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                     }
 
-                    DatePickerCard(label: "Date", date: $date, displayedComponents: [.date, .hourAndMinute])
+                    DatePickerCard(label: "Date", date: $form.date, displayedComponents: [.date, .hourAndMinute])
 
-                    if kind == "Expense" {
+                    if form.type == .expense {
+                        if isSelectedAccountCredit {
+                            InstallmentPlanSection(
+                                form: $form,
+                                isCreditAccount: isSelectedAccountCredit,
+                                currencyCode: currencyCode,
+                                currencySymbol: currencySymbol,
+                                namespace: pickerNamespace,
+                                pillId: "editTxInstallmentPill",
+                                onTapMonthly: { showingInstallmentMonthlyEntry = true },
+                                onTapFee: { showingInstallmentFeeEntry = true }
+                            )
+                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
+                        }
+
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Split expense")
                                 .font(.cabin(size: 13, weight: .semibold))
                                 .foregroundStyle(Palette.muted)
                             SplitSummaryRow(
                                 draft: splitDraft,
-                                transactionTotal: amountValue,
+                                transactionTotal: form.principalAmountValue,
                                 currencyCode: currencyCode,
                                 action: { showingSplitSheet = true }
                             )
                         }
                         .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
 
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Recurring")
-                                .font(.cabin(size: 13, weight: .semibold))
-                                .foregroundStyle(Palette.muted)
-                            SegmentedPillPicker(
-                                options: frequencyOptions,
-                                selection: recurringFrequency,
-                                namespace: pickerNamespace,
-                                pillId: "editTxRecurringPill",
-                                label: { $0 },
-                                activeTint: { _ in Palette.accent },
-                                onSelect: { opt in
-                                    recurringFrequency = (recurringFrequency == opt) ? nil : opt
-                                }
-                            )
+                        if !isSelectedAccountCredit {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Recurring")
+                                    .font(.cabin(size: 13, weight: .semibold))
+                                    .foregroundStyle(Palette.muted)
+                                SegmentedPillPicker(
+                                    options: RecurringFrequency.allCases,
+                                    selection: form.recurringFrequency,
+                                    namespace: pickerNamespace,
+                                    pillId: "editTxRecurringPill",
+                                    label: { $0.rawValue },
+                                    activeTint: { _ in Palette.accent },
+                                    onSelect: { form.toggleRecurringFrequency($0) }
+                                )
+                            }
+                            .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                         }
-                        .transition(.opacity.combined(with: .scale(scale: 0.98, anchor: .top)))
                     }
 
                     DestructiveDeleteButton(
@@ -168,7 +170,7 @@ struct TransactionEditorSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .biloEditorToolbar(
                 saveTitle: "Save",
-                saveDisabled: amountValue <= 0,
+                saveDisabled: !form.isAmountValid,
                 onCancel: { dismiss() },
                 onSave: { saveChanges() }
             )
@@ -176,10 +178,16 @@ struct TransactionEditorSheet: View {
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
         .onAppear {
-            resolveInitialFrequencyIfNeeded()
+            let ledger = FinanceLedger(modelContext: modelContext)
+            if !didResolveInitialFrequency {
+                didResolveInitialFrequency = true
+                if let matched = ledger.linkedBillFrequency(for: transaction, workspace: targetWorkspace) {
+                    form.recurringFrequency = matched
+                }
+            }
             if !didLoadSplit {
                 didLoadSplit = true
-                if let existing = FinanceLedger(modelContext: modelContext).fetchSplit(id: transaction.splitId) {
+                if let existing = ledger.fetchSplit(id: transaction.splitId) {
                     splitDraft = ExpenseSplitDraft(from: existing)
                 }
             }
@@ -188,18 +196,18 @@ struct TransactionEditorSheet: View {
             SplitEditorSheet(
                 draft: $splitDraft,
                 transactionTotal: Binding(
-                    get: { amountValue },
-                    set: { amountText = MoneyFormatter.formatEditableAmount($0) }
+                    get: { form.principalAmountValue },
+                    set: { form.amountText = MoneyFormatter.formatEditableAmount($0) }
                 ),
-                transactionTitle: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? category : title,
-                transactionDate: date,
+                transactionTitle: form.resolvedTitleForSave,
+                transactionDate: form.date,
                 currencyCode: currencyCode,
                 workspaceId: transaction.workspaceId ?? targetWorkspace?.id
             )
         }
         .sheet(isPresented: $showingAmountEntry) {
             BalanceEntrySheet(
-                balanceText: $amountText,
+                balanceText: $form.amountText,
                 currencySymbol: currencySymbol,
                 currencyCode: currencyCode,
                 title: "Set amount",
@@ -207,36 +215,49 @@ struct TransactionEditorSheet: View {
                 buttonTitle: "Set amount"
             )
         }
+        .sheet(isPresented: $showingInstallmentFeeEntry) {
+            BalanceEntrySheet(
+                balanceText: Binding(
+                    get: { form.installmentFeeText },
+                    set: { form.updateInstallmentFee($0) }
+                ),
+                currencySymbol: currencySymbol,
+                currencyCode: currencyCode
+            )
+        }
+        .sheet(isPresented: $showingInstallmentMonthlyEntry) {
+            BalanceEntrySheet(
+                balanceText: Binding(
+                    get: {
+                        form.installmentMonthlyOverrideText.isEmpty
+                            ? String(form.resolvedInstallmentTotals(isCreditAccount: isSelectedAccountCredit).monthly.roundedInt)
+                            : form.installmentMonthlyOverrideText
+                    },
+                    set: { form.updateInstallmentMonthlyOverride($0) }
+                ),
+                currencySymbol: currencySymbol,
+                currencyCode: currencyCode
+            )
+        }
     }
 
     private var typePicker: some View {
         SegmentedPillPicker(
-            options: ["Expense", "Income", "Transfer"],
-            selection: kind,
+            options: TransactionType.editableTypes,
+            selection: form.type,
             namespace: pickerNamespace,
             pillId: "editTxTypePill",
-            label: { $0 },
-            icon: { opt in
-                switch opt {
-                case "Income": return "arrow.down.left"
-                case "Transfer": return "arrow.left.arrow.right"
-                default: return "arrow.up.right"
-                }
-            },
+            label: { $0.rawValue },
+            icon: { $0.icon },
             activeTint: { opt in
                 switch opt {
-                case "Income": return Palette.green
-                case "Transfer": return Color(red: 0.40, green: 0.72, blue: 0.90)
+                case .income: return Palette.green
+                case .transfer: return Color(red: 0.40, green: 0.72, blue: 0.90)
                 default: return Palette.coral
                 }
             },
             onSelect: { opt in
-                kind = opt
-                if opt == "Income" && (category == "Food & dining" || category == "Transfer") {
-                    category = "Salary"
-                } else if opt == "Expense" && (category == "Salary" || category == "Transfer") {
-                    category = scopedFinanceCategories.first?.name ?? "Food & dining"
-                }
+                form.selectType(opt, fallbackExpenseCategory: scopedFinanceCategories.first?.name)
             }
         )
     }
@@ -247,39 +268,16 @@ struct TransactionEditorSheet: View {
                 label: "From account",
                 accounts: scopedAccounts,
                 selectedAccountName: Binding(
-                    get: { account },
-                    set: { accName in
-                        account = accName
-                        if targetAccount == accName {
-                            targetAccount = scopedAccounts.first(where: { $0.name != accName })?.name ?? ""
-                        }
-                    }
+                    get: { form.accountName },
+                    set: { form.selectAccount($0, availableNames: scopedAccounts.map(\.name)) }
                 )
             )
 
             AccountPickerCard(
                 label: "To account",
-                accounts: scopedAccounts.filter { $0.name != account },
-                selectedAccountName: $targetAccount
+                accounts: scopedAccounts.filter { $0.name != form.accountName },
+                selectedAccountName: $form.targetAccountName
             )
-        }
-    }
-
-    private func resolveInitialFrequencyIfNeeded() {
-        guard !didResolveInitialFrequency else { return }
-        didResolveInitialFrequency = true
-
-        guard transaction.type == "Expense",
-              let bills = try? modelContext.fetch(FetchDescriptor<FinanceBill>()) else { return }
-
-        let txTitle = transaction.title
-        let txCategory = transaction.categoryName
-        if let matchedBill = bills.first(where: { b in
-            (targetWorkspace?.matches(workspaceId: b.workspaceId) ?? true) &&
-            b.title == txTitle &&
-            (b.categoryName == txCategory || b.categoryName.isEmpty)
-        }) {
-            recurringFrequency = matchedBill.frequency
         }
     }
 
@@ -303,24 +301,16 @@ struct TransactionEditorSheet: View {
     }
 
     private func saveChanges() {
-        guard amountValue > 0 else { return }
-
-        let draft = TransactionDraft(
-            title: title,
-            amount: amountValue,
-            type: kind,
-            accountName: account,
-            targetAccountName: kind == "Transfer" ? targetAccount : nil,
-            categoryName: category,
-            date: date,
+        guard let draft = form.makeTransactionDraft(
+            isCreditAccount: isSelectedAccountCredit,
             workspaceId: transaction.workspaceId ?? targetWorkspace?.id
-        )
+        ) else { return }
 
         FinanceLedger(modelContext: modelContext).updateTransaction(
             transaction,
             with: draft,
             splitDraft: splitDraft,
-            recurringFrequency: recurringFrequency
+            recurringFrequency: form.recurringFrequency?.rawValue
         )
         dismiss()
     }

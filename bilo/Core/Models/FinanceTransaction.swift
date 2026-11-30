@@ -67,20 +67,24 @@ final class FinanceTransaction {
         self.categoryId = categoryId
     }
 
+    var transactionType: TransactionType {
+        TransactionType(rawOrDefault: type)
+    }
+
     var effectivePersonalAmount: Double {
         personalAmount ?? amount
     }
 
     var isSplitExpense: Bool {
-        type == "Expense" && splitId != nil
+        transactionType == .expense && splitId != nil
     }
 
     var isReimbursement: Bool {
-        type == "Reimbursement"
+        transactionType == .reimbursement
     }
 
     var isCreditPayment: Bool {
-        type == "CreditPayment"
+        transactionType == .creditPayment
     }
 
     var isInstallment: Bool {

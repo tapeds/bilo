@@ -199,4 +199,73 @@ struct WorkspaceSnapshotTests {
         #expect(snap.onBudgetCount == 1)
         #expect(snap.budgetHealth == .atLimit)
     }
+
+    @Test func activityFeedExcludesBalanceAdjustmentsFromTotalsAndDailyExpenses() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let nov10 = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 12)))
+
+        let ws = FinanceWorkspace(name: "Default", currencyCode: "IDR", isDefault: true)
+        let prefs = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
+        let food = FinanceCategory(name: "Food", icon: "fork.knife", budget: 1_000_000, workspaceId: ws.id)
+
+        let transactions = [
+            FinanceTransaction(title: "Initial balance", amount: 5_000_000, type: "Income", accountName: "Bank", categoryName: "", date: nov10, workspaceId: ws.id),
+            FinanceTransaction(title: "Balance adjustment", amount: 250_000, type: "Expense", accountName: "Bank", categoryName: "", date: nov10, workspaceId: ws.id),
+            FinanceTransaction(title: "Lunch", amount: 75_000, type: "Expense", accountName: "Cash", categoryName: "Food", date: nov10, workspaceId: ws.id),
+            FinanceTransaction(title: "Salary", amount: 8_000_000, type: "Income", accountName: "Bank", categoryName: "Income", date: nov10, workspaceId: ws.id)
+        ]
+
+        let snap = WorkspaceSnapshot.build(
+            workspace: ws,
+            preferences: prefs,
+            transactions: transactions,
+            categories: [food],
+            referenceDate: nov10,
+            calendar: calendar
+        )
+
+        let feed = snap.activityFeed(for: nov10)
+        #expect(feed.entries.count == 4)
+        #expect(feed.spent == 75_000)
+        #expect(feed.received == 8_000_000)
+        #expect(feed.dayGroups.count == 1)
+        #expect(feed.dayGroups[0].dailyExpenses == 75_000)
+        #expect(snap.topCategories.count == 1)
+        #expect(snap.topCategories[0].name == "Food")
+        #expect(snap.topCategories[0].amount == 75_000)
+    }
+
+    @Test func billsCalendarAlignsGridToMondayAndFiltersSelectedDate() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let nov10 = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 9)))
+        let nov12 = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 12, hour: 9)))
+        let nov15 = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 15, hour: 9)))
+
+        let ws = FinanceWorkspace(name: "Default", currencyCode: "IDR", isDefault: true)
+        let prefs = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
+        let bills = [
+            FinanceBill(title: "Internet", amount: 300_000, dueDate: nov12, frequency: "Monthly", categoryName: "Utilities", accountName: "Bank", workspaceId: ws.id),
+            FinanceBill(title: "Gym", amount: 500_000, dueDate: nov15, frequency: "Monthly", categoryName: "Health", accountName: "Bank", workspaceId: ws.id)
+        ]
+
+        let snap = WorkspaceSnapshot.build(
+            workspace: ws,
+            preferences: prefs,
+            bills: bills,
+            referenceDate: nov10,
+            calendar: calendar
+        )
+
+        let allUpcoming = snap.billsCalendar(for: nov10, windowDays: 7, selectedDate: nil)
+        #expect(allUpcoming.calendarDays.count % 7 == 0)
+        #expect(allUpcoming.totalUpcomingCount == 2)
+        #expect(allUpcoming.totalUpcomingAmount == 800_000)
+        #expect(allUpcoming.visibleBills.count == 2)
+
+        let selectedDay = snap.billsCalendar(for: nov10, windowDays: 7, selectedDate: nov12)
+        #expect(selectedDay.visibleBills.count == 1)
+        #expect(selectedDay.visibleBills[0].title == "Internet")
+    }
 }

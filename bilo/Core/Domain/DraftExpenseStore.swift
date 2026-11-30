@@ -142,8 +142,11 @@ final class DraftExpenseStore: ObservableObject {
         workspaceId: UUID?,
         in modelContext: ModelContext
     ) -> FinanceTransaction {
-        let ledger = FinanceLedger(modelContext: modelContext)
-        let tx = ledger.confirmDraft(
+        let ledger = FinanceLedger(
+            modelContext: modelContext,
+            onRemoveDraft: { [weak self] id in self?.removeDraft(id: id) }
+        )
+        return ledger.confirmDraft(
             draft,
             title: title,
             type: type,
@@ -151,8 +154,6 @@ final class DraftExpenseStore: ObservableObject {
             accountName: accountName,
             workspaceId: workspaceId
         )
-        removeDraft(id: draft.id)
-        return tx
     }
 
     private func loadFromDisk() -> [DraftExpense] {

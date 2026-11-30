@@ -15,8 +15,6 @@ struct AddTransactionSheet: View {
     @Query private var savedAccounts: [FinanceAccount]
     @Query private var preferences: [FinancePreferences]
     @Query private var workspaces: [FinanceWorkspace]
-    @Query private var transactions: [FinanceTransaction]
-    @Query private var budgetShifts: [BudgetShift]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
     @Environment(\.dismiss) private var dismiss
 
@@ -24,17 +22,7 @@ struct AddTransactionSheet: View {
     var draft: DraftExpense? = nil
 
     @State private var showingDetails = false
-    @State private var amount = "0"
-    @State private var kind = "Expense"
-    @State private var account = ""
-    @State private var targetAccount = ""
-    @State private var category = "Food & dining"
-    @State private var title = ""
-    @State private var date = Date.now
-    @State private var recurringFrequency: String? = nil
-    @State private var installmentMonths: Int = 1
-    @State private var installmentFeeText: String = "0"
-    @State private var installmentMonthlyOverrideText: String = ""
+    @State private var form: TransactionFormModel
     @State private var showingInstallmentFeeEntry = false
     @State private var showingInstallmentMonthlyEntry = false
     @State private var overspendPayload: OverspendPromptPayload? = nil
@@ -45,17 +33,9 @@ struct AddTransactionSheet: View {
     init(workspaceId: UUID? = nil, draft: DraftExpense? = nil) {
         self.workspaceId = workspaceId
         self.draft = draft
-        if let draft {
-            _showingDetails = State(initialValue: true)
-            _amount = State(initialValue: MoneyFormatter.formatEditableAmount(draft.amount))
-            _kind = State(initialValue: draft.type)
-            _account = State(initialValue: draft.accountName)
-            _title = State(initialValue: "")
-            _date = State(initialValue: draft.date)
-        }
+        _showingDetails = State(initialValue: draft != nil)
+        _form = State(initialValue: TransactionFormModel(draft: draft))
     }
-
-    private let frequencyOptions = ["Weekly", "Monthly", "Yearly"]
 
     private var targetWorkspace: FinanceWorkspace? {
         WorkspaceManager.resolveWorkspace(id: workspaceId, from: workspaces, activeIdString: activeWorkspaceIdString)
@@ -63,10 +43,9 @@ struct AddTransactionSheet: View {
 
     private var scopedFinanceCategories: [FinanceCategory] { savedFinanceCategories.scoped(to: targetWorkspace) }
     private var scopedAccounts: [FinanceAccount] { savedAccounts.scoped(to: targetWorkspace) }
-    private var scopedTransactions: [FinanceTransaction] { transactions.scoped(to: targetWorkspace) }
 
     private var categories: [(name: String, icon: String, color: Color)] {
-        if kind == "Income" {
+        if form.type == .income {
             return CategoryStyle.fallbackIncomeCategories
         }
         if scopedFinanceCategories.isEmpty { return CategoryStyle.fallbackExpenseCategories }
@@ -93,33 +72,11 @@ struct AddTransactionSheet: View {
     }
 
     private var selectedAccountModel: FinanceAccount? {
-        scopedAccounts.first(where: { $0.name == account })
+        scopedAccounts.first(where: { $0.name == form.accountName })
     }
 
     private var isSelectedAccountCredit: Bool {
-        kind == "Expense" && (selectedAccountModel?.isCreditAccount ?? false)
-    }
-
-    private var principalAmountValue: Double {
-        Double(amount) ?? 0
-    }
-
-    private var resolvedInstallmentTotals: (total: Double, monthly: Double, fee: Double) {
-        let principal = principalAmountValue
-        let months = max(installmentMonths, 1)
-        guard isSelectedAccountCredit && months > 1 else {
-            return (principal, principal, 0)
-        }
-        let overrideMonthly = Double(MoneyFormatter.parseInt(installmentMonthlyOverrideText))
-        if !installmentMonthlyOverrideText.isEmpty && overrideMonthly > 0 {
-            let total = overrideMonthly * Double(months)
-            let fee = max(total - principal, 0)
-            return (total, overrideMonthly, fee)
-        }
-        let fee = Double(MoneyFormatter.parseInt(installmentFeeText))
-        let total = principal + fee
-        let monthly = (total / Double(months)).rounded()
-        return (total, monthly, fee)
+        form.type == .expense && (selectedAccountModel?.isCreditAccount ?? false)
     }
 
     var body: some View {
@@ -154,23 +111,11 @@ struct AddTransactionSheet: View {
                 currencyCode: currencyCode,
                 surplusCategories: payload.surplusCategories,
                 onCover: { shiftsToApply in
-                    let cleanedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let txTitle = cleanedTitle.isEmpty ? payload.categoryName : cleanedTitle
-                    let value = Double(amount) ?? 0.0
                     let mappedShifts = shiftsToApply.map { (fromCategoryName: $0.category.name, amount: $0.amount) }
-                    commitSave(
-                        title: txTitle,
-                        categoryName: payload.categoryName,
-                        value: value,
-                        overspendShifts: mappedShifts,
-                        cycleStartDate: payload.cycleStartDate
-                    )
+                    commitSave(overspendShifts: mappedShifts, cycleStartDate: payload.cycleStartDate)
                 },
                 onSaveWithoutCovering: {
-                    let cleanedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                    let txTitle = cleanedTitle.isEmpty ? payload.categoryName : cleanedTitle
-                    let value = Double(amount) ?? 0.0
-                    commitSave(title: txTitle, categoryName: payload.categoryName, value: value)
+                    commitSave()
                 },
                 onCancel: {
                 }
@@ -183,11 +128,11 @@ struct AddTransactionSheet: View {
             SplitEditorSheet(
                 draft: $splitDraft,
                 transactionTotal: Binding(
-                    get: { Double(amount) ?? 0 },
-                    set: { amount = MoneyFormatter.formatEditableAmount($0) }
+                    get: { form.principalAmountValue },
+                    set: { form.amountText = MoneyFormatter.formatEditableAmount($0) }
                 ),
-                transactionTitle: title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? category : title,
-                transactionDate: date,
+                transactionTitle: form.resolvedTitleForSave,
+                transactionDate: form.date,
                 currencyCode: currencyCode,
                 workspaceId: targetWorkspace?.id
             )
@@ -195,11 +140,8 @@ struct AddTransactionSheet: View {
         .sheet(isPresented: $showingInstallmentFeeEntry) {
             BalanceEntrySheet(
                 balanceText: Binding(
-                    get: { installmentFeeText },
-                    set: { newVal in
-                        installmentFeeText = newVal
-                        installmentMonthlyOverrideText = ""
-                    }
+                    get: { form.installmentFeeText },
+                    set: { form.updateInstallmentFee($0) }
                 ),
                 currencySymbol: currencySymbol,
                 currencyCode: currencyCode
@@ -209,81 +151,26 @@ struct AddTransactionSheet: View {
             BalanceEntrySheet(
                 balanceText: Binding(
                     get: {
-                        installmentMonthlyOverrideText.isEmpty
-                            ? String(resolvedInstallmentTotals.monthly.roundedInt)
-                            : installmentMonthlyOverrideText
+                        form.installmentMonthlyOverrideText.isEmpty
+                            ? String(form.resolvedInstallmentTotals(isCreditAccount: isSelectedAccountCredit).monthly.roundedInt)
+                            : form.installmentMonthlyOverrideText
                     },
-                    set: { newVal in
-                        installmentMonthlyOverrideText = newVal
-                        let monthly = Double(MoneyFormatter.parseInt(newVal))
-                        let fee = max(monthly * Double(max(installmentMonths, 1)) - principalAmountValue, 0)
-                        installmentFeeText = String(fee.roundedInt)
-                    }
+                    set: { form.updateInstallmentMonthlyOverride($0) }
                 ),
                 currencySymbol: currencySymbol,
                 currencyCode: currencyCode
             )
         }
         .onAppear {
-            setupInitialAccounts()
-            setupInitialCategory()
+            form.syncAccounts(availableNames: scopedAccounts.map(\.name))
+            form.syncInitialCategory(availableExpenseCategoryNames: scopedFinanceCategories.map(\.name))
         }
         .onChange(of: scopedAccounts.map(\.name)) { _, names in
-            if let firstAccount = names.first, !names.contains(account) {
-                account = firstAccount
-            }
-            if targetAccount.isEmpty || targetAccount == account {
-                targetAccount = names.first(where: { $0 != account }) ?? ""
-            }
+            form.syncAccounts(availableNames: names)
         }
-        .onChange(of: account) { _, newAccount in
-            if targetAccount == newAccount {
-                targetAccount = scopedAccounts.first(where: { $0.name != newAccount })?.name ?? ""
-            }
+        .onChange(of: form.accountName) { _, newAccount in
+            form.selectAccount(newAccount, availableNames: scopedAccounts.map(\.name))
         }
-        .onChange(of: kind) { _, newKind in
-            if newKind == "Income" {
-                if category == "Food & dining" || category == "Transfer" {
-                    category = "Salary"
-                }
-            } else if newKind == "Expense" {
-                if category == "Salary" || category == "Transfer" {
-                    category = scopedFinanceCategories.first?.name ?? "Food & dining"
-                }
-            }
-        }
-    }
-
-    private func setupInitialAccounts() {
-        if !scopedAccounts.isEmpty {
-            if !scopedAccounts.contains(where: { $0.name == account }) {
-                if !account.isEmpty,
-                   let matched = scopedAccounts.first(where: {
-                       $0.name.localizedCaseInsensitiveCompare(account) == .orderedSame ||
-                       $0.name.localizedCaseInsensitiveContains(account) ||
-                       account.localizedCaseInsensitiveContains($0.name)
-                   }) {
-                    account = matched.name
-                } else {
-                    account = scopedAccounts[0].name
-                }
-            }
-            if targetAccount.isEmpty || targetAccount == account {
-                targetAccount = scopedAccounts.first(where: { $0.name != account })?.name ?? ""
-            }
-        }
-    }
-
-    private func setupInitialCategory() {
-        if kind == "Income" {
-            category = "Salary"
-        } else if !scopedFinanceCategories.isEmpty && !scopedFinanceCategories.contains(where: { $0.name == category }) {
-            category = scopedFinanceCategories[0].name
-        }
-    }
-
-    private var isAmountValid: Bool {
-        (Double(amount) ?? 0) > 0
     }
 
     private var amountStep: some View {
@@ -320,7 +207,7 @@ struct AddTransactionSheet: View {
 
             NumericKeypad(allowsDecimal: true) { key in
                 withAnimation(.biloSelection) {
-                    amount = NumericKeypad.applyKey(key, to: amount, allowsDecimal: true, maxDigits: 12)
+                    form.amountText = NumericKeypad.applyKey(key, to: form.amountText, allowsDecimal: true, maxDigits: 12)
                 }
             }
             .padding(.horizontal, 16)
@@ -345,35 +232,31 @@ struct AddTransactionSheet: View {
                     .shadow(color: Color.white.opacity(0.18), radius: 10, y: 3)
             }
             .buttonStyle(.biloSpring(scale: 0.96))
-            .disabled(!isAmountValid)
-            .opacity(isAmountValid ? 1.0 : 0.45)
-            .animation(.biloSelection, value: isAmountValid)
+            .disabled(!form.isAmountValid)
+            .opacity(form.isAmountValid ? 1.0 : 0.45)
+            .animation(.biloSelection, value: form.isAmountValid)
             .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 20)
         }
     }
 
     private var transactionTypePicker: some View {
         SegmentedPillPicker(
-            options: ["Expense", "Income", "Transfer"],
-            selection: kind,
+            options: TransactionType.editableTypes,
+            selection: form.type,
             namespace: pickerNamespace,
             pillId: "addTxTypePill",
-            label: { $0 },
-            icon: { opt in
-                switch opt {
-                case "Income": return "arrow.down.left"
-                case "Transfer": return "arrow.left.arrow.right"
-                default: return "arrow.up.right"
-                }
-            },
+            label: { $0.rawValue },
+            icon: { $0.icon },
             activeTint: { opt in
                 switch opt {
-                case "Income": return Palette.green
-                case "Transfer": return Color(red: 0.40, green: 0.72, blue: 0.90)
+                case .income: return Palette.green
+                case .transfer: return Color(red: 0.40, green: 0.72, blue: 0.90)
                 default: return Palette.coral
                 }
             },
-            onSelect: { kind = $0 }
+            onSelect: { opt in
+                form.selectType(opt, fallbackExpenseCategory: scopedFinanceCategories.first?.name)
+            }
         )
     }
 
@@ -382,12 +265,12 @@ struct AddTransactionSheet: View {
         if !scopedAccounts.isEmpty {
             Menu {
                 ForEach(scopedAccounts.map(\.name), id: \.self) { value in
-                    Button(value) { account = value }
+                    Button(value) { form.selectAccount(value, availableNames: scopedAccounts.map(\.name)) }
                 }
             } label: {
-                let tint = accountTint(for: account)
+                let tint = accountTint(for: form.accountName)
                 HStack(spacing: 8) {
-                    Image(systemName: accountIcon(for: account))
+                    Image(systemName: accountIcon(for: form.accountName))
                         .foregroundStyle(tint)
                     Text(accountPillLabel)
                         .foregroundStyle(Palette.ink)
@@ -405,10 +288,10 @@ struct AddTransactionSheet: View {
     }
 
     private var accountPillLabel: String {
-        switch kind {
-        case "Income": "Deposit into: \(account)"
-        case "Transfer": "From: \(account)"
-        default: account
+        switch form.type {
+        case .income: "Deposit into: \(form.accountName)"
+        case .transfer: "From: \(form.accountName)"
+        default: form.accountName
         }
     }
 
@@ -459,20 +342,29 @@ struct AddTransactionSheet: View {
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
-                    if kind == "Transfer" {
+                    if form.type == .transfer {
                         transferAccountsCard
                         dateField
-                    } else if kind == "Income" {
+                    } else if form.type == .income {
                         categoryPicker
-                        labeledField("From where", icon: "arrow.down.left.circle", placeholder: "e.g. Salary, Client, Freelance", text: $title)
+                        labeledField("From where", icon: "arrow.down.left.circle", placeholder: "e.g. Salary, Client, Freelance", text: $form.title)
                         depositAccountCard
                         dateField
                     } else {
                         categoryPicker
-                        labeledField("Title", icon: "building.2", placeholder: "Optional", text: $title)
+                        labeledField("Title", icon: "building.2", placeholder: "Optional", text: $form.title)
                         dateField
                         if isSelectedAccountCredit {
-                            installmentField
+                            InstallmentPlanSection(
+                                form: $form,
+                                isCreditAccount: isSelectedAccountCredit,
+                                currencyCode: currencyCode,
+                                currencySymbol: currencySymbol,
+                                namespace: pickerNamespace,
+                                pillId: "addTxInstallmentPill",
+                                onTapMonthly: { showingInstallmentMonthlyEntry = true },
+                                onTapFee: { showingInstallmentFeeEntry = true }
+                            )
                         }
                         splitField
                         if !isSelectedAccountCredit {
@@ -502,15 +394,15 @@ struct AddTransactionSheet: View {
                 .foregroundStyle(Palette.muted)
             Menu {
                 ForEach(scopedAccounts.map(\.name), id: \.self) { value in
-                    Button(value) { account = value }
+                    Button(value) { form.selectAccount(value, availableNames: scopedAccounts.map(\.name)) }
                 }
             } label: {
-                let tint = accountTint(for: account)
+                let tint = accountTint(for: form.accountName)
                 HStack(spacing: 10) {
-                    Image(systemName: accountIcon(for: account))
+                    Image(systemName: accountIcon(for: form.accountName))
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(tint)
-                    Text(account.isEmpty ? "Select account" : account)
+                    Text(form.accountName.isEmpty ? "Select account" : form.accountName)
                         .font(.cabin(size: 15, weight: .medium))
                         .foregroundStyle(Palette.ink)
                     Spacer()
@@ -534,19 +426,16 @@ struct AddTransactionSheet: View {
                 Menu {
                     ForEach(scopedAccounts.map(\.name), id: \.self) { acc in
                         Button(acc) {
-                            account = acc
-                            if targetAccount == acc {
-                                targetAccount = scopedAccounts.first(where: { $0.name != acc })?.name ?? ""
-                            }
+                            form.selectAccount(acc, availableNames: scopedAccounts.map(\.name))
                         }
                     }
                 } label: {
-                    let tint = accountTint(for: account)
+                    let tint = accountTint(for: form.accountName)
                     HStack(spacing: 10) {
-                        Image(systemName: accountIcon(for: account))
+                        Image(systemName: accountIcon(for: form.accountName))
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(tint)
-                        Text(account.isEmpty ? "Select account" : account)
+                        Text(form.accountName.isEmpty ? "Select account" : form.accountName)
                             .font(.cabin(size: 15, weight: .medium))
                             .foregroundStyle(Palette.ink)
                         Spacer()
@@ -565,18 +454,18 @@ struct AddTransactionSheet: View {
                     .font(.cabin(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.muted)
                 Menu {
-                    ForEach(scopedAccounts.filter { $0.name != account }.map(\.name), id: \.self) { acc in
-                        Button(acc) { targetAccount = acc }
+                    ForEach(scopedAccounts.filter { $0.name != form.accountName }.map(\.name), id: \.self) { acc in
+                        Button(acc) { form.targetAccountName = acc }
                     }
                 } label: {
-                    let tint = targetAccount.isEmpty ? Palette.muted : accountTint(for: targetAccount)
+                    let tint = form.targetAccountName.isEmpty ? Palette.muted : accountTint(for: form.targetAccountName)
                     HStack(spacing: 10) {
-                        Image(systemName: targetAccount.isEmpty ? "creditcard.fill" : accountIcon(for: targetAccount))
+                        Image(systemName: form.targetAccountName.isEmpty ? "creditcard.fill" : accountIcon(for: form.targetAccountName))
                             .font(.system(size: 16, weight: .semibold))
                             .foregroundStyle(tint)
-                        Text(targetAccount.isEmpty ? "Select destination" : targetAccount)
+                        Text(form.targetAccountName.isEmpty ? "Select destination" : form.targetAccountName)
                             .font(.cabin(size: 15, weight: .medium))
-                            .foregroundStyle(targetAccount.isEmpty ? Palette.muted : Palette.ink)
+                            .foregroundStyle(form.targetAccountName.isEmpty ? Palette.muted : Palette.ink)
                         Spacer()
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.system(size: 12, weight: .semibold))
@@ -591,100 +480,7 @@ struct AddTransactionSheet: View {
     }
 
     private var dateField: some View {
-        DatePickerCard(label: "Date", date: $date, displayedComponents: [.date, .hourAndMinute])
-    }
-
-    private var installmentField: some View {
-        let presets = [1, 3, 6, 12]
-        let selectedPresetLabel: String = switch installmentMonths {
-        case 1: "Full"
-        case 3: "3x"
-        case 6: "6x"
-        case 12: "12x"
-        default: "\(installmentMonths)x"
-        }
-        let totals = resolvedInstallmentTotals
-
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Installment")
-                    .font(.cabin(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
-                Spacer()
-                if installmentMonths > 1 {
-                    HStack(spacing: 10) {
-                        Button {
-                            if installmentMonths > 1 {
-                                installmentMonths -= 1
-                                installmentMonthlyOverrideText = ""
-                            }
-                        } label: {
-                            Image(systemName: "minus.circle.fill")
-                                .font(.system(size: 18))
-                                .foregroundStyle(Palette.muted)
-                        }
-                        .buttonStyle(.plain)
-
-                        Text("\(installmentMonths) mo")
-                            .font(.cabin(size: 13, weight: .semibold))
-                            .foregroundStyle(Palette.yellow)
-
-                        Button {
-                            if installmentMonths < 36 {
-                                installmentMonths += 1
-                                installmentMonthlyOverrideText = ""
-                            }
-                        } label: {
-                            Image(systemName: "plus.circle.fill")
-                                .font(.system(size: 18))
-                                .foregroundStyle(Palette.muted)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-
-            SegmentedPillPicker(
-                options: presets.map { $0 == 1 ? "Full" : "\($0)x" },
-                selection: presets.contains(installmentMonths) ? selectedPresetLabel : nil,
-                namespace: pickerNamespace,
-                pillId: "addTxInstallmentPill",
-                label: { $0 },
-                activeTint: { _ in Palette.yellow },
-                onSelect: { opt in
-                    if opt == "Full" {
-                        installmentMonths = 1
-                        installmentFeeText = "0"
-                        installmentMonthlyOverrideText = ""
-                    } else if let n = Int(opt.dropLast()) {
-                        installmentMonths = n
-                        installmentMonthlyOverrideText = ""
-                    }
-                }
-            )
-
-            if installmentMonths > 1 {
-                HStack(spacing: 10) {
-                    AmountTriggerCard(
-                        label: "Monthly payment",
-                        currencySymbol: currencySymbol,
-                        formattedValue: MoneyFormatter.formatPlainNumber(totals.monthly.roundedInt, code: currencyCode),
-                        action: { showingInstallmentMonthlyEntry = true }
-                    )
-
-                    AmountTriggerCard(
-                        label: "Fee / interest",
-                        currencySymbol: currencySymbol,
-                        formattedValue: MoneyFormatter.formatPlainNumber(totals.fee.roundedInt, code: currencyCode),
-                        action: { showingInstallmentFeeEntry = true }
-                    )
-                }
-
-                Text("\(installmentMonths)× \(MoneyFormatter.formatCurrency(totals.monthly.roundedInt, code: currencyCode))/mo · Total \(MoneyFormatter.formatCurrency(totals.total.roundedInt, code: currencyCode))")
-                    .font(.cabin(size: 12, weight: .medium))
-                    .foregroundStyle(Palette.muted)
-            }
-        }
+        DatePickerCard(label: "Date", date: $form.date, displayedComponents: [.date, .hourAndMinute])
     }
 
     private var splitField: some View {
@@ -694,7 +490,7 @@ struct AddTransactionSheet: View {
                 .foregroundStyle(Palette.muted)
             SplitSummaryRow(
                 draft: splitDraft,
-                transactionTotal: Double(amount) ?? 0,
+                transactionTotal: form.principalAmountValue,
                 currencyCode: currencyCode,
                 action: { showingSplitSheet = true }
             )
@@ -707,44 +503,30 @@ struct AddTransactionSheet: View {
                 .font(.cabin(size: 13, weight: .semibold))
                 .foregroundStyle(Palette.muted)
             SegmentedPillPicker(
-                options: frequencyOptions,
-                selection: recurringFrequency,
+                options: RecurringFrequency.allCases,
+                selection: form.recurringFrequency,
                 namespace: pickerNamespace,
                 pillId: "addTxRecurringPill",
-                label: { $0 },
+                label: { $0.rawValue },
                 activeTint: { _ in Palette.accent },
-                onSelect: { opt in
-                    recurringFrequency = (recurringFrequency == opt) ? nil : opt
-                }
+                onSelect: { form.toggleRecurringFrequency($0) }
             )
         }
     }
 
     private var categoryPicker: some View {
-        CategoryPickerStrip(label: "Select category", items: categories, selectedName: $category)
+        CategoryPickerStrip(label: "Select category", items: categories, selectedName: $form.categoryName)
     }
 
     private func saveTransaction() {
-        guard let value = Double(amount), value > 0 else { return }
-        let cleanedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard form.isAmountValid else { return }
 
-        let transactionTitle: String
-        let categoryToSave: String
-
-        if kind == "Transfer" {
-            transactionTitle = "Transfer: \(account) ➔ \(targetAccount.isEmpty ? "Account" : targetAccount)"
-            categoryToSave = "Transfer"
-        } else {
-            transactionTitle = cleanedTitle.isEmpty ? category : cleanedTitle
-            categoryToSave = category
-        }
-
-        if kind == "Expense" {
+        if form.type == .expense {
             let ledger = FinanceLedger(modelContext: modelContext)
             if let evaluation = ledger.evaluateOverspend(
-                categoryName: categoryToSave,
-                amount: value,
-                date: date,
+                categoryName: form.resolvedCategoryForSave,
+                amount: form.principalAmountValue,
+                date: form.date,
                 isCreditAccount: isSelectedAccountCredit,
                 splitDraft: splitDraft,
                 workspace: targetWorkspace,
@@ -760,39 +542,23 @@ struct AddTransactionSheet: View {
             }
         }
 
-        commitSave(title: transactionTitle, categoryName: categoryToSave, value: value)
+        commitSave()
     }
 
     private func commitSave(
-        title: String,
-        categoryName: String,
-        value: Double,
         overspendShifts: [(fromCategoryName: String, amount: Int)] = [],
         cycleStartDate: Date? = nil
     ) {
-        let isCredit = isSelectedAccountCredit
-        let totals = resolvedInstallmentTotals
-        let finalAmount = (isCredit && installmentMonths > 1) ? totals.total : value
-
-        let txDraft = TransactionDraft(
-            title: title,
-            amount: finalAmount,
-            type: kind,
-            accountName: account,
-            targetAccountName: kind == "Transfer" ? targetAccount : nil,
-            categoryName: categoryName,
-            date: date,
-            workspaceId: targetWorkspace?.id,
-            installmentMonths: (isCredit && installmentMonths > 1) ? installmentMonths : nil,
-            installmentMonthlyAmount: (isCredit && installmentMonths > 1) ? totals.monthly : nil,
-            installmentFee: (isCredit && installmentMonths > 1 && totals.fee > 0) ? totals.fee : nil
-        )
+        guard let txDraft = form.makeTransactionDraft(
+            isCreditAccount: isSelectedAccountCredit,
+            workspaceId: targetWorkspace?.id
+        ) else { return }
 
         let ledger = FinanceLedger(modelContext: modelContext)
         ledger.recordTransaction(
             txDraft,
             splitDraft: splitDraft,
-            recurringFrequency: recurringFrequency,
+            recurringFrequency: form.recurringFrequency?.rawValue,
             overspendShifts: overspendShifts,
             cycleStartDate: cycleStartDate,
             draftId: draft?.id
@@ -801,7 +567,7 @@ struct AddTransactionSheet: View {
     }
 
     private var formattedAmount: String {
-        MoneyFormatter.formatAmountInput(amount, code: currencyCode)
+        MoneyFormatter.formatAmountInput(form.amountText, code: currencyCode)
     }
 
     private func roundButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {

@@ -11,7 +11,7 @@ struct CoverOverspendSheet: View {
     let onSaveWithoutCovering: () -> Void
     let onCancel: () -> Void
 
-    @State private var contributions: [String: Int] = [:]
+    @State private var plan: OverspendAllocationPlan
     @State private var showingCustomAmountAlert = false
     @State private var editingCategoryName: String = ""
     @State private var editingCategorySurplus: Int = 0
@@ -33,19 +33,11 @@ struct CoverOverspendSheet: View {
         self.onCover = onCover
         self.onSaveWithoutCovering = onSaveWithoutCovering
         self.onCancel = onCancel
-
-        var needed = deficitAmount
-        var initial: [String: Int] = [:]
-        for item in surplusCategories {
-            if needed <= 0 {
-                initial[item.category.name] = 0
-                continue
-            }
-            let take = min(needed, item.availableSurplus)
-            initial[item.category.name] = take
-            needed -= take
-        }
-        _contributions = State(initialValue: initial)
+        _plan = State(initialValue: OverspendAllocationPlan(
+            deficitAmount: deficitAmount,
+            currencyCode: currencyCode,
+            surplusByCategory: surplusCategories.map { ($0.category.name, $0.availableSurplus) }
+        ))
     }
 
     private func formatCurrency(_ amount: Int) -> String {
@@ -56,31 +48,10 @@ struct CoverOverspendSheet: View {
         MoneyFormatter.formatCompactCurrency(amount, code: currencyCode)
     }
 
-    private var totalAllocated: Int {
-        contributions.values.reduce(0, +)
-    }
-
-    private var remainingDeficit: Int {
-        max(deficitAmount - totalAllocated, 0)
-    }
-
-    private var isFullyCovered: Bool {
-        totalAllocated >= deficitAmount
-    }
-
-    private var stepIncrement: Int {
-        if currencyCode == "IDR" {
-            if deficitAmount >= 1_000_000 {
-                return 100_000
-            } else if deficitAmount >= 100_000 {
-                return 50_000
-            } else {
-                return 10_000
-            }
-        } else {
-            return deficitAmount >= 100 ? 25 : 5
-        }
-    }
+    private var totalAllocated: Int { plan.totalAllocated }
+    private var remainingDeficit: Int { plan.remainingDeficit }
+    private var isFullyCovered: Bool { plan.isFullyCovered }
+    private var stepIncrement: Int { plan.stepIncrement }
 
     var body: some View {
         NavigationStack {
@@ -126,9 +97,8 @@ struct CoverOverspendSheet: View {
                 Button("Set") {
                     let val = MoneyFormatter.parseInt(customAmountInput)
                     if !customAmountInput.filter(\.isNumber).isEmpty {
-                        let clamped = val.clamped(to: 0...editingCategorySurplus)
                         withAnimation(.biloSelection) {
-                            contributions[editingCategoryName] = clamped
+                            plan.setContribution(val, for: editingCategoryName, maxSurplus: editingCategorySurplus)
                         }
                     }
                 }
@@ -228,7 +198,7 @@ struct CoverOverspendSheet: View {
 
                 Button("Auto-split") {
                     withAnimation(.biloSelection) {
-                        setupInitialAllocations()
+                        plan.resetAutoSplit(surplusByCategory: surplusCategories.map { ($0.category.name, $0.availableSurplus) })
                     }
                 }
                 .font(.cabin(size: 12, weight: .semibold))
@@ -245,7 +215,7 @@ struct CoverOverspendSheet: View {
 
     private func categoryRow(_ cat: FinanceCategory, availableSurplus: Int) -> some View {
         let catColor = CategoryStyle.color(named: cat.colorName, categoryName: cat.name)
-        let currentAmount = contributions[cat.name] ?? 0
+        let currentAmount = plan.contributions[cat.name] ?? 0
         let isContributing = currentAmount > 0
 
         return VStack(alignment: .leading, spacing: 10) {
@@ -273,11 +243,11 @@ struct CoverOverspendSheet: View {
                 Button {
                     withAnimation(.biloSelection) {
                         if isContributing {
-                            contributions[cat.name] = 0
+                            plan.setContribution(0, for: cat.name, maxSurplus: availableSurplus)
                         } else {
-                            let needed = max(deficitAmount - totalAllocated, 0)
+                            let needed = plan.remainingDeficit
                             let take = needed > 0 ? min(needed, availableSurplus) : availableSurplus
-                            contributions[cat.name] = take
+                            plan.setContribution(take, for: cat.name, maxSurplus: availableSurplus)
                         }
                     }
                 } label: {
@@ -299,8 +269,7 @@ struct CoverOverspendSheet: View {
                 HStack(spacing: 12) {
                     Button {
                         withAnimation(.biloSelection) {
-                            let newAmt = max(currentAmount - stepIncrement, 0)
-                            contributions[cat.name] = newAmt
+                            plan.adjustContribution(by: -stepIncrement, for: cat.name, maxSurplus: availableSurplus)
                         }
                     } label: {
                         Image(systemName: "minus")
@@ -343,8 +312,7 @@ struct CoverOverspendSheet: View {
 
                     Button {
                         withAnimation(.biloSelection) {
-                            let newAmt = min(currentAmount + stepIncrement, availableSurplus)
-                            contributions[cat.name] = newAmt
+                            plan.adjustContribution(by: stepIncrement, for: cat.name, maxSurplus: availableSurplus)
                         }
                     } label: {
                         Image(systemName: "plus")
@@ -390,7 +358,7 @@ struct CoverOverspendSheet: View {
                 Button {
                     var selected: [(category: FinanceCategory, amount: Int)] = []
                     for item in surplusCategories {
-                        if let amt = contributions[item.category.name], amt > 0 {
+                        if let amt = plan.contributions[item.category.name], amt > 0 {
                             selected.append((category: item.category, amount: amt))
                         }
                     }
@@ -432,20 +400,5 @@ struct CoverOverspendSheet: View {
                 .buttonStyle(.biloSpring(scale: 0.98))
             }
         }
-    }
-
-    private func setupInitialAllocations() {
-        var needed = deficitAmount
-        var initial: [String: Int] = [:]
-        for item in surplusCategories {
-            if needed <= 0 {
-                initial[item.category.name] = 0
-                continue
-            }
-            let take = min(needed, item.availableSurplus)
-            initial[item.category.name] = take
-            needed -= take
-        }
-        contributions = initial
     }
 }

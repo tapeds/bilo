@@ -2,127 +2,32 @@ import SwiftUI
 import SwiftData
 
 struct BillsView: View {
-    @Environment(\.modelContext) private var modelContext
+    let snapshot: WorkspaceSnapshot
+    let upcomingWindowDays: Int
+
     @State private var displayedCycleDate = Date.now
     @State private var selectedDate: Date?
     @State private var editingBill: FinanceBill?
     @State private var selectedCreditAccount: FinanceAccount?
 
-    @Query private var preferences: [FinancePreferences]
-    @Query(sort: \FinanceBill.dueDate) private var savedBills: [FinanceBill]
-    @Query private var savedCategories: [FinanceCategory]
-    @Query private var savedAccounts: [FinanceAccount]
-    @Query private var savedTransactions: [FinanceTransaction]
-    @Query private var workspaces: [FinanceWorkspace]
-    @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
-    @AppStorage(UpcomingBillsWindow.storageKey) private var upcomingWindowDays: Int = UpcomingBillsWindow.defaultDays
-
-    private var activeUpcomingDays: Int {
-        UpcomingBillsWindow.normalizedDays(upcomingWindowDays)
-    }
-
-    private var activeWorkspace: FinanceWorkspace? {
-        WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
-    }
-
-    private var scopedBills: [FinanceBill] { savedBills.scoped(to: activeWorkspace) }
-    private var scopedCategories: [FinanceCategory] { savedCategories.scoped(to: activeWorkspace) }
-    private var scopedAccounts: [FinanceAccount] { savedAccounts.scoped(to: activeWorkspace) }
-    private var scopedTransactions: [FinanceTransaction] { savedTransactions.scoped(to: activeWorkspace) }
-
-    private var allCreditObligations: [UpcomingCreditObligation] {
-        CreditAccountCalculator.allActiveObligations(accounts: scopedAccounts, transactions: scopedTransactions)
-    }
-
-    private var upcomingCreditObligations: [UpcomingCreditObligation] {
-        CreditAccountCalculator.upcomingObligations(accounts: scopedAccounts, transactions: scopedTransactions, days: activeUpcomingDays)
-    }
-
-    private var cycleRule: CycleRule {
-        WorkspaceManager.resolvedCycleRule(workspace: activeWorkspace, preferences: preferences.first)
-    }
-    private var currencyCode: String {
-        WorkspaceManager.resolvedCurrency(workspace: activeWorkspace, preferences: preferences.first)
-    }
-    private var currencyLocale: Locale { MoneyFormatter.locale(for: currencyCode) }
-
-    private var billCountsByDay: [Date: Int] {
-        let calendar = Calendar.current
-        var counts: [Date: Int] = [:]
-        for bill in scopedBills {
-            counts[calendar.startOfDay(for: bill.dueDate), default: 0] += 1
-        }
-        for obligation in allCreditObligations {
-            counts[calendar.startOfDay(for: obligation.dueDate), default: 0] += 1
-        }
-        return counts
-    }
+    private var currencyLocale: Locale { MoneyFormatter.locale(for: snapshot.currencyCode) }
 
     private var mondayCalendar: Calendar {
-        var calendar = Calendar.current
+        var calendar = snapshot.calendar
         calendar.firstWeekday = 2
         return calendar
     }
 
-    private var currentCycleMonth: CycleMonth {
-        FinanceMonthCycle.cycleMonth(containing: displayedCycleDate, rule: cycleRule, calendar: mondayCalendar)
-    }
-
-    private var cycleStart: Date {
-        FinanceMonthCycle.startDate(for: currentCycleMonth, rule: cycleRule, calendar: mondayCalendar)
-    }
-
-    private func symbolFor(category: String) -> String {
-        if let matched = scopedCategories.first(where: { $0.name.lowercased() == category.lowercased() }) {
-            return matched.icon
-        }
-        let icon = CategoryStyle.fallbackIcon(forCategoryName: category)
-        return icon == "tag.fill" ? "calendar.badge.clock" : icon
-    }
-
-    private var upcomingBills: [FinanceBill] {
-        UpcomingBillsWindow.filter(scopedBills, days: activeUpcomingDays)
-    }
-
-    private var selectedDayBills: [FinanceBill] {
-        guard let selectedDate else { return [] }
-        let calendar = Calendar.current
-        return scopedBills.filter { bill in
-            calendar.isDate(bill.dueDate, inSameDayAs: selectedDate)
-        }
-    }
-
-    private var selectedDayCreditObligations: [UpcomingCreditObligation] {
-        guard let selectedDate else { return [] }
-        let calendar = Calendar.current
-        return allCreditObligations.filter { obligation in
-            calendar.isDate(obligation.dueDate, inSameDayAs: selectedDate)
-        }
-    }
-
-    private var calendarDays: [Date?] {
-        let calendar = mondayCalendar
-        let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule, calendar: calendar)
-        let cycleLength = calendar.dateComponents([.day], from: cycleStart, to: nextCycle).day ?? 0
-        let weekday = calendar.component(.weekday, from: cycleStart)
-        let firstWeekday = calendar.firstWeekday
-        let leadingDays = (weekday - firstWeekday + 7) % 7
-        let dates = (0..<cycleLength).compactMap { calendar.date(byAdding: .day, value: $0, to: cycleStart) }.map(Optional.some)
-        let cells = Array(repeating: nil, count: leadingDays) + dates
-        let trailingDays = (7 - cells.count % 7) % 7
-        return cells + Array(repeating: nil, count: trailingDays)
-    }
-
     var body: some View {
-        let upcoming = upcomingBills
-        let upcomingCredit = upcomingCreditObligations
+        let projection = snapshot.billsCalendar(
+            for: displayedCycleDate,
+            windowDays: upcomingWindowDays,
+            selectedDate: selectedDate
+        )
         VStack(alignment: .leading, spacing: 20) {
-            calendarCard
-            nextDueSummary(upcoming, creditObligations: upcomingCredit)
-            timeline(upcoming, creditObligations: upcomingCredit)
-        }
-        .onAppear {
-            FinanceLedger(modelContext: modelContext).syncDueBills()
+            calendarCard(projection: projection)
+            nextDueSummary(projection: projection)
+            timeline(projection: projection)
         }
         .sheet(item: $editingBill) { bill in
             BillEditorSheet(bill: bill)
@@ -132,15 +37,15 @@ struct BillsView: View {
         }
     }
 
-    private var calendarCard: some View {
+    private func calendarCard(projection: BillsCalendarProjection) -> some View {
         VStack(spacing: 14) {
             HStack(spacing: 10) {
-                Text(FinanceMonthCycle.title(for: cycleStart, rule: cycleRule, calendar: mondayCalendar))
+                Text(projection.cycleTitle)
                     .font(.cabin(size: 22, weight: .semibold)).foregroundStyle(Palette.ink)
                     .contentTransition(.numericText())
-                    .animation(.biloSelection, value: cycleStart)
+                    .animation(.biloSelection, value: projection.cycleStart)
                 Spacer()
-                Button { shiftCalendarMonth(-1) } label: {
+                Button { shiftCalendarMonth(-1, from: projection.cycleMonth) } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Palette.ink)
@@ -149,7 +54,7 @@ struct BillsView: View {
                 }
                 .buttonStyle(.biloSpring(scale: 0.92))
                 .accessibilityLabel("Previous bills month")
-                Button { shiftCalendarMonth(1) } label: {
+                Button { shiftCalendarMonth(1, from: projection.cycleMonth) } label: {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(Palette.ink)
@@ -163,14 +68,13 @@ struct BillsView: View {
 
             let allWeekdays = Calendar.current.veryShortStandaloneWeekdaySymbols
             let weekdays = Array(allWeekdays.dropFirst()) + [allWeekdays[0]]
-            let countsByDay = billCountsByDay
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 3) {
                 ForEach(Array(weekdays.enumerated()), id: \.offset) { _, day in
                     Text(day.capitalized).font(.cabin(size: 12, weight: .bold)).foregroundStyle(Palette.muted).frame(maxWidth: .infinity)
                 }
-                ForEach(Array(calendarDays.enumerated()), id: \.offset) { _, date in
+                ForEach(Array(projection.calendarDays.enumerated()), id: \.offset) { _, date in
                     if let date {
-                        calendarDay(date, billCount: countsByDay[Calendar.current.startOfDay(for: date)] ?? 0)
+                        calendarDay(date, billCount: projection.billCountsByDay[snapshot.calendar.startOfDay(for: date)] ?? 0)
                     } else {
                         Color.clear.frame(height: 40)
                     }
@@ -182,16 +86,16 @@ struct BillsView: View {
     }
 
     private func calendarDay(_ date: Date, billCount: Int) -> some View {
-        let isSelected = selectedDate.map { Calendar.current.isDate(date, inSameDayAs: $0) } ?? false
-        let isToday = Calendar.current.isDateInToday(date)
+        let isSelected = selectedDate.map { snapshot.calendar.isDate(date, inSameDayAs: $0) } ?? false
+        let isToday = snapshot.calendar.isDateInToday(date)
         let hasBill = billCount > 0
         let ringColor: Color = isSelected ? Palette.system : (isToday ? Palette.accent : .clear)
         return Button {
             withAnimation(.biloSelection) {
-                if selectedDate.map({ Calendar.current.isDate(date, inSameDayAs: $0) }) == true {
+                if selectedDate.map({ snapshot.calendar.isDate(date, inSameDayAs: $0) }) == true {
                     selectedDate = nil
                 } else {
-                    selectedDate = Calendar.current.startOfDay(for: date)
+                    selectedDate = snapshot.calendar.startOfDay(for: date)
                 }
             }
         } label: {
@@ -218,31 +122,27 @@ struct BillsView: View {
         .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).month(.wide).day()) + (hasBill ? (billCount == 1 ? ", 1 bill due" : ", \(billCount) bills due") : ""))
     }
 
-    private func nextDueSummary(_ upcoming: [FinanceBill], creditObligations: [UpcomingCreditObligation]) -> some View {
-        let totalCount = upcoming.count + creditObligations.count
-        let totalUpcoming = upcoming.reduce(0) { $0 + $1.amount } + creditObligations.reduce(0) { $0 + $1.amount }
-        return HStack(spacing: 8) {
+    private func nextDueSummary(projection: BillsCalendarProjection) -> some View {
+        HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Next \(activeUpcomingDays) days").font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
-                Text("\(totalCount) \(totalCount == 1 ? "payment" : "payments") due")
+                Text("Next \(projection.windowDays) days").font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
+                Text("\(projection.totalUpcomingCount) \(projection.totalUpcomingCount == 1 ? "payment" : "payments") due")
                     .font(.cabin(size: 12, weight: .medium))
                     .foregroundStyle(Palette.muted)
                     .contentTransition(.numericText())
             }
             Spacer()
-            Text(totalUpcoming, format: .currency(code: currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
+            Text(projection.totalUpcomingAmount, format: .currency(code: snapshot.currencyCode).locale(currencyLocale).precision(.fractionLength(0)))
                 .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.8)
                 .contentTransition(.numericText())
-                .animation(.biloData, value: totalUpcoming)
+                .animation(.biloData, value: projection.totalUpcomingAmount)
         }
         .padding(.horizontal, 14).padding(.vertical, 12)
         .biloCard(cornerRadius: 18)
     }
 
-    private func timeline(_ upcoming: [FinanceBill], creditObligations: [UpcomingCreditObligation]) -> some View {
-        let visibleBills = selectedDate == nil ? upcoming : selectedDayBills
-        let visibleCredits = selectedDate == nil ? creditObligations : selectedDayCreditObligations
-        let isEmpty = visibleBills.isEmpty && visibleCredits.isEmpty
+    private func timeline(projection: BillsCalendarProjection) -> some View {
+        let isEmpty = projection.visibleBills.isEmpty && projection.visibleCredit.isEmpty
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -263,28 +163,28 @@ struct BillsView: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
                 } else {
                     VStack(spacing: 10) {
-                        ForEach(visibleCredits) { obligation in
+                        ForEach(projection.visibleCredit) { obligation in
                             Button {
                                 selectedCreditAccount = obligation.account
                             } label: {
                                 TimelineCreditRow(
                                     obligation: obligation,
-                                    currencyCode: currencyCode,
+                                    currencyCode: snapshot.currencyCode,
                                     currencyLocale: currencyLocale
                                 )
                             }
                             .buttonStyle(.biloSpring(scale: 0.98))
                             .transition(.opacity.combined(with: .scale(scale: 0.98)))
                         }
-                        ForEach(visibleBills) { bill in
+                        ForEach(projection.visibleBills) { bill in
                             Button {
                                 editingBill = bill
                             } label: {
                                 TimelineBillRow(
                                     bill: bill,
-                                    currencyCode: currencyCode,
+                                    currencyCode: snapshot.currencyCode,
                                     currencyLocale: currencyLocale,
-                                    symbol: symbolFor(category: bill.categoryName)
+                                    symbol: projection.symbolFor(category: bill.categoryName)
                                 )
                             }
                             .buttonStyle(.biloSpring(scale: 0.98))
@@ -293,16 +193,16 @@ struct BillsView: View {
                     }
                 }
             }
-            .animation(.biloData, value: visibleBills.map(\.persistentModelID))
-            .animation(.biloData, value: visibleCredits.map(\.id))
+            .animation(.biloData, value: projection.visibleBills.map(\.persistentModelID))
+            .animation(.biloData, value: projection.visibleCredit.map(\.id))
             .animation(.biloSelection, value: selectedDate)
         }
     }
 
-    private func shiftCalendarMonth(_ offset: Int) {
+    private func shiftCalendarMonth(_ offset: Int, from current: CycleMonth) {
         withAnimation(.biloSelection) {
-            let target = currentCycleMonth.offset(by: offset)
-            displayedCycleDate = FinanceMonthCycle.startDate(for: target, rule: cycleRule, calendar: mondayCalendar)
+            let target = current.offset(by: offset)
+            displayedCycleDate = FinanceMonthCycle.startDate(for: target, rule: snapshot.cycleRule, calendar: mondayCalendar)
         }
     }
 }
@@ -398,5 +298,10 @@ private struct TimelineCreditRow: View {
 }
 
 #Preview {
-    BillsView().padding().background(Palette.paper)
+    BillsView(
+        snapshot: WorkspaceSnapshot.build(workspace: nil, preferences: nil),
+        upcomingWindowDays: UpcomingBillsWindow.defaultDays
+    )
+    .padding()
+    .background(Palette.paper)
 }

@@ -1,225 +1,42 @@
 import SwiftUI
 import SwiftData
 
-private enum ActivityKind: Equatable {
-    case expense
-    case creditCharge
-    case creditPayment
-    case income
-    case transfer
-    case reimbursement
-
-    var countsTowardCashSpent: Bool {
-        self == .expense || self == .creditPayment
-    }
-}
-
-private struct ActivityEntry: Identifiable {
-    let transaction: FinanceTransaction
-    var id: PersistentIdentifier { transaction.persistentModelID }
-    let title: String
-    let category: String
-    let account: String
-    let date: Date
-    let amount: Double
-    let personalAmount: Double
-    let currencyCode: String
-    let kind: ActivityKind
-    let symbol: String
-    let tint: Color
-    let isSplit: Bool
-    let splitBadgeText: String?
-    let splitIsSettled: Bool
-    let creditTagText: String?
-}
-
-private struct ActivityDayGroup: Identifiable {
-    let date: Date
-    let entries: [ActivityEntry]
-    var id: Date { date }
-}
-
 struct ActivityView: View {
-    @Environment(\.modelContext) private var modelContext
+    let snapshot: WorkspaceSnapshot
+    let fallbackStartDay: Int
+
     @State private var cycleDate = Date.now
     @State private var showingDatePicker = false
     @State private var adjustingCycleMonth: CycleMonth?
     @State private var selectedCycleYear = Calendar.current.component(.year, from: .now)
     @State private var selectedCycleMonth = Calendar.current.component(.month, from: .now)
-    @State private var categoryFilter = "All categories"
-    @State private var accountFilter = "All accounts"
+    @State private var categoryFilter = ActivityFeedProjection.allCategoriesFilter
+    @State private var accountFilter = ActivityFeedProjection.allAccountsFilter
     @State private var editingTransaction: FinanceTransaction?
-    @Query private var preferences: [FinancePreferences]
-    @Query private var savedTransactions: [FinanceTransaction]
-    @Query private var savedCategories: [FinanceCategory]
-    @Query private var savedSplits: [FinanceExpenseSplit]
-    @Query private var workspaces: [FinanceWorkspace]
-    @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
-
-    private var activeWorkspace: FinanceWorkspace? {
-        WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
-    }
-
-    private var scopedTransactions: [FinanceTransaction] {
-        savedTransactions.scoped(to: activeWorkspace)
-    }
-
-    private var scopedCategories: [FinanceCategory] {
-        savedCategories.scoped(to: activeWorkspace)
-    }
-
-    private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
-    private var cycleRule: CycleRule {
-        WorkspaceManager.resolvedCycleRule(workspace: activeWorkspace, preferences: preferences.first)
-    }
-    private var currencyCode: String {
-        WorkspaceManager.resolvedCurrency(workspace: activeWorkspace, preferences: preferences.first)
-    }
-
-    private var currentCycleMonth: CycleMonth {
-        FinanceMonthCycle.cycleMonth(containing: cycleDate, rule: cycleRule)
-    }
-
-    private var cycleStart: Date {
-        FinanceMonthCycle.startDate(for: currentCycleMonth, rule: cycleRule)
-    }
-
-    private var nextCycle: Date {
-        FinanceMonthCycle.nextStart(after: cycleStart, rule: cycleRule)
-    }
-
-    private var scopedSplits: [FinanceExpenseSplit] {
-        savedSplits.scoped(to: activeWorkspace)
-    }
-
-    private var entries: [ActivityEntry] {
-        let categoriesByName = Dictionary(scopedCategories.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        let splitsById = Dictionary(scopedSplits.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let code = currencyCode
-        return scopedTransactions.map { transaction in
-            let isInitialBalance = transaction.title == "Initial balance"
-            let isBalanceAdjustment = transaction.title == "Balance adjustment"
-
-            let kind: ActivityKind = switch transaction.type {
-            case "Income": .income
-            case "Transfer": .transfer
-            case "Reimbursement": .reimbursement
-            case "CreditPayment": .creditPayment
-            default: transaction.isCreditCharge ? .creditCharge : .expense
-            }
-            let category = categoriesByName[transaction.categoryName]
-
-            let symbol: String
-            let tint: Color
-            let displayCategory: String
-
-            if isInitialBalance {
-                symbol = "slider.horizontal.3"
-                tint = Palette.muted
-                displayCategory = "Initial balance"
-            } else if isBalanceAdjustment {
-                symbol = "slider.horizontal.3"
-                tint = Palette.muted
-                displayCategory = "Adjustment"
-            } else if kind == .reimbursement {
-                symbol = "person.2.fill"
-                tint = Palette.green
-                displayCategory = "Reimbursement"
-            } else if kind == .creditPayment {
-                symbol = "creditcard.fill"
-                tint = Palette.accent
-                displayCategory = "Credit payment"
-            } else {
-                symbol = category?.icon ?? "tag.fill"
-                tint = CategoryStyle.color(named: category?.colorName, categoryName: transaction.categoryName)
-                displayCategory = transaction.categoryName
-            }
-
-            let creditTagText: String?
-            if kind == .creditCharge {
-                creditTagText = transaction.isInstallment ? "\(transaction.effectiveInstallmentMonths)x" : nil
-            } else {
-                creditTagText = nil
-            }
-
-            let linkedSplit = transaction.splitId.flatMap { splitsById[$0] }
-            let isSplit = (kind == .expense || kind == .creditCharge) && linkedSplit != nil
-            let splitBadgeText: String?
-            let splitIsSettled: Bool
-            if let split = linkedSplit, (kind == .expense || kind == .creditCharge) {
-                splitIsSettled = split.isFullySettled
-                if split.isFullySettled {
-                    splitBadgeText = "Settled"
-                } else {
-                    let pending = split.unsettledParticipantCount
-                    splitBadgeText = "\(pending) unpaid"
-                }
-            } else {
-                splitBadgeText = nil
-                splitIsSettled = false
-            }
-
-            return ActivityEntry(
-                transaction: transaction,
-                title: transaction.title,
-                category: displayCategory,
-                account: transaction.accountName,
-                date: transaction.date,
-                amount: transaction.amount,
-                personalAmount: transaction.effectivePersonalAmount,
-                currencyCode: code,
-                kind: kind,
-                symbol: symbol,
-                tint: tint,
-                isSplit: isSplit,
-                splitBadgeText: splitBadgeText,
-                splitIsSettled: splitIsSettled,
-                creditTagText: creditTagText
-            )
-        }
-    }
-
-    private var filteredEntries: [ActivityEntry] {
-        let start = cycleStart
-        let end = nextCycle
-        return entries.filter { entry in
-            entry.date >= start && entry.date < end
-                && (categoryFilter == "All categories" || entry.category == categoryFilter)
-                && (accountFilter == "All accounts" || entry.account == accountFilter)
-        }.sorted { $0.date > $1.date }
-    }
-
-    private var categories: [String] {
-        ["All categories"] + Array(Set(scopedTransactions.map(\.categoryName).filter { !$0.isEmpty })).sorted()
-    }
-    private var accounts: [String] {
-        ["All accounts"] + Array(Set(scopedTransactions.map(\.accountName).filter { !$0.isEmpty })).sorted()
-    }
 
     var body: some View {
-        let currentFiltered = filteredEntries
-        let spent = currentFiltered.filter { $0.kind.countsTowardCashSpent }.reduce(0) { $0 + $1.personalAmount }
-        let received = currentFiltered.filter { $0.kind == .income }.reduce(0) { $0 + $1.amount }
-        let groups = Dictionary(grouping: currentFiltered) { Calendar.current.startOfDay(for: $0.date) }
-        let grouped = groups.keys.sorted(by: >).map { ActivityDayGroup(date: $0, entries: groups[$0] ?? []) }
+        let feed = snapshot.activityFeed(
+            for: cycleDate,
+            categoryFilter: categoryFilter,
+            accountFilter: accountFilter
+        )
 
         VStack(alignment: .leading, spacing: 20) {
-            monthSelector
-            totalsCard(spent: spent, received: received)
-            filterBar
-            if grouped.isEmpty {
+            monthSelector(feed: feed)
+            totalsCard(spent: feed.spent, received: feed.received)
+            filterBar(feed: feed)
+            if feed.dayGroups.isEmpty {
                 EmptyStateCard(icon: "arrow.left.arrow.right", message: "No activity yet")
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
             } else {
                 VStack(alignment: .leading, spacing: 19) {
-                    ForEach(grouped) { group in
+                    ForEach(feed.dayGroups) { group in
                         VStack(alignment: .leading, spacing: 4) {
                             HStack {
                                 Text(group.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
                                     .font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.muted)
                                 Spacer()
-                                let dailyExpenses = group.entries.filter { $0.kind.countsTowardCashSpent }.reduce(0) { $0 + $1.personalAmount }
-                                Text("− \(dailyExpenses, format: .currency(code: currencyCode).precision(.fractionLength(0)))")
+                                Text("− \(group.dailyExpenses, format: .currency(code: snapshot.currencyCode).precision(.fractionLength(0)))")
                                     .font(.cabin(size: 14, weight: .semibold))
                                     .foregroundStyle(Palette.ink)
                                     .contentTransition(.numericText())
@@ -240,7 +57,7 @@ struct ActivityView: View {
                 }
             }
         }
-        .animation(.biloData, value: currentFiltered.map(\.id))
+        .animation(.biloData, value: feed.entries.map(\.id))
         .sheet(isPresented: $showingDatePicker) {
             NavigationStack {
                 VStack(spacing: 8) {
@@ -273,21 +90,21 @@ struct ActivityView: View {
                     Picker("Activity month cycle", selection: $selectedCycleMonth) {
                         ForEach(1...12, id: \.self) { month in
                             let date = cycleStart(year: selectedCycleYear, month: month)
-                            Text(FinanceMonthCycle.title(for: date, rule: cycleRule))
+                            Text(FinanceMonthCycle.title(for: date, rule: snapshot.cycleRule))
                                 .tag(month)
                         }
                     }
                     .pickerStyle(.wheel)
                     .labelsHidden()
 
-                    if activeWorkspace != nil {
+                    if snapshot.workspace != nil {
                         let targetMonth = CycleMonth(year: selectedCycleYear, month: selectedCycleMonth)
                         Button {
                             showingDatePicker = false
                             adjustingCycleMonth = targetMonth
                         } label: {
                             Label(
-                                cycleRule.hasOverride(for: targetMonth) ? "Edit custom start date" : "Adjust start date for this cycle",
+                                snapshot.cycleRule.hasOverride(for: targetMonth) ? "Edit custom start date" : "Adjust start date for this cycle",
                                 systemImage: "calendar.badge.clock"
                             )
                             .font(.cabin(size: 14, weight: .semibold))
@@ -322,7 +139,7 @@ struct ActivityView: View {
             .presentationDragIndicator(.visible)
         }
         .sheet(item: $adjustingCycleMonth) { cm in
-            if let workspace = activeWorkspace {
+            if let workspace = snapshot.workspace {
                 AdjustCycleDateSheet(
                     workspace: workspace,
                     cycleMonth: cm,
@@ -333,14 +150,11 @@ struct ActivityView: View {
         .sheet(item: $editingTransaction) { tx in
             TransactionEditorSheet(transaction: tx)
         }
-        .onAppear {
-            FinanceLedger(modelContext: modelContext).syncDueBills()
-        }
     }
 
-    private var monthSelector: some View {
+    private func monthSelector(feed: ActivityFeedProjection) -> some View {
         HStack {
-            Button { shiftMonth(-1) } label: {
+            Button { shiftMonth(-1, from: feed.cycleMonth) } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Palette.ink)
@@ -354,19 +168,19 @@ struct ActivityView: View {
             Spacer(minLength: 8)
 
             Button {
-                selectedCycleYear = currentCycleMonth.year
-                selectedCycleMonth = currentCycleMonth.month
+                selectedCycleYear = feed.cycleMonth.year
+                selectedCycleMonth = feed.cycleMonth.month
                 showingDatePicker = true
             } label: {
                 HStack(spacing: 5) {
-                    Text(compactCycleTitle)
+                    Text(feed.compactCycleTitle)
                         .font(.cabin(size: 13, weight: .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .foregroundStyle(Palette.ink)
                         .contentTransition(.numericText())
-                        .animation(.biloSelection, value: compactCycleTitle)
-                    if cycleRule.hasOverride(for: currentCycleMonth) {
+                        .animation(.biloSelection, value: feed.compactCycleTitle)
+                    if snapshot.cycleRule.hasOverride(for: feed.cycleMonth) {
                         Circle()
                             .fill(Palette.system)
                             .frame(width: 5, height: 5)
@@ -378,12 +192,12 @@ struct ActivityView: View {
             }
             .buttonStyle(.biloSpring(scale: 0.96))
             .frame(height: 38)
-            .accessibilityLabel("Choose activity month cycle. Current cycle: \(FinanceMonthCycle.title(for: cycleStart, rule: cycleRule, includeYear: true))")
+            .accessibilityLabel("Choose activity month cycle. Current cycle: \(FinanceMonthCycle.title(for: feed.cycleStart, rule: snapshot.cycleRule, includeYear: true))")
             .accessibilityIdentifier("activity.datePicker")
 
             Spacer(minLength: 8)
 
-            Button { shiftMonth(1) } label: {
+            Button { shiftMonth(1, from: feed.cycleMonth) } label: {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Palette.ink)
@@ -397,45 +211,33 @@ struct ActivityView: View {
         .padding(.horizontal, 2)
     }
 
-    private var compactCycleTitle: String {
-        let end = FinanceMonthCycle.end(after: cycleStart, rule: cycleRule)
-        let startDate = cycleStart.formatted(.dateTime.month(.abbreviated).day())
-        let endDate = end.formatted(.dateTime.month(.abbreviated).day())
-        let startYear = Calendar.current.component(.year, from: cycleStart)
-        let endYear = Calendar.current.component(.year, from: end)
-        if startYear == endYear {
-            return "\(startDate) – \(endDate) \(String(endYear))"
-        }
-        return "\(startDate) \(String(startYear)) – \(endDate) \(String(endYear))"
-    }
-
     private func totalsCard(spent: Double, received: Double) -> some View {
         HStack(spacing: 0) {
-            ActivityTotal(title: "Spent", amount: spent, symbol: "arrow.up.right", color: Palette.coral, currencyCode: currencyCode)
+            ActivityTotal(title: "Spent", amount: spent, symbol: "arrow.up.right", color: Palette.coral, currencyCode: snapshot.currencyCode)
             Rectangle().fill(Palette.line).frame(width: 1, height: 37).padding(.horizontal, 14)
-            ActivityTotal(title: "Received", amount: received, symbol: "arrow.down.left", color: Palette.green, currencyCode: currencyCode)
+            ActivityTotal(title: "Received", amount: received, symbol: "arrow.down.left", color: Palette.green, currencyCode: snapshot.currencyCode)
         }
         .padding(17)
         .biloCard(cornerRadius: 18)
     }
 
-    private var filterBar: some View {
+    private func filterBar(feed: ActivityFeedProjection) -> some View {
         HStack(spacing: 9) {
-            filterMenu(title: categoryFilter, options: categories) { selection in
+            filterMenu(title: categoryFilter, options: feed.categories, isCategory: true) { selection in
                 withAnimation(.biloSelection) { categoryFilter = selection }
             }
-            filterMenu(title: accountFilter, options: accounts) { selection in
+            filterMenu(title: accountFilter, options: feed.accounts, isCategory: false) { selection in
                 withAnimation(.biloSelection) { accountFilter = selection }
             }
         }
     }
 
-    private func filterMenu(title: String, options: [String], selection: @escaping (String) -> Void) -> some View {
+    private func filterMenu(title: String, options: [String], isCategory: Bool, selection: @escaping (String) -> Void) -> some View {
         Menu {
             ForEach(options, id: \.self) { option in Button(option) { selection(option) } }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: title.hasPrefix("All categories") || categories.contains(title) ? "tag" : "creditcard")
+                Image(systemName: isCategory ? "tag" : "creditcard")
                 Text(title).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
             }
@@ -445,18 +247,18 @@ struct ActivityView: View {
             .background(Palette.card, in: Capsule())
             .animation(.biloSelection, value: title)
         }
-        .accessibilityIdentifier(title == "All categories" || categories.contains(title) ? "activity.categoryFilter" : "activity.accountFilter")
+        .accessibilityIdentifier(isCategory ? "activity.categoryFilter" : "activity.accountFilter")
     }
 
-    private func shiftMonth(_ offset: Int) {
+    private func shiftMonth(_ offset: Int, from current: CycleMonth) {
         withAnimation(.biloSelection) {
-            let target = currentCycleMonth.offset(by: offset)
-            cycleDate = FinanceMonthCycle.startDate(for: target, rule: cycleRule)
+            let target = current.offset(by: offset)
+            cycleDate = FinanceMonthCycle.startDate(for: target, rule: snapshot.cycleRule)
         }
     }
 
     private func cycleStart(year: Int, month: Int) -> Date {
-        FinanceMonthCycle.startDate(for: CycleMonth(year: year, month: month), rule: cycleRule)
+        FinanceMonthCycle.startDate(for: CycleMonth(year: year, month: month), rule: snapshot.cycleRule)
     }
 }
 
@@ -570,5 +372,10 @@ private struct ActivityEntryRow: View {
 }
 
 #Preview {
-    ActivityView().padding().background(Palette.paper)
+    ActivityView(
+        snapshot: WorkspaceSnapshot.build(workspace: nil, preferences: nil),
+        fallbackStartDay: 1
+    )
+    .padding()
+    .background(Palette.paper)
 }

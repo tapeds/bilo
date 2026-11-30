@@ -27,7 +27,7 @@ struct BiloApp: App {
             DraftExpenseStore.shared.clearAll()
         }
         WorkspaceManager.ensureDefaultWorkspace(in: sharedModelContainer.mainContext)
-        TodayWidgetDataManager.shared.update(from: sharedModelContainer.mainContext)
+        FinanceSyncEngine.shared.refreshWidget(from: sharedModelContainer.mainContext)
     }
 
     var body: some Scene {

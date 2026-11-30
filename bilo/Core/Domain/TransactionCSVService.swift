@@ -149,18 +149,17 @@ enum TransactionCSVService {
         guard !parsedRows.isEmpty else { return summary }
 
         let defaultWorkspace = WorkspaceManager.ensureDefaultWorkspace(in: context)
-        var workspaces = (try? context.fetch(FetchDescriptor<FinanceWorkspace>())) ?? [defaultWorkspace]
-        var accounts = (try? context.fetch(FetchDescriptor<FinanceAccount>())) ?? []
-        var categories = (try? context.fetch(FetchDescriptor<FinanceCategory>())) ?? []
-        var existingTransactions = (try? context.fetch(FetchDescriptor<FinanceTransaction>())) ?? []
 
         let firstRowLower = parsedRows[0].map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         let hasHeader = firstRowLower.contains("date") && firstRowLower.contains("amount")
         let columnNames = hasHeader ? firstRowLower : headers
-        let columnIndexMap = Dictionary( columnNames.enumerated().map { ($1, $0) }, uniquingKeysWith: { _, last in last })
+        let columnIndexMap = Dictionary(columnNames.enumerated().map { ($1, $0) }, uniquingKeysWith: { _, last in last })
         let startRowIndex = hasHeader ? 1 : 0
 
         guard startRowIndex < parsedRows.count else { return summary }
+
+        var parsedImportRows: [ImportedTransactionRow] = []
+        var skippedCount = 0
 
         for rowIndex in startRowIndex..<parsedRows.count {
             let row = parsedRows[rowIndex]
@@ -187,24 +186,8 @@ enum TransactionCSVService {
                   let amount = parseAmount(rawAmount),
                   amount > 0,
                   let normalizedType = normalizeType(rawType) else {
-                summary.skippedCount += 1
+                skippedCount += 1
                 continue
-            }
-
-            let targetWorkspace: FinanceWorkspace
-            if rawWorkspace.isEmpty || rawWorkspace.caseInsensitiveCompare(defaultWorkspace.name) == .orderedSame {
-                targetWorkspace = defaultWorkspace
-            } else if let existingWs = workspaces.first(where: { $0.name.caseInsensitiveCompare(rawWorkspace) == .orderedSame }) {
-                targetWorkspace = existingWs
-            } else {
-                let newWs = FinanceWorkspace(
-                    name: rawWorkspace,
-                    currencyCode: defaultWorkspace.currencyCode
-                )
-                context.insert(newWs)
-                workspaces.append(newWs)
-                targetWorkspace = newWs
-                summary.createdWorkspacesCount += 1
             }
 
             let accountName = rawAccount.isEmpty ? "Cash" : rawAccount
@@ -214,10 +197,7 @@ enum TransactionCSVService {
 
             if normalizedType == "Transfer" {
                 if resolvedToAccount.isEmpty {
-                    let parts = rawTitle.components(separatedBy: " ➔ ")
-                    if parts.count > 1 {
-                        resolvedToAccount = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
-                    }
+                    resolvedToAccount = FinanceLedger.legacyTargetAccountName(from: rawTitle) ?? ""
                 }
                 let destination = resolvedToAccount.isEmpty ? "Account" : resolvedToAccount
                 if rawTitle.contains(" ➔ ") {
@@ -234,85 +214,31 @@ enum TransactionCSVService {
                 resolvedTitle = rawTitle.isEmpty ? resolvedCategory : rawTitle
             }
 
-            let isDuplicate = existingTransactions.contains { existing in
-                let sameWorkspace = targetWorkspace.matches(workspaceId: existing.workspaceId)
-                let sameTitle = existing.title == resolvedTitle
-                let sameType = existing.type == normalizedType
-                let sameAccount = existing.accountName == accountName
-                let sameAmount = abs(existing.amount - amount) < 0.001
-                let sameDate = abs(existing.date.timeIntervalSince(date)) < 1.0
-                return sameWorkspace && sameTitle && sameType && sameAccount && sameAmount && sameDate
-            }
-
-            if isDuplicate {
-                summary.skippedCount += 1
-                continue
-            }
-
-            func ensureAccountExists(named name: String) {
-                guard !name.isEmpty,
-                      !accounts.contains(where: { targetWorkspace.matches(workspaceId: $0.workspaceId) && $0.name == name }) else { return }
-                let newAccount = FinanceAccount(
-                    name: name,
-                    kind: name.caseInsensitiveCompare("Cash") == .orderedSame ? "Cash" : "Bank",
-                    balance: 0,
-                    colorName: "mint",
-                    workspaceId: targetWorkspace.id
-                )
-                context.insert(newAccount)
-                accounts.append(newAccount)
-                summary.createdAccountsCount += 1
-            }
-
-            ensureAccountExists(named: accountName)
-            if normalizedType == "Transfer" {
-                ensureAccountExists(named: resolvedToAccount)
-            }
-
-            if normalizedType == "Expense", !resolvedCategory.isEmpty {
-                let categoryExists = categories.contains { cat in
-                    targetWorkspace.matches(workspaceId: cat.workspaceId) && cat.name == resolvedCategory
-                }
-                if !categoryExists {
-                    let style = fallbackExpenseCategories[resolvedCategory.lowercased()] ?? ("tag.fill", "mint")
-                    let newCategory = FinanceCategory(
-                        name: resolvedCategory,
-                        icon: style.icon,
-                        budget: 0,
-                        colorName: style.colorName,
-                        workspaceId: targetWorkspace.id
-                    )
-                    context.insert(newCategory)
-                    categories.append(newCategory)
-                    summary.createdCategoriesCount += 1
-                }
-            }
-
+            let style = fallbackExpenseCategories[resolvedCategory.lowercased()] ?? ("tag.fill", "mint")
             let isRecurring = parseBool(rawRecurring) && normalizedType != "Transfer"
-            let ledger = FinanceLedger(modelContext: context)
-            let newTx = ledger.insertImportedTransaction(
-                TransactionDraft(
+
+            parsedImportRows.append(
+                ImportedTransactionRow(
+                    date: date,
                     title: resolvedTitle,
                     amount: amount,
                     type: normalizedType,
                     accountName: accountName,
                     targetAccountName: normalizedType == "Transfer" ? resolvedToAccount : nil,
                     categoryName: resolvedCategory,
-                    date: date,
-                    workspaceId: targetWorkspace.id
-                ),
-                isRecurring: isRecurring,
-                accounts: accounts,
-                categories: categories
+                    isRecurring: isRecurring,
+                    workspaceName: rawWorkspace,
+                    categoryIcon: style.icon,
+                    categoryColorName: style.colorName
+                )
             )
-            existingTransactions.append(newTx)
-            summary.importedCount += 1
         }
 
-        if summary.importedCount > 0 || summary.createdWorkspacesCount > 0 || summary.createdAccountsCount > 0 || summary.createdCategoriesCount > 0 {
-            FinanceLedger(modelContext: context).commit()
-        }
-
+        summary = FinanceLedger(modelContext: context).importTransactions(
+            parsedImportRows,
+            initialSkippedCount: skippedCount,
+            defaultWorkspace: defaultWorkspace
+        )
         return summary
     }
 

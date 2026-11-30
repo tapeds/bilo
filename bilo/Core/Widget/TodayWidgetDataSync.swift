@@ -55,10 +55,8 @@ extension TodayWidgetDataManager {
         calendar: Calendar = .current,
         shifts: [BudgetShift] = []
     ) {
-        let today = calendar.startOfDay(for: referenceDate)
         let resolvedRule = cycleRule ?? CycleRule(startDay: preferences?.cycleStartDay ?? 1)
         let currencyCode = currencyOverride ?? preferences?.currencyCode ?? "IDR"
-
         let progress = FinanceMonthCycle.cycleProgress(asOf: referenceDate, rule: resolvedRule, calendar: calendar)
         let safeResult = SafeToSpendCalculator.compute(
             transactions: transactions,
@@ -68,7 +66,45 @@ extension TodayWidgetDataManager {
             referenceDate: referenceDate,
             calendar: calendar
         )
+        saveWidgetSnapshot(
+            transactions: transactions,
+            bills: bills,
+            safeResult: safeResult,
+            cycleRule: resolvedRule,
+            currencyCode: currencyCode,
+            workspaceColorName: workspaceColorName,
+            workspaceId: workspaceId,
+            referenceDate: referenceDate,
+            calendar: calendar
+        )
+    }
 
+    func update(from snapshot: WorkspaceSnapshot) {
+        saveWidgetSnapshot(
+            transactions: snapshot.transactions,
+            bills: snapshot.bills,
+            safeResult: snapshot.safeToSpend,
+            cycleRule: snapshot.cycleRule,
+            currencyCode: snapshot.currencyCode,
+            workspaceColorName: snapshot.workspace?.colorName,
+            workspaceId: snapshot.workspace?.id,
+            referenceDate: snapshot.referenceDate,
+            calendar: snapshot.calendar
+        )
+    }
+
+    private func saveWidgetSnapshot(
+        transactions: [FinanceTransaction],
+        bills: [FinanceBill],
+        safeResult: SafeToSpendResult,
+        cycleRule: CycleRule,
+        currencyCode: String,
+        workspaceColorName: String?,
+        workspaceId: UUID?,
+        referenceDate: Date,
+        calendar: Calendar
+    ) {
+        let today = calendar.startOfDay(for: referenceDate)
         let projectedBills = Self.projectBillAmounts(bills: bills, from: referenceDate, days: 14, calendar: calendar)
 
         var upcomingDailyExpenses: [String: Double] = [:]
@@ -107,30 +143,14 @@ extension TodayWidgetDataManager {
             workspaceId: workspaceId,
             totalBudget: safeResult.totalBudget,
             cycleExpenses: safeResult.baselineExpenses,
-            cycleStartDay: resolvedRule.startDay,
-            cycleWeekendRule: resolvedRule.weekendRule,
-            cycleOverrides: resolvedRule.overrides.isEmpty ? nil : resolvedRule.overrides,
+            cycleStartDay: cycleRule.startDay,
+            cycleWeekendRule: cycleRule.weekendRule,
+            cycleOverrides: cycleRule.overrides.isEmpty ? nil : cycleRule.overrides,
             upcomingDailyExpenses: upcomingDailyExpenses,
             upcomingDailyBills: upcomingDailyBills,
             trackedCategories: safeResult.trackedWidgetSpends
         )
         saveSnapshot(snapshot)
-    }
-
-    func update(from snapshot: WorkspaceSnapshot) {
-        update(
-            transactions: snapshot.transactions,
-            categories: snapshot.categories,
-            bills: snapshot.bills,
-            preferences: nil,
-            cycleRule: snapshot.cycleRule,
-            currencyOverride: snapshot.currencyCode,
-            workspaceColorName: snapshot.workspace?.colorName,
-            workspaceId: snapshot.workspace?.id,
-            referenceDate: snapshot.referenceDate,
-            calendar: snapshot.calendar,
-            shifts: snapshot.shifts
-        )
     }
 
     public func update(from context: ModelContext) {

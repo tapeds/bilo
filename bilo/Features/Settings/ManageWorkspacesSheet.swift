@@ -217,7 +217,7 @@ struct ManageWorkspacesSheet: View {
         withAnimation(.biloSelection) {
             activeWorkspaceIdString = workspace.id.uuidString
         }
-        TodayWidgetDataManager.shared.update(from: modelContext)
+        FinanceSyncEngine.shared.refreshWidget(from: modelContext, activeWorkspaceIdString: workspace.id.uuidString)
     }
 
     private func delete(_ workspace: FinanceWorkspace) {
