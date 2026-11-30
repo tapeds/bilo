@@ -248,17 +248,16 @@ struct AccountEditorSheet: View {
                 )
             }
             if account.balance != targetBalance {
-                FinanceSyncCoordinator.adjustAccountBalance(
+                FinanceLedger(modelContext: modelContext).adjustAccountBalance(
                     account: account,
                     newBalance: targetBalance,
-                    workspaceId: targetWorkspace?.id,
-                    in: modelContext
+                    workspaceId: targetWorkspace?.id
                 )
             } else {
-                FinanceSyncCoordinator.saveAndSync(modelContext)
+                FinanceSyncEngine.shared.commitAndSync(modelContext)
             }
         } else {
-            _ = FinanceSyncCoordinator.createAccount(
+            _ = FinanceLedger(modelContext: modelContext).createAccount(
                 name: trimmedName,
                 kind: kind,
                 initialBalance: targetBalance,
@@ -266,8 +265,7 @@ struct AccountEditorSheet: View {
                 workspaceId: targetWorkspace?.id,
                 creditLimit: resolvedLimit,
                 statementDay: resolvedStatementDay,
-                dueDay: resolvedDueDay,
-                in: modelContext
+                dueDay: resolvedDueDay
             )
         }
         dismiss()
@@ -275,7 +273,7 @@ struct AccountEditorSheet: View {
 
     private func deleteAccount(_ acc: FinanceAccount) {
         modelContext.delete(acc)
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceSyncEngine.shared.commitAndSync(modelContext)
         dismiss()
     }
 }

@@ -234,7 +234,7 @@ struct WorkspaceEditorSheet: View {
             preference.currencyCode = selectedCurrency
         }
 
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceSyncEngine.shared.commitAndSync(modelContext)
         onSaved?(targetWorkspace)
         dismiss()
     }

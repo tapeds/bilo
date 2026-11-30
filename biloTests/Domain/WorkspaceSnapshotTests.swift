@@ -34,7 +34,6 @@ struct WorkspaceSnapshotTests {
         let foodB = FinanceCategory(name: "Food", icon: "fork.knife", budget: 1_500_000, workspaceId: wsB.id, trackInSafeToSpend: true)
         let shopB = FinanceCategory(name: "Shopping", icon: "bag.fill", budget: 500_000, workspaceId: wsB.id)
 
-        // Shift 400k from Shopping -> Food in Workspace A ONLY
         let shiftA = BudgetShift(
             fromCategoryName: "Shopping",
             toCategoryName: "Food",
@@ -65,14 +64,12 @@ struct WorkspaceSnapshotTests {
             calendar: calendar
         )
 
-        // Workspace A reflects its shift
         #expect(snapA.netShift(for: "Food") == 400_000)
         #expect(snapA.netShift(for: "Shopping") == -400_000)
         #expect(snapA.effectiveBudget(for: foodA) == 2_400_000)
         #expect(snapA.effectiveBudget(for: shopA) == 600_000)
         #expect(snapA.safeToSpend.totalBudget == 2_400_000)
 
-        // Workspace B is completely unaffected by Workspace A's shift
         #expect(snapB.netShift(for: "Food") == 0)
         #expect(snapB.netShift(for: "Shopping") == 0)
         #expect(snapB.effectiveBudget(for: foodB) == 1_500_000)

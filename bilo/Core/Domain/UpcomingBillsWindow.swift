@@ -1,5 +1,4 @@
 import Foundation
-import SwiftData
 
 enum UpcomingBillsWindow {
     static let storageKey = "upcomingBillsWindowDays"
@@ -36,12 +35,5 @@ enum UpcomingBillsWindow {
         return bills
             .filter { calendar.startOfDay(for: $0.dueDate) >= start }
             .min { $0.dueDate < $1.dueDate }
-    }
-}
-
-struct BillSyncService {
-    @MainActor
-    static func syncDueBills(modelContext: ModelContext) {
-        FinanceLedger(modelContext: modelContext).syncDueBills()
     }
 }

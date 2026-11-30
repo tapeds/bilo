@@ -30,7 +30,6 @@ struct WorkspaceManager {
             defaultWorkspace = newDefault
         }
 
-        // Backfill any legacy data with nil workspaceId to the default workspace
         backfillLegacyData(to: defaultWorkspace.id, in: context)
 
         return defaultWorkspace

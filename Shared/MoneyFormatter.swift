@@ -62,12 +62,10 @@ public enum MoneyFormatter {
         formatCompactCurrency(value.roundedInt, code: code)
     }
 
-    /// Formats a whole number with grouping separators appropriate for `code` (without currency symbol).
     public static func formatPlainNumber(_ value: Int, code: String) -> String {
         value.formatted(.number.locale(locale(for: code)))
     }
 
-    /// Formats a numeric keypad string (e.g. `"1500000"` or `"1500000.75"`) with locale-appropriate grouping & decimal separator.
     public static func formatAmountInput(_ rawText: String, code: String) -> String {
         let loc = locale(for: code)
         let parts = rawText.split(separator: ".", omittingEmptySubsequences: false)
@@ -80,7 +78,6 @@ public enum MoneyFormatter {
         return grouped
     }
 
-    /// Formats a `Double` into a clean editable string (integer if whole, else 2 decimal places).
     public static func formatEditableAmount(_ value: Double) -> String {
         if value.truncatingRemainder(dividingBy: 1) == 0 {
             return String(value.roundedInt)

@@ -14,32 +14,19 @@ struct ActiveInstallmentStatus: Identifiable {
 
 struct CreditStatementSummary {
     let account: FinanceAccount
-    /// Total outstanding debt owed across billed, unbilled, and future installment slices.
     let totalOwed: Int
-    /// Amount due on `nextDueDate` (either the closed statement balance, overdue balance, or current open cycle running spend if statement not yet closed).
     let dueAmount: Int
-    /// Amount from closed statement(s) that is currently billed and unpaid.
     let billedUnpaidAmount: Int
-    /// Spending made after the last closed statement cutoff (due in the following cycle).
     let unbilledAmount: Int
-    /// Remaining principal/fees locked into future installment months beyond the active cycle.
     let futureInstallmentsAmount: Int
-    /// Next payment due date for this account.
     let nextDueDate: Date
-    /// Statement cutoff date corresponding to `nextDueDate`.
     let statementCutoffDate: Date
-    /// True if there is an unpaid balance from a statement whose due date has already passed.
     let isOverdue: Bool
-    /// True if the statement for `nextDueDate` has already closed and is awaiting payment.
     let isStatementClosed: Bool
-    /// Active multi-month installment plans with remaining slices.
     let activeInstallments: [ActiveInstallmentStatus]
-    /// All credit charge transactions associated with this account (newest first).
     let charges: [FinanceTransaction]
-    /// All credit payment transactions associated with this account (newest first).
     let payments: [FinanceTransaction]
 
-    /// The amount that should appear in Upcoming Bills / reminders for `nextDueDate`.
     var upcomingDueForBills: Int {
         if billedUnpaidAmount > 0 {
             return billedUnpaidAmount
@@ -59,9 +46,6 @@ struct UpcomingCreditObligation: Identifiable {
 }
 
 enum CreditAccountCalculator {
-    // MARK: - Date Helpers
-
-    /// Returns a valid start-of-day date for `(year, month, day)`, clamping `day` to the month's actual length.
     static func clampedDate(year: Int, month: Int, day: Int, calendar: Calendar = .current) -> Date {
         var baseComps = DateComponents()
         baseComps.year = year
@@ -79,7 +63,6 @@ enum CreditAccountCalculator {
         return calendar.startOfDay(for: calendar.date(from: targetComps) ?? firstOfMonth)
     }
 
-    /// Shifts a `(year, month)` by `offset` months and returns the clamped date for `day`.
     static func shiftedClampedDate(from date: Date, monthOffset: Int, day: Int, calendar: Calendar = .current) -> Date {
         let comps = calendar.dateComponents([.year, .month], from: date)
         guard let baseFirst = calendar.date(from: DateComponents(year: comps.year, month: comps.month, day: 1)),
@@ -90,14 +73,11 @@ enum CreditAccountCalculator {
         return clampedDate(year: shiftedComps.year ?? 2026, month: shiftedComps.month ?? 1, day: day, calendar: calendar)
     }
 
-    /// Computes the payment due date for a statement closing on `cutoffDate`.
-    /// If `dueDay > statementDay`, due date is in the same calendar month; otherwise it's in the next month.
     static func dueDate(forCutoff cutoffDate: Date, statementDay: Int, dueDay: Int, calendar: Calendar = .current) -> Date {
         let monthOffset = dueDay > statementDay ? 0 : 1
         return shiftedClampedDate(from: cutoffDate, monthOffset: monthOffset, day: dueDay, calendar: calendar)
     }
 
-    /// Returns the first statement cutoff date `>= startOfDay(date)`.
     static func firstCutoff(onOrAfter date: Date, statementDay: Int, calendar: Calendar = .current) -> Date {
         let day = calendar.startOfDay(for: date)
         let sameMonthCutoff = shiftedClampedDate(from: day, monthOffset: 0, day: statementDay, calendar: calendar)
@@ -107,7 +87,6 @@ enum CreditAccountCalculator {
         return shiftedClampedDate(from: day, monthOffset: 1, day: statementDay, calendar: calendar)
     }
 
-    /// Returns the most recent statement cutoff date `<= startOfDay(date)`.
     static func lastCutoff(onOrBefore date: Date, statementDay: Int, calendar: Calendar = .current) -> Date {
         let day = calendar.startOfDay(for: date)
         let sameMonthCutoff = shiftedClampedDate(from: day, monthOffset: 0, day: statementDay, calendar: calendar)
@@ -117,8 +96,6 @@ enum CreditAccountCalculator {
         return shiftedClampedDate(from: day, monthOffset: -1, day: statementDay, calendar: calendar)
     }
 
-    // MARK: - Charge Slice Expansion
-
     private struct ChargeSlice {
         let date: Date
         let cutoffDate: Date
@@ -127,7 +104,6 @@ enum CreditAccountCalculator {
         let transaction: FinanceTransaction?
     }
 
-    /// Expands a credit transaction into 1 (revolving) or `N` (installment) statement slices.
     private static func slices(
         for tx: FinanceTransaction,
         statementDay: Int,
@@ -160,8 +136,6 @@ enum CreditAccountCalculator {
         return result
     }
 
-    // MARK: - Statement Summary
-
     static func summarize(
         account: FinanceAccount,
         transactions: [FinanceTransaction],
@@ -183,11 +157,10 @@ enum CreditAccountCalculator {
         let accountPayments = transactions
             .filter {
                 ($0.type == "CreditPayment" && $0.creditPaymentAccountName == account.name)
-                || ($0.type == "Transfer" && FinanceSyncCoordinator.targetAccountName(for: $0) == account.name)
+                || ($0.type == "Transfer" && FinanceLedger.targetAccountName(for: $0) == account.name)
             }
             .sorted { $0.date > $1.date }
 
-        // Build all charge slices (including initial balance / balance adjustments as immediately billed).
         var allSlices: [ChargeSlice] = []
         for tx in accountCharges {
             allSlices.append(contentsOf: slices(for: tx, statementDay: statementDay, calendar: calendar))
@@ -205,13 +178,11 @@ enum CreditAccountCalculator {
         let nextOpenCutoff = shiftedClampedDate(from: lastClosedCutoff, monthOffset: 1, day: statementDay, calendar: calendar)
         let nextOpenDue = dueDate(forCutoff: nextOpenCutoff, statementDay: statementDay, dueDay: dueDay, calendar: calendar)
 
-        // Cumulative billed through lastClosedCutoff
         let billedThroughLastClosed = allSlices
             .filter { $0.cutoffDate <= lastClosedCutoff }
             .reduce(0.0) { $0 + $1.amount }
         let billedUnpaid = min(max((billedThroughLastClosed - totalPaid).roundedInt, 0), totalOwed)
 
-        // Cumulative billed through nextOpenCutoff
         let billedThroughNextOpen = allSlices
             .filter { $0.cutoffDate <= nextOpenCutoff }
             .reduce(0.0) { $0 + $1.amount }
@@ -227,21 +198,18 @@ enum CreditAccountCalculator {
         let activeDueAmount: Int
 
         if billedUnpaid > 0 {
-            // There is an unpaid closed statement balance.
             activeDueDate = lastClosedDue
             activeCutoffDate = lastClosedCutoff
             activeDueAmount = billedUnpaid
             isStatementClosed = true
             isOverdue = lastClosedDue < today
         } else if lastClosedDue >= today && totalOwed == 0 {
-            // Paid off! Point to the next upcoming cycle.
             activeDueDate = nextOpenDue
             activeCutoffDate = nextOpenCutoff
             activeDueAmount = 0
             isStatementClosed = false
             isOverdue = false
         } else {
-            // No unpaid closed statement — show the current open cycle's running balance due on nextOpenDue.
             activeDueDate = nextOpenDue
             activeCutoffDate = nextOpenCutoff
             activeDueAmount = openCycleUnpaidTotal
@@ -249,7 +217,6 @@ enum CreditAccountCalculator {
             isOverdue = false
         }
 
-        // Compute active installments
         let activeCutoffForInstallments = isStatementClosed ? lastClosedCutoff : nextOpenCutoff
         let activeInstallments: [ActiveInstallmentStatus] = accountCharges
             .filter(\.isInstallment)
@@ -294,10 +261,6 @@ enum CreditAccountCalculator {
         )
     }
 
-    // MARK: - FIFO Category Attribution for Payoffs
-
-    /// Computes how a `paymentAmount` toward `account` should be attributed back to original purchase categories.
-    /// Uses FIFO: prior payments consume the oldest slices first; remaining unpaid slices determine the category weights.
     static func categoryBreakdownForPayment(
         paymentAmount: Double,
         account: FinanceAccount,
@@ -317,7 +280,7 @@ enum CreditAccountCalculator {
         let accountPayments = transactions
             .filter {
                 ($0.type == "CreditPayment" && $0.creditPaymentAccountName == account.name)
-                || ($0.type == "Transfer" && FinanceSyncCoordinator.targetAccountName(for: $0) == account.name)
+                || ($0.type == "Transfer" && FinanceLedger.targetAccountName(for: $0) == account.name)
             }
 
         var allSlices: [ChargeSlice] = []
@@ -329,7 +292,6 @@ enum CreditAccountCalculator {
             allSlices.append(ChargeSlice(date: tx.date, cutoffDate: cut, categoryName: "Credit", amount: tx.amount, transaction: tx))
         }
 
-        // Sort chronologically by cutoff date, then transaction date
         allSlices.sort { a, b in
             if a.cutoffDate != b.cutoffDate { return a.cutoffDate < b.cutoffDate }
             return a.date < b.date
@@ -338,7 +300,6 @@ enum CreditAccountCalculator {
         var priorPaidRemaining = accountPayments.reduce(0.0) { $0 + $1.amount }
             + initialAndAdjustments.filter { $0.type == "Income" }.reduce(0.0) { $0 + $1.amount }
 
-        // Consume oldest slices with prior payments
         var unpaidSlices: [ChargeSlice] = []
         for slice in allSlices {
             if priorPaidRemaining >= slice.amount {
@@ -362,8 +323,6 @@ enum CreditAccountCalculator {
             return ["Credit": paymentAmount]
         }
 
-        // Group unpaid slices by cutoff cycle so we attribute current statement first,
-        // and proportionally within a cycle for partial payments.
         let groupedCutoffs = Array(Set(unpaidSlices.map(\.cutoffDate))).sorted()
         var remainingPayment = paymentAmount
         var breakdown: [String: Double] = [:]
@@ -380,7 +339,6 @@ enum CreditAccountCalculator {
                 }
                 remainingPayment -= cycleTotal
             } else {
-                // Partial payment within this cycle: attribute proportionally across categories in this cycle
                 let ratio = remainingPayment / cycleTotal
                 var distributed = 0.0
                 let byCategory = Dictionary(grouping: cycleSlices, by: \.categoryName)
@@ -409,8 +367,6 @@ enum CreditAccountCalculator {
         return breakdown
     }
 
-    // MARK: - Upcoming Obligations for Bills & Overview
-
     static func upcomingObligations(
         accounts: [FinanceAccount],
         transactions: [FinanceTransaction],
@@ -430,7 +386,6 @@ enum CreditAccountCalculator {
                 let summary = summarize(account: account, transactions: transactions, referenceDate: referenceDate, calendar: calendar)
                 guard summary.upcomingDueForBills > 0 else { return nil }
                 let due = calendar.startOfDay(for: summary.nextDueDate)
-                // Include overdue obligations AND obligations falling within [start, end)
                 guard due < end else { return nil }
                 return UpcomingCreditObligation(account: account, summary: summary)
             }

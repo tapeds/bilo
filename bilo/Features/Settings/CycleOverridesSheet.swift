@@ -1,7 +1,6 @@
 import SwiftUI
 import SwiftData
 
-/// Sheet for adjusting or resetting the start date of a single nominal monthly cycle.
 struct AdjustCycleDateSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
@@ -123,18 +122,17 @@ struct AdjustCycleDateSheet: View {
         } else {
             workspace.setCycleOverride(for: cycleMonth, date: selectedDate, calendar: calendar)
         }
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceSyncEngine.shared.commitAndSync(modelContext)
         dismiss()
     }
 
     private func resetOverride() {
         workspace.setCycleOverride(for: cycleMonth, date: nil)
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceSyncEngine.shared.commitAndSync(modelContext)
         dismiss()
     }
 }
 
-/// Dedicated Settings sub-screen for configuring a workspace's monthly cycle schedule and per-month overrides.
 struct MonthlyCycleSettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var preferences: [FinancePreferences]
@@ -166,7 +164,6 @@ struct MonthlyCycleSettingsView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 14) {
-                // Current cycle summary banner
                 HStack {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Current cycle · \(workspace.name)")
@@ -187,7 +184,6 @@ struct MonthlyCycleSettingsView: View {
                 .padding(14)
                 .biloCard(cornerRadius: 16)
 
-                // Schedule rule card
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Default schedule")
                         .font(.cabin(size: 13, weight: .semibold))
@@ -241,7 +237,6 @@ struct MonthlyCycleSettingsView: View {
                 .padding(16)
                 .biloCard(cornerRadius: 16)
 
-                // Interactive yearly schedule — tap any cycle to override its start date
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
@@ -366,7 +361,7 @@ struct MonthlyCycleSettingsView: View {
             if isCustom {
                 Button {
                     workspace.setCycleOverride(for: cm, date: nil)
-                    FinanceSyncCoordinator.saveAndSync(modelContext)
+                    FinanceSyncEngine.shared.commitAndSync(modelContext)
                 } label: {
                     Image(systemName: "arrow.counterclockwise")
                         .font(.system(size: 12, weight: .semibold))
@@ -394,7 +389,7 @@ struct MonthlyCycleSettingsView: View {
                 modelContext.insert(FinancePreferences(cycleStartDay: day))
             }
         }
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceSyncEngine.shared.commitAndSync(modelContext)
     }
 
     private func shortWeekendLabel(for option: CycleWeekendRule) -> String {
@@ -407,7 +402,7 @@ struct MonthlyCycleSettingsView: View {
 
     private func updateWeekendRule(_ newRule: CycleWeekendRule) {
         workspace.cycleWeekendRule = newRule
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceSyncEngine.shared.commitAndSync(modelContext)
     }
 }
 

@@ -7,7 +7,7 @@ final class FinanceBill {
     var title: String
     var amount: Int
     var dueDate: Date
-    var frequency: String // "Weekly", "Monthly", "Yearly"
+    var frequency: String
     var categoryName: String
     var accountName: String
     var createdAt: Date
@@ -49,7 +49,6 @@ final class FinanceBill {
         return created
     }
 
-    /// Advances `date` (defaulting to `dueDate`) by one recurrence interval (`Weekly`, `Monthly`, or `Yearly`).
     func nextDueDate(after date: Date? = nil, calendar: Calendar = .current) -> Date? {
         let base = date ?? dueDate
         switch frequency.lowercased() {

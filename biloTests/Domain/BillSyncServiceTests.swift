@@ -29,7 +29,6 @@ struct BillSyncServiceTests {
         let account = FinanceAccount(name: "Checking", kind: "Bank", balance: 1_000_000)
         context.insert(account)
 
-        // Bill due today
         let today = calendar.startOfDay(for: .now)
         let bill = FinanceBill(
             title: "Internet Service",
@@ -41,12 +40,10 @@ struct BillSyncServiceTests {
         )
         context.insert(bill)
 
-        BillSyncService.syncDueBills(modelContext: context)
+        FinanceLedger(modelContext: context).syncDueBills()
 
-        // 1. Account balance must be debited
         #expect(account.balance == 650_000)
 
-        // 2. An expense transaction must be recorded
         let txDescriptor = FetchDescriptor<FinanceTransaction>()
         let transactions = try context.fetch(txDescriptor)
         #expect(transactions.count == 1)
@@ -58,7 +55,6 @@ struct BillSyncServiceTests {
         #expect(tx.categoryName == "Utilities")
         #expect(tx.isRecurring == true)
 
-        // 3. Bill dueDate must be advanced by 1 month
         let expectedNextMonth = calendar.date(byAdding: .month, value: 1, to: today)!
         #expect(calendar.isDate(bill.dueDate, inSameDayAs: expectedNextMonth))
     }
@@ -70,7 +66,6 @@ struct BillSyncServiceTests {
         let account = FinanceAccount(name: "Checking", kind: "Bank", balance: 1_000_000)
         context.insert(account)
 
-        // Bill due 10 days in the future
         let futureDate = calendar.date(byAdding: .day, value: 10, to: .now)!
         let bill = FinanceBill(
             title: "Future Insurance",
@@ -82,17 +77,14 @@ struct BillSyncServiceTests {
         )
         context.insert(bill)
 
-        BillSyncService.syncDueBills(modelContext: context)
+        FinanceLedger(modelContext: context).syncDueBills()
 
-        // Account balance untouched
         #expect(account.balance == 1_000_000)
 
-        // No transaction generated
         let txDescriptor = FetchDescriptor<FinanceTransaction>()
         let transactions = try context.fetch(txDescriptor)
         #expect(transactions.isEmpty)
 
-        // Due date remains in the future
         #expect(bill.dueDate == futureDate)
     }
 
@@ -124,17 +116,14 @@ struct BillSyncServiceTests {
         context.insert(weeklyBill)
         context.insert(yearlyBill)
 
-        BillSyncService.syncDueBills(modelContext: context)
+        FinanceLedger(modelContext: context).syncDueBills()
 
-        // Weekly bill should advance by 7 days
         let expectedNextWeek = calendar.date(byAdding: .weekOfYear, value: 1, to: today)!
         #expect(calendar.isDate(weeklyBill.dueDate, inSameDayAs: expectedNextWeek))
 
-        // Yearly bill should advance by 1 year
         let expectedNextYear = calendar.date(byAdding: .year, value: 1, to: today)!
         #expect(calendar.isDate(yearlyBill.dueDate, inSameDayAs: expectedNextYear))
 
-        // Both amounts debited
         #expect(account.balance == 300_000)
     }
 
@@ -142,7 +131,6 @@ struct BillSyncServiceTests {
         let container = try makeContainer()
         let context = container.mainContext
 
-        // Existing recurring transaction in database
         let futureDate = calendar.date(byAdding: .day, value: 14, to: .now)!
         let recurringTx = FinanceTransaction(
             title: "Gym Membership",
@@ -155,10 +143,8 @@ struct BillSyncServiceTests {
         )
         context.insert(recurringTx)
 
-        // Run sync
-        BillSyncService.syncDueBills(modelContext: context)
+        FinanceLedger(modelContext: context).syncDueBills()
 
-        // Should auto-migrate into FinanceBill
         let billDescriptor = FetchDescriptor<FinanceBill>()
         let bills = try context.fetch(billDescriptor)
         #expect(bills.count == 1)
@@ -180,7 +166,6 @@ struct BillSyncServiceTests {
         var bills = try context.fetch(FetchDescriptor<FinanceBill>())
         #expect(bills.count == 1)
 
-        // Delete bill
         context.delete(bill)
 
         bills = try context.fetch(FetchDescriptor<FinanceBill>())
@@ -240,7 +225,6 @@ struct BillSyncServiceTests {
         context.insert(bill)
         try context.save()
 
-        // User deletes bill via the editor logic
         let billTitle = bill.title
         let billCategory = bill.categoryName
         let txs = try context.fetch(FetchDescriptor<FinanceTransaction>())
@@ -250,8 +234,7 @@ struct BillSyncServiceTests {
         context.delete(bill)
         try context.save()
 
-        // Subsequent sync trigger must not recreate bill or new activity
-        BillSyncService.syncDueBills(modelContext: context)
+        FinanceLedger(modelContext: context).syncDueBills()
 
         let remainingBills = try context.fetch(FetchDescriptor<FinanceBill>())
         #expect(remainingBills.isEmpty)
@@ -268,7 +251,6 @@ struct BillSyncServiceTests {
         let account = FinanceAccount(name: "Checking", kind: "Bank", balance: 1_000_000)
         context.insert(account)
 
-        // User schedules transaction 3 days from now
         let inThreeDays = calendar.date(byAdding: .day, value: 3, to: calendar.startOfDay(for: .now))!
         let tx = FinanceTransaction(
             title: "Gym Membership",
@@ -279,7 +261,6 @@ struct BillSyncServiceTests {
             date: inThreeDays,
             isRecurring: false
         )
-        // Bill created with the exact same future date
         let bill = FinanceBill(
             title: "Gym Membership",
             amount: 250_000,
@@ -290,18 +271,15 @@ struct BillSyncServiceTests {
         )
         context.insert(tx)
         context.insert(bill)
-        account.balance -= 250_000 // Deducted at time of creation
+        account.balance -= 250_000
         try context.save()
 
-        // 1. Sync today: bill dueDate is 3 days in future -> must not sync yet
-        BillSyncService.syncDueBills(modelContext: context)
+        FinanceLedger(modelContext: context).syncDueBills()
         #expect(account.balance == 750_000)
         var allTxs = try context.fetch(FetchDescriptor<FinanceTransaction>())
         #expect(allTxs.count == 1)
         #expect(calendar.isDate(bill.dueDate, inSameDayAs: inThreeDays))
 
-        // 2. Simulate time passing past due date:
-        // When inThreeDays becomes in the past, syncDueBills must detect alreadyRecorded and advance without duplicate
         let pastDate = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: .now))!
         let pastTx = FinanceTransaction(
             title: "Old Membership",
@@ -324,9 +302,8 @@ struct BillSyncServiceTests {
         context.insert(pastBill)
         try context.save()
 
-        BillSyncService.syncDueBills(modelContext: context)
+        FinanceLedger(modelContext: context).syncDueBills()
 
-        // Old Membership should advance by 1 month without adding a duplicate transaction or deducting balance again
         #expect(account.balance == 750_000)
         allTxs = try context.fetch(FetchDescriptor<FinanceTransaction>())
         #expect(allTxs.count == 2)

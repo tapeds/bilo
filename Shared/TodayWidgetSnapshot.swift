@@ -70,10 +70,6 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
         CycleRule.dateKey(for: date, calendar: calendar)
     }
 
-    /// Returns a snapshot resolved for `targetDate`. When `targetDate` is on a subsequent calendar day
-    /// after the snapshot's recorded `date`, `spentToday` calculates that day's scheduled spending
-    /// (from upcomingDailyExpenses) instead of 0, and `safePerDay` is recalculated with intermediate
-    /// passed expenses rolled forward without requiring the app to be opened.
     public func resolved(for targetDate: Date, calendar: Calendar = .current) -> TodayWidgetSnapshot {
         let snapshotDay = calendar.startOfDay(for: date)
         let targetDay = calendar.startOfDay(for: targetDate)
@@ -102,10 +98,8 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
 
             isSameCycle = calendar.isDate(snapshotCycleStart, inSameDayAs: targetCycleStart)
 
-            // Roll forward intermediate expenses that have passed between snapshotDay and targetDay
             var intermediateExpenses = 0.0
 
-            // If in the same cycle, snapshotDay has now passed and its spent amount rolls forward into cycle expenses
             if isSameCycle {
                 intermediateExpenses += spentToday
             }
@@ -117,11 +111,8 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
                 if inSameCycleAsTarget {
                     let key = Self.dayKey(for: cursor, calendar: calendar)
                     if isSameCycle {
-                        // In the same cycle, only bills need to be added because future transactions
-                        // were already included in the snapshot's base cycleExpenses.
                         intermediateExpenses += upcomingDailyBills?[key] ?? 0
                     } else {
-                        // In a new cycle, all expenses (tx + bills) on passed days belong to the new cycle.
                         intermediateExpenses += upcomingDailyExpenses?[key] ?? 0
                     }
                 }
@@ -224,18 +215,14 @@ public final class TodayWidgetDataManager {
         }
         lastSavedData = data
 
-        // 1. Write to shared App Group directory file
         if let fileURL = sharedFileURL {
             try? data.write(to: fileURL, options: .atomic)
         }
 
-        // 2. Write to shared App Group UserDefaults suite
         suiteDefaults?.set(data, forKey: Self.snapshotKey)
 
-        // 3. Write to standard UserDefaults (in-app preview/fallback)
         UserDefaults.standard.set(data, forKey: Self.snapshotKey)
 
-        // 4. Request WidgetKit to refresh timelines immediately
         WidgetCenter.shared.reloadTimelines(ofKind: "TodayExpenseWidget")
     }
 }

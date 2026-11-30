@@ -2,7 +2,6 @@ import Foundation
 import SwiftData
 import UserNotifications
 
-/// Pure value representation of a scheduled credit due reminder.
 struct ScheduledCreditNotification: Equatable {
     let id: String
     let title: String
@@ -10,14 +9,12 @@ struct ScheduledCreditNotification: Equatable {
     let triggerComponents: DateComponents
 }
 
-/// Adapter seam for scheduling local credit due notifications (live `UNUserNotificationCenter` or in-memory test fake).
 protocol CreditNotificationScheduling {
     func pendingRequestIdentifiers(completion: @escaping ([String]) -> Void)
     func removePendingRequests(withIdentifiers identifiers: [String])
     func add(_ notification: ScheduledCreditNotification)
 }
 
-/// Live adapter backed by `UNUserNotificationCenter.current()`.
 struct LiveCreditNotificationAdapter: CreditNotificationScheduling {
     func pendingRequestIdentifiers(completion: @escaping ([String]) -> Void) {
         UNUserNotificationCenter.current().getPendingNotificationRequests { requests in
@@ -110,7 +107,6 @@ enum CreditNotificationManager {
                 let dueDateText = summary.nextDueDate.formatted(.dateTime.month(.abbreviated).day())
                 let safeName = account.name.replacingOccurrences(of: " ", with: "_")
 
-                // Schedule daily reminders from 7 days before due date through the due date at 09:00
                 for daysBefore in stride(from: 7, through: 0, by: -1) {
                     guard let targetDay = calendar.date(byAdding: .day, value: -daysBefore, to: summary.nextDueDate) else {
                         continue

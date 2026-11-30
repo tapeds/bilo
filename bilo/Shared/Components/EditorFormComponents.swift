@@ -1,7 +1,5 @@
 import SwiftUI
 
-// MARK: - Standard Editor Toolbar (Cancel top-left, Save/Add top-right)
-
 struct BiloEditorToolbarModifier: ViewModifier {
     let saveTitle: String
     let saveDisabled: Bool
@@ -54,8 +52,6 @@ extension View {
     }
 }
 
-// MARK: - Destructive Delete Button + Confirmation Dialog
-
 struct DestructiveDeleteButton: View {
     let label: String
     let dialogTitle: String
@@ -92,8 +88,6 @@ struct DestructiveDeleteButton: View {
     }
 }
 
-// MARK: - Amount Trigger Card (opens BalanceEntrySheet)
-
 struct AmountTriggerCard: View {
     let label: String
     let currencySymbol: String
@@ -129,8 +123,6 @@ struct AmountTriggerCard: View {
         }
     }
 }
-
-// MARK: - Capsule Segmented Pill Picker
 
 struct SegmentedPillPicker<Option: Hashable>: View {
     let options: [Option]
@@ -185,8 +177,6 @@ struct SegmentedPillPicker<Option: Hashable>: View {
     }
 }
 
-// MARK: - Labeled Text Field Card
-
 struct LabeledTextFieldCard: View {
     let label: String
     let placeholder: String
@@ -209,8 +199,6 @@ struct LabeledTextFieldCard: View {
         }
     }
 }
-
-// MARK: - Date Picker Card
 
 struct DatePickerCard: View {
     let label: String
@@ -238,8 +226,6 @@ struct DatePickerCard: View {
         }
     }
 }
-
-// MARK: - Unified Numeric Keypad
 
 struct NumericKeypad: View {
     let allowsDecimal: Bool

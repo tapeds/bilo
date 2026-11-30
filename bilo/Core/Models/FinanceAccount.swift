@@ -47,24 +47,20 @@ final class FinanceAccount {
         kind == "Credit"
     }
 
-    /// Positive amount owed for Credit / PayLater accounts (credit balances are stored as <= 0).
     var owedAmount: Int {
         guard isCreditAccount else { return 0 }
         return max(-balance, 0)
     }
 
-    /// Remaining available credit when a credit limit is configured.
     var availableCredit: Int? {
         guard isCreditAccount, let limit = creditLimit, limit > 0 else { return nil }
         return max(limit - owedAmount, 0)
     }
 
-    /// Statement cutoff day of month (1...31), defaulting to 15 for credit accounts.
     var effectiveStatementDay: Int {
         (statementDay ?? 15).clamped(to: 1...31)
     }
 
-    /// Payment due day of month (1...31), defaulting to 1 for credit accounts.
     var effectiveDueDay: Int {
         (dueDay ?? 1).clamped(to: 1...31)
     }

@@ -32,7 +32,6 @@ struct WorkspaceTests {
         let container = try makeContainer()
         let context = container.mainContext
 
-        // Insert legacy entities with nil workspaceId
         let cat = FinanceCategory(name: "Food", icon: "fork.knife", budget: 100_000)
         let acc = FinanceAccount(name: "Cash", kind: "Cash", balance: 50_000)
         let tx = FinanceTransaction(title: "Lunch", amount: 20_000, type: "Expense", accountName: "Cash", categoryName: "Food")
@@ -49,7 +48,6 @@ struct WorkspaceTests {
         #expect(tx.workspaceId == nil)
         #expect(bill.workspaceId == nil)
 
-        // Ensure default workspace
         let defaultWs = WorkspaceManager.ensureDefaultWorkspace(in: context)
 
         #expect(cat.workspaceId == defaultWs.id)
@@ -62,12 +60,10 @@ struct WorkspaceTests {
         let defaultWs = FinanceWorkspace.makeDefault()
         let customWs = FinanceWorkspace(name: "Japan trip", icon: "airplane", colorName: "rose", currencyCode: "JPY")
 
-        // Default workspace matches its own id and nil legacy ids
         #expect(defaultWs.matches(workspaceId: defaultWs.id))
         #expect(defaultWs.matches(workspaceId: nil))
         #expect(!defaultWs.matches(workspaceId: customWs.id))
 
-        // Custom workspace matches only its own id
         #expect(customWs.matches(workspaceId: customWs.id))
         #expect(!customWs.matches(workspaceId: nil))
         #expect(!customWs.matches(workspaceId: defaultWs.id))
@@ -167,17 +163,14 @@ struct WorkspaceTests {
 
         let allWorkspaces = try context.fetch(FetchDescriptor<FinanceWorkspace>())
 
-        // Matching custom workspace id
         let resolvedTrip = WorkspaceManager.resolveActiveWorkspace(from: allWorkspaces, activeIdString: tripWs.id.uuidString)
         #expect(resolvedTrip?.id == tripWs.id)
         #expect(resolvedTrip?.currencyCode == "JPY")
 
-        // Matching default workspace id
         let resolvedDefault = WorkspaceManager.resolveActiveWorkspace(from: allWorkspaces, activeIdString: defaultWs.id.uuidString)
         #expect(resolvedDefault?.id == defaultWs.id)
         #expect(resolvedDefault?.currencyCode == "USD")
 
-        // Invalid or empty id falls back to default
         let resolvedFallback = WorkspaceManager.resolveActiveWorkspace(from: allWorkspaces, activeIdString: "invalid-uuid")
         #expect(resolvedFallback?.id == defaultWs.id)
     }

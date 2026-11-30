@@ -55,7 +55,6 @@ struct CategoryEditorSheet: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 22) {
-                    // Live Preview Badge
                     VStack(spacing: 12) {
                         ZStack {
                             Circle()
@@ -99,7 +98,6 @@ struct CategoryEditorSheet: View {
                     .padding(.vertical, 8)
                     .animation(.biloData, value: budgetAmount)
 
-                    // Name and Budget Inputs
                     VStack(alignment: .leading, spacing: 14) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text("Category Name")
@@ -139,7 +137,6 @@ struct CategoryEditorSheet: View {
                         }
                     }
 
-                    // Color Palette Selector
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Color")
                             .font(.cabin(size: 13, weight: .semibold))
@@ -169,7 +166,6 @@ struct CategoryEditorSheet: View {
                         .biloCard(cornerRadius: 16)
                     }
 
-                    // Icon Selector
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Icon")
                             .font(.cabin(size: 13, weight: .semibold))
@@ -269,13 +265,13 @@ struct CategoryEditorSheet: View {
             )
             modelContext.insert(newCategory)
         }
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceSyncEngine.shared.commitAndSync(modelContext)
         dismiss()
     }
 
     private func deleteCategory(_ cat: FinanceCategory) {
         modelContext.delete(cat)
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceSyncEngine.shared.commitAndSync(modelContext)
         dismiss()
     }
 }

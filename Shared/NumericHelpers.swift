@@ -1,7 +1,6 @@
 import Foundation
 
 public extension Double {
-    /// Canonical nearest-integer rounding for currency totals, balances, and split shares.
     var roundedInt: Int {
         Int(rounded())
     }
@@ -14,7 +13,6 @@ public extension Comparable {
 }
 
 public enum FinanceMath {
-    /// Conservative daily allowance (floored integer division) so daily targets never round up past remaining budget.
     public static func dailyAllowance(budget: Int, baselineExpenses: Int, daysRemaining: Int) -> Int {
         max(budget - baselineExpenses, 0) / max(daysRemaining, 1)
     }

@@ -34,8 +34,6 @@ struct FinanceSyncEngineTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
 
-        // Statement cutoff on day 15, due on day 25. Reference date: Nov 16 at 08:00.
-        // Charge on Nov 10 is already billed and due Nov 25.
         let chargeDate = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 12)))
         let referenceDate = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 16, hour: 8)))
 
@@ -73,11 +71,9 @@ struct FinanceSyncEngineTests {
             scheduler: adapter
         )
 
-        // Stale bilo.credit.* removed, non-bilo notification untouched
         #expect(adapter.removedIds == ["bilo.credit.OldCard.3d"])
         #expect(adapter.pendingIds.contains("other.app.notification"))
 
-        // 8 daily reminders: 7d, 6d, 5d, 4d, 3d, 2d, 1d, 0d (Nov 18..Nov 25 at 09:00)
         #expect(adapter.scheduled.count == 8)
         #expect(adapter.scheduled.first?.id == "bilo.credit.BCA_Visa.7d")
         #expect(adapter.scheduled.first?.title == "BCA Visa due in 7 days")
@@ -137,7 +133,6 @@ struct FinanceSyncEngineTests {
         context.insert(cash)
         context.insert(food)
         context.insert(FinancePreferences(cycleStartDay: 1, currencyCode: "IDR"))
-        // Other workspace shift that must never leak into wsDefault snapshot
         context.insert(BudgetShift(fromCategoryName: "X", toCategoryName: "Food", amount: 500_000, date: nov10, cycleStartDate: nov10, workspaceId: wsOther.id))
         try context.save()
 

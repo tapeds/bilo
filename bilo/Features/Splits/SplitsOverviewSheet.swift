@@ -243,7 +243,6 @@ struct SplitsOverviewSheet: View {
                 .buttonStyle(.biloSpring(scale: 0.97))
             }
 
-            // Individual unsettled splits for this person
             let relevantSplits = showSettled ? personSplits : personSplits.filter { split in
                 split.participants.contains { !$0.isSettled && $0.name.localizedCaseInsensitiveCompare(person.name) == .orderedSame }
             }

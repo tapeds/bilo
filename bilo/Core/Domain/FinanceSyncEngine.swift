@@ -1,9 +1,6 @@
 import Foundation
 import SwiftData
 
-/// Deep post-mutation & lifecycle sync module.
-/// Owns persistence commit, scoped Today Widget snapshot refresh, and credit due reminder scheduling
-/// behind injectable seams for testability.
 struct FinanceSyncEngine {
     static let shared = FinanceSyncEngine()
 
@@ -18,7 +15,6 @@ struct FinanceSyncEngine {
         self.notificationScheduler = notificationScheduler
     }
 
-    /// Commits pending SwiftData mutations and runs a single scoped widget + notification refresh.
     func commitAndSync(
         _ modelContext: ModelContext,
         activeWorkspaceIdString: String? = nil,
@@ -46,13 +42,10 @@ struct FinanceSyncEngine {
         )
     }
 
-    /// Refreshes the Today Widget from an already-computed `WorkspaceSnapshot`
-    /// (used for non-write UI events like switching workspaces or cycle settings).
     func refreshWidget(from snapshot: WorkspaceSnapshot) {
         widgetUpdater(snapshot)
     }
 
-    /// Refreshes reminders and widget snapshot on app foreground or day rollover.
     @MainActor
     func handleLifecycleRefresh(
         in modelContext: ModelContext,

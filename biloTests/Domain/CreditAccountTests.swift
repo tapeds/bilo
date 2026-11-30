@@ -21,27 +21,20 @@ struct CreditAccountTests {
         return try ModelContainer(for: schema, configurations: [config])
     }
 
-    // MARK: - Billing Cycle Dates
-
     @Test func dueDateSameMonthVsNextMonthAndClamping() {
         let cal = calendar
 
-        // Cutoff 15th, due 1st -> next month
         let cutoffNov = CreditAccountCalculator.clampedDate(year: 2026, month: 11, day: 15, calendar: cal)
         let dueDec = CreditAccountCalculator.dueDate(forCutoff: cutoffNov, statementDay: 15, dueDay: 1, calendar: cal)
         #expect(cal.isDate(dueDec, inSameDayAs: date(2026, 12, 1)))
 
-        // Cutoff 5th, due 25th -> same month
         let cutoffNov5 = CreditAccountCalculator.clampedDate(year: 2026, month: 11, day: 5, calendar: cal)
         let dueNov25 = CreditAccountCalculator.dueDate(forCutoff: cutoffNov5, statementDay: 5, dueDay: 25, calendar: cal)
         #expect(cal.isDate(dueNov25, inSameDayAs: date(2026, 11, 25)))
 
-        // Day 31 clamped to Feb 28 in non-leap year 2026
         let febClamped = CreditAccountCalculator.clampedDate(year: 2026, month: 2, day: 31, calendar: cal)
         #expect(cal.isDate(febClamped, inSameDayAs: date(2026, 2, 28)))
     }
-
-    // MARK: - Revolving Statement Summary
 
     @Test func revolvingStatementSeparatesBilledDueAndUnbilled() {
         let cal = calendar
@@ -72,7 +65,6 @@ struct CreditAccountTests {
             isCreditCharge: true
         )
 
-        // Reference date Nov 25: Nov 15 statement is closed, due Dec 1
         let summary = CreditAccountCalculator.summarize(
             account: cc,
             transactions: [txBilled, txUnbilled],
@@ -109,7 +101,6 @@ struct CreditAccountTests {
             isCreditCharge: true
         )
 
-        // Reference date Dec 3: Dec 1 due date has passed unpaid
         let summary = CreditAccountCalculator.summarize(
             account: cc,
             transactions: [tx],
@@ -122,8 +113,6 @@ struct CreditAccountTests {
         #expect(cal.isDate(summary.nextDueDate, inSameDayAs: date(2026, 12, 1)))
     }
 
-    // MARK: - Multi-Month Installments
-
     @Test func installmentSplitsAcrossCyclesWithFee() {
         let cal = calendar
         let paylater = FinanceAccount(
@@ -133,7 +122,6 @@ struct CreditAccountTests {
             statementDay: 15,
             dueDay: 1
         )
-        // 3x installment: 3,000,000 + 150,000 fee = 1,050,000/mo on Nov 10
         let installmentTx = FinanceTransaction(
             title: "Headphones",
             amount: 3_150_000,
@@ -147,7 +135,6 @@ struct CreditAccountTests {
             installmentFee: 150_000
         )
 
-        // On Nov 25: slice 1 (Nov 15 cutoff) is due Dec 1; slice 2 is unbilled (Dec 15 cutoff); slice 3 is future (Jan 15 cutoff)
         let summary = CreditAccountCalculator.summarize(
             account: paylater,
             transactions: [installmentTx],
@@ -163,8 +150,6 @@ struct CreditAccountTests {
         #expect(summary.activeInstallments.first?.billedMonths == 1)
         #expect(summary.activeInstallments.first?.remainingMonths == 2)
     }
-
-    // MARK: - Cash-Basis Budgeting & Category Attribution
 
     @Test func cashBasisExcludesCreditSwipesAndAttributesPayoffToOriginalCategories() {
         let cal = calendar
@@ -194,7 +179,6 @@ struct CreditAccountTests {
             isCreditCharge: true
         )
 
-        // Before paying off: cycle expenses should be 0 (pure cash-basis)
         let beforeSummary = CycleSpendingSummary.compute(
             transactions: [foodSwipe, shopSwipe],
             cycleStart: date(2026, 11, 1),
@@ -203,7 +187,6 @@ struct CreditAccountTests {
         #expect(beforeSummary.totalExpenses == 0)
         #expect(beforeSummary.spentByCategory.isEmpty)
 
-        // Partial payment of 1,000,000 (50% of 2,000,000) -> 750,000 Food + 250,000 Shopping
         let breakdown = CreditAccountCalculator.categoryBreakdownForPayment(
             paymentAmount: 1_000_000,
             account: cc,
@@ -235,8 +218,6 @@ struct CreditAccountTests {
         #expect(afterSummary.spentByCategory["Shopping"] == 250_000)
     }
 
-    // MARK: - Balance Sync & Net Worth
-
     @Test func creditPaymentUpdatesLiquidAndCreditBalancesAndIsNetWorthNeutral() throws {
         let container = try makeContainer()
         let context = container.mainContext
@@ -256,11 +237,11 @@ struct CreditAccountTests {
             isCreditCharge: true
         )
         context.insert(swipe)
-        FinanceSyncCoordinator.applyBalanceChange(for: swipe, accounts: [bank, cc], in: context)
+        FinanceLedger.applyBalanceChange(for: swipe, accounts: [bank, cc], in: context)
 
         #expect(cc.balance == -400_000)
         #expect(cc.owedAmount == 400_000)
-        #expect(bank.balance + cc.balance == 4_600_000) // True Net Worth dropped by 400k
+        #expect(bank.balance + cc.balance == 4_600_000)
 
         let payment = FinanceTransaction(
             title: "Paid BCA CC",
@@ -272,14 +253,13 @@ struct CreditAccountTests {
             creditPaymentAccountName: "BCA CC"
         )
         context.insert(payment)
-        FinanceSyncCoordinator.applyBalanceChange(for: payment, accounts: [bank, cc], in: context)
+        FinanceLedger.applyBalanceChange(for: payment, accounts: [bank, cc], in: context)
 
         #expect(bank.balance == 4_600_000)
         #expect(cc.balance == 0)
         #expect(cc.owedAmount == 0)
-        #expect(bank.balance + cc.balance == 4_600_000) // Net Worth stayed flat on payoff
+        #expect(bank.balance + cc.balance == 4_600_000)
 
-        // Verify NetWorthHistoryCalculator treats swipe as -400k and payment as 0
         let history = NetWorthHistoryCalculator.calculateDailyNetWorth(
             currentTotalAssets: 4_600_000,
             cycleStart: date(2026, 11, 1),
@@ -290,8 +270,6 @@ struct CreditAccountTests {
         #expect(history.first == 5_000_000)
         #expect(history.last == 4_600_000)
     }
-
-    // MARK: - Upcoming Obligations
 
     @Test func upcomingObligationsIncludesDueWithinWindowAndOverdue() {
         let cal = calendar
@@ -312,7 +290,6 @@ struct CreditAccountTests {
             isCreditCharge: true
         )
 
-        // 7-day window starting Nov 26 includes Dec 1 due date
         let upcoming = CreditAccountCalculator.upcomingObligations(
             accounts: [cc],
             transactions: [tx],
@@ -323,7 +300,6 @@ struct CreditAccountTests {
         #expect(upcoming.count == 1)
         #expect(upcoming.first?.amount == 1_200_000)
 
-        // 7-day window starting Nov 20 does NOT include Dec 1 yet
         let notYet = CreditAccountCalculator.upcomingObligations(
             accounts: [cc],
             transactions: [tx],
@@ -352,7 +328,6 @@ struct CreditAccountTests {
             date: date(2026, 11, 29)
         )
 
-        // Nov 29 is after Nov 25 cutoff -> falls into Dec 25 statement -> due Jan 1
         let summary = CreditAccountCalculator.summarize(
             account: paylater,
             transactions: [initialTx],

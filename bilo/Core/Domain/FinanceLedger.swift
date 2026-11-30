@@ -1,7 +1,6 @@
 import Foundation
 import SwiftData
 
-/// Value describing a transaction to create or update through `FinanceLedger`.
 struct TransactionDraft {
     var title: String
     var amount: Double
@@ -18,7 +17,6 @@ struct TransactionDraft {
     var creditCategoryBreakdownJSON: String? = nil
 }
 
-/// Result of checking whether a cash-basis expense will exceed a category's effective cycle budget.
 struct OverspendEvaluation {
     let categoryName: String
     let deficitAmount: Int
@@ -26,8 +24,6 @@ struct OverspendEvaluation {
     let cycleStartDate: Date
 }
 
-/// Deep write-side module owning all financial mutations, balance invariants, UUID foreign-key links,
-/// recurring-bill & split lifecycles, workspace-scoped cascades, and post-mutation sync.
 @MainActor
 struct FinanceLedger {
     let modelContext: ModelContext
@@ -40,8 +36,6 @@ struct FinanceLedger {
         self.modelContext = modelContext
         self.onCommit = onCommit
     }
-
-    // MARK: - Overspend Evaluation
 
     func evaluateOverspend(
         categoryName: String,
@@ -106,8 +100,6 @@ struct FinanceLedger {
         )
     }
 
-    // MARK: - Transaction Lifecycle
-
     @discardableResult
     func recordTransaction(
         _ draft: TransactionDraft,
@@ -148,7 +140,6 @@ struct FinanceLedger {
             resolvedTitle = trimmed.isEmpty ? resolvedCategory : trimmed
         }
 
-        // Insert any approved overspend budget shifts in the same workspace
         if let cycleStart = cycleStartDate {
             for item in overspendShifts where item.amount > 0 {
                 let shift = BudgetShift(
@@ -163,7 +154,6 @@ struct FinanceLedger {
             }
         }
 
-        // Create linked FinanceBill when recurring
         var createdBillId: UUID? = nil
         if let frequency = activeFrequency {
             let bill = FinanceBill(
@@ -236,10 +226,8 @@ struct FinanceLedger {
         let oldBillId = transaction.billId
         let workspaceId = transaction.workspaceId ?? draft.workspaceId
 
-        // 1. Reverse old balance effect
         Self.reverseBalanceChange(for: transaction, accounts: accounts, in: modelContext)
 
-        // 2. Resolve updated entity links
         let sourceAccount = Self.matchingAccount(id: nil, named: draft.accountName, workspaceId: workspaceId, in: accounts)
         let selectedIsCredit = (draft.type == "Expense") && (sourceAccount?.isCreditAccount ?? false)
         let activeFrequency = (draft.type == "Expense" && !selectedIsCredit) ? recurringFrequency : nil
@@ -248,7 +236,6 @@ struct FinanceLedger {
             : nil
         let categoryModel = Self.matchingCategory(id: nil, named: draft.categoryName, workspaceId: workspaceId, in: categories)
 
-        // 3. Update transaction properties
         transaction.amount = draft.amount
         transaction.type = draft.type
         transaction.accountName = sourceAccount?.name ?? draft.accountName
@@ -282,17 +269,14 @@ struct FinanceLedger {
             transaction.categoryId = categoryModel?.ensureEntityId()
         }
 
-        // 4. Apply new balance effect
         Self.applyBalanceChange(for: transaction, accounts: accounts, in: modelContext)
 
-        // 5. Sync group split
         if draft.type == "Expense", let splitDraft, splitDraft.isActive {
             ExpenseSplitService.upsertSplit(draft: splitDraft, for: transaction, in: modelContext)
         } else if draft.type != "Reimbursement" {
             ExpenseSplitService.removeSplit(for: transaction, in: modelContext)
         }
 
-        // 6. Sync linked recurring bill (UUID-first, strictly workspace-scoped fallback)
         if let bills = try? modelContext.fetch(FetchDescriptor<FinanceBill>()) {
             let matchingBills = bills.filter { bill in
                 guard Self.sameWorkspace(bill.workspaceId, workspaceId) else { return false }
@@ -345,10 +329,8 @@ struct FinanceLedger {
     func deleteTransaction(_ transaction: FinanceTransaction) {
         let accounts = (try? modelContext.fetch(FetchDescriptor<FinanceAccount>())) ?? []
 
-        // 1. Reverse balance effect
         Self.reverseBalanceChange(for: transaction, accounts: accounts, in: modelContext)
 
-        // 2. Remove linked recurring bill (UUID-first, strictly workspace-scoped fallback)
         if transaction.isRecurring || transaction.billId != nil {
             let title = transaction.title
             let category = transaction.categoryName
@@ -366,12 +348,10 @@ struct FinanceLedger {
             }
         }
 
-        // 3. Remove linked split if this was a split expense
         if transaction.isSplitExpense {
             ExpenseSplitService.removeSplit(for: transaction, in: modelContext)
         }
 
-        // 4. Delete transaction and sync
         modelContext.delete(transaction)
         onCommit(modelContext)
     }
@@ -397,7 +377,75 @@ struct FinanceLedger {
         onCommit(modelContext)
     }
 
-    // MARK: - Credit Payment
+    @discardableResult
+    func createAccount(
+        name: String,
+        kind: String,
+        initialBalance: Int,
+        colorName: String,
+        workspaceId: UUID?,
+        creditLimit: Int? = nil,
+        statementDay: Int? = nil,
+        dueDay: Int? = nil
+    ) -> FinanceAccount {
+        let account = FinanceAccount(
+            name: name,
+            kind: kind,
+            balance: 0,
+            colorName: colorName,
+            workspaceId: workspaceId,
+            creditLimit: creditLimit,
+            statementDay: statementDay,
+            dueDay: dueDay
+        )
+        let accountEntityId = account.ensureEntityId()
+        modelContext.insert(account)
+
+        if initialBalance != 0 {
+            let txType = initialBalance > 0 ? "Income" : "Expense"
+            let initialTx = FinanceTransaction(
+                title: "Initial balance",
+                amount: Double(abs(initialBalance)),
+                type: txType,
+                accountName: name,
+                categoryName: "",
+                date: .now,
+                workspaceId: workspaceId,
+                isCreditCharge: account.isCreditAccount && txType == "Expense",
+                accountId: accountEntityId
+            )
+            modelContext.insert(initialTx)
+            Self.applyBalanceChange(for: initialTx, accounts: [account], in: modelContext)
+        }
+
+        onCommit(modelContext)
+        return account
+    }
+
+    func adjustAccountBalance(
+        account: FinanceAccount,
+        newBalance: Int,
+        workspaceId: UUID?
+    ) {
+        let difference = newBalance - account.balance
+        guard difference != 0 else { return }
+
+        let txType = difference > 0 ? "Income" : "Expense"
+        let adjustmentTx = FinanceTransaction(
+            title: "Balance adjustment",
+            amount: Double(abs(difference)),
+            type: txType,
+            accountName: account.name,
+            categoryName: "",
+            date: .now,
+            workspaceId: workspaceId ?? account.workspaceId,
+            isCreditCharge: account.isCreditAccount && txType == "Expense",
+            accountId: account.ensureEntityId()
+        )
+        modelContext.insert(adjustmentTx)
+        Self.applyBalanceChange(for: adjustmentTx, accounts: [account], in: modelContext)
+        onCommit(modelContext)
+    }
 
     @discardableResult
     func recordCreditPayment(
@@ -436,8 +484,6 @@ struct FinanceLedger {
         return recordTransaction(draft)
     }
 
-    // MARK: - Draft Confirmation
-
     @discardableResult
     func confirmDraft(
         _ draft: DraftExpense,
@@ -468,8 +514,6 @@ struct FinanceLedger {
         return recordTransaction(txDraft, draftId: draft.id)
     }
 
-    // MARK: - Recurring Bill Sync
-
     func syncDueBills(asOf referenceDate: Date = .now, calendar: Calendar = .current) {
         let today = calendar.startOfDay(for: referenceDate)
 
@@ -479,7 +523,6 @@ struct FinanceLedger {
             let categories = try modelContext.fetch(FetchDescriptor<FinanceCategory>())
             var hasChanges = false
 
-            // Migrate legacy recurring transactions when bills table is empty
             if bills.isEmpty {
                 let txDescriptor = FetchDescriptor<FinanceTransaction>(
                     predicate: #Predicate<FinanceTransaction> { $0.isRecurring == true }
@@ -561,7 +604,6 @@ struct FinanceLedger {
                     )
                     let alreadyRecorded = recordedTxKeys.contains(key)
 
-                    // If bill was already recorded today, keep it visible on today's calendar until today passes
                     if billDay == today && alreadyRecorded {
                         break
                     }
@@ -600,8 +642,6 @@ struct FinanceLedger {
             print("Error syncing due bills: \(error)")
         }
     }
-
-    // MARK: - Workspace-Scoped Cascades & Destructive Operations
 
     func cascadeAccountRename(
         accountId: UUID? = nil,
@@ -780,8 +820,6 @@ struct FinanceLedger {
         }
     }
 
-    // MARK: - Idempotent Startup Backfill (Zero-Loss Lightweight Migration Companion)
-
     nonisolated static func backfillLegacyData(to defaultWorkspaceId: UUID, in context: ModelContext) {
         var needsSave = false
 
@@ -893,8 +931,6 @@ struct FinanceLedger {
             try? context.save()
         }
     }
-
-    // MARK: - Balance Math & Entity Matching
 
     nonisolated static func targetAccountName(for transaction: FinanceTransaction) -> String? {
         guard transaction.type == "Transfer" else { return nil }

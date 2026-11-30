@@ -77,10 +77,6 @@ struct ExpenseSplitTests {
         let alice = SplitParticipant(name: "Alice")
         let bob = SplitParticipant(name: "Bob")
 
-        // Me: 50k ramen + half of 40k gyoza (20k) = 70k subtotal
-        // Alice: 60k curry + half of 40k gyoza (20k) = 80k subtotal
-        // Bob: 50k udon = 50k subtotal
-        // Items subtotal = 200k; 10% tax = 20k; Grand total = 220k
         let items = [
             SplitLineItem(name: "Ramen", price: 50_000, assignedToMe: true, assigneeIds: []),
             SplitLineItem(name: "Curry", price: 60_000, assignedToMe: false, assigneeIds: [alice.id]),
@@ -117,7 +113,6 @@ struct ExpenseSplitTests {
         context.insert(bca)
         context.insert(gopay)
 
-        // Pay 300k from BCA, split equally among Me, Alice, Bob (100k each)
         let tx = FinanceTransaction(
             title: "Sushi Dinner",
             amount: 300_000,
@@ -126,7 +121,7 @@ struct ExpenseSplitTests {
             categoryName: "Food & dining"
         )
         context.insert(tx)
-        FinanceSyncCoordinator.applyBalanceChange(for: tx, accounts: [bca, gopay], in: context)
+        FinanceLedger.applyBalanceChange(for: tx, accounts: [bca, gopay], in: context)
 
         let draft = ExpenseSplitDraft(
             mode: .equalCustom,
@@ -135,12 +130,10 @@ struct ExpenseSplitTests {
         )
         let split = try #require(ExpenseSplitService.upsertSplit(draft: draft, for: tx, in: context))
 
-        // Account drops by full 300k, personal budget share is 100k, owed to me is 200k
         #expect(bca.balance == 700_000)
         #expect(Int(tx.effectivePersonalAmount.rounded()) == 100_000)
         #expect(Int(split.totalOwedToMe.rounded()) == 200_000)
 
-        // Alice pays partial 60k to GoPay
         let aliceId = split.participants[0].id
         ExpenseSplitService.recordRepayment(
             split: split,
@@ -155,14 +148,12 @@ struct ExpenseSplitTests {
         #expect(Int(split.totalOwedToMe.rounded()) == 140_000)
         #expect(!split.participants[0].isSettled)
 
-        // Verify Reimbursement transaction is not counted as regular income or expense
         let allTxs = try context.fetch(FetchDescriptor<FinanceTransaction>())
         let reimbursement = try #require(allTxs.first { $0.isReimbursement })
         #expect(!reimbursement.isRegularIncome)
         #expect(!reimbursement.isRegularExpense)
         #expect(Int(reimbursement.amount.rounded()) == 60_000)
 
-        // Alice settles remaining 40k via person repayment into BCA
         ExpenseSplitService.recordPersonRepayment(
             personName: "Alice",
             splits: [split],

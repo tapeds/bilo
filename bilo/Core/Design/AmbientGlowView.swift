@@ -31,7 +31,6 @@ struct AmbientGlowView: View {
     var body: some View {
         GeometryReader { proxy in
             ZStack {
-                // Primary soft elliptical glow orb
                 Ellipse()
                     .fill(colors.primary)
                     .frame(width: proxy.size.width * 0.95, height: 280)
@@ -39,7 +38,6 @@ struct AmbientGlowView: View {
                     .blur(radius: 85)
                     .opacity(0.18)
 
-                // Secondary soft elliptical glow orb
                 Ellipse()
                     .fill(colors.secondary)
                     .frame(width: proxy.size.width * 0.88, height: 260)

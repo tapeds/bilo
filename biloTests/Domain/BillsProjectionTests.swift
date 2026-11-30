@@ -27,7 +27,7 @@ struct BillsProjectionTests {
 
     @Test func futureDateInCurrentMonthStaysInCurrentMonth() {
         let today = date(2025, 4, 10)
-        let recurringDate = date(2025, 1, 20) // 20th of the month
+        let recurringDate = date(2025, 1, 20)
 
         let projected = projectedDueDate(for: recurringDate, relativeTo: today)
         #expect(calendar.component(.month, from: projected) == 4)
@@ -36,7 +36,7 @@ struct BillsProjectionTests {
 
     @Test func pastDateInCurrentMonthMovesToNextMonth() {
         let today = date(2025, 4, 15)
-        let recurringDate = date(2025, 1, 5) // 5th of the month (already passed in April)
+        let recurringDate = date(2025, 1, 5)
 
         let projected = projectedDueDate(for: recurringDate, relativeTo: today)
         #expect(calendar.component(.month, from: projected) == 5)
@@ -44,7 +44,7 @@ struct BillsProjectionTests {
     }
 
     @Test func upcomingWindowDefault7DaysUsesExactCalendarBoundary() {
-        let today = date(2025, 4, 1) // Tuesday
+        let today = date(2025, 4, 1)
 
         let yesterday = FinanceBill(title: "Past", amount: 10_000, dueDate: date(2025, 3, 31))
         let dueToday = FinanceBill(title: "Today", amount: 20_000, dueDate: date(2025, 4, 1))

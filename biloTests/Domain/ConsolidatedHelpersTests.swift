@@ -13,7 +13,6 @@ struct ConsolidatedHelpersTests {
     }
 
     @Test func dailyAllowanceIsConservativeFloorDivision() {
-        // 100_000 / 3 = 33_333.33 -> floored to 33_333 (never rounds up past budget)
         #expect(FinanceMath.dailyAllowance(budget: 100_000, baselineExpenses: 0, daysRemaining: 3) == 33_333)
         #expect(FinanceMath.dailyAllowance(budget: 100_000, baselineExpenses: 150_000, daysRemaining: 3) == 0)
         #expect(FinanceMath.dailyAllowance(budget: 100_000, baselineExpenses: 0, daysRemaining: 0) == 100_000)
@@ -48,7 +47,6 @@ struct ConsolidatedHelpersTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
         let rule = CycleRule(startDay: 1)
-        // Jan 31, 2026: last day of 31-day cycle
         let lastDay = calendar.date(from: DateComponents(year: 2026, month: 1, day: 31, hour: 12))!
         let progress = FinanceMonthCycle.cycleProgress(asOf: lastDay, rule: rule, calendar: calendar)
 

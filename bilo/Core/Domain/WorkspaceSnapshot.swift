@@ -1,9 +1,6 @@
 import Foundation
 import SwiftData
 
-/// Deep read-side module that resolves workspace scoping, cycle bounds, effective category budgets
-/// (including workspace-scoped `BudgetShift` adjustments), Safe-to-Spend metrics, upcoming cycle bills,
-/// and net worth history in one place.
 struct WorkspaceSnapshot {
     let workspace: FinanceWorkspace?
     let currencyCode: String
@@ -51,8 +48,6 @@ struct WorkspaceSnapshot {
     func effectiveBudget(for category: FinanceCategory) -> Int {
         max(category.budget + netShift(for: category.name), 0)
     }
-
-    // MARK: - Factories
 
     static func build(
         workspace: FinanceWorkspace?,
@@ -197,9 +192,6 @@ struct WorkspaceSnapshot {
         )
     }
 
-    // MARK: - Domain Calculations (Absorbed from BudgetShiftCalculator & BudgetCycleCard)
-
-    /// Returns the net budget adjustment (incoming shifts minus outgoing shifts) for a category in a given cycle.
     static func netShiftAdjustment(
         for categoryName: String,
         shifts: [BudgetShift],
@@ -229,7 +221,6 @@ struct WorkspaceSnapshot {
         return net
     }
 
-    /// Returns the effective cycle budget for a category: base budget + net shifts, floored at 0.
     static func effectiveBudget(
         for category: FinanceCategory,
         shifts: [BudgetShift],
@@ -247,8 +238,6 @@ struct WorkspaceSnapshot {
         return max(category.budget + adjustment, 0)
     }
 
-    /// Sums unpaid bill occurrences falling strictly after today and before the end of the current cycle.
-    /// Bills due today or earlier are already synced into transactions by `BillSyncService`.
     static func upcomingBillsTotal(
         bills: [FinanceBill],
         relativeTo referenceDate: Date = .now,
@@ -291,5 +280,62 @@ struct WorkspaceSnapshot {
             result[shift.fromCategoryName, default: 0] -= shift.amount
         }
         return result
+    }
+}
+
+enum NetWorthTrend {
+    case flat
+    case up
+    case down
+}
+
+struct NetWorthHistoryCalculator {
+    static func calculateDailyNetWorth(
+        currentTotalAssets: Int,
+        cycleStart: Date,
+        transactions: [FinanceTransaction],
+        asOf: Date = .now,
+        calendar: Calendar = .current
+    ) -> [Int] {
+        let start = calendar.startOfDay(for: cycleStart)
+        let end = calendar.startOfDay(for: asOf)
+        let dayCount = max(calendar.dateComponents([.day], from: start, to: end).day ?? 0, 0) + 1
+
+        var dailyDelta = Array(repeating: 0, count: dayCount)
+        for tx in transactions {
+            let txDay = calendar.startOfDay(for: tx.date)
+            let offset = calendar.dateComponents([.day], from: start, to: txDay).day ?? 0
+            if offset >= 0 && offset < dayCount {
+                let amount = tx.amount.roundedInt
+                if tx.type == "Income" || tx.type == "Reimbursement" {
+                    dailyDelta[offset] += amount
+                } else if tx.type == "Expense" {
+                    dailyDelta[offset] -= amount
+                }
+            }
+        }
+
+        let totalCycleDelta = dailyDelta.reduce(0, +)
+        let startingNetWorth = currentTotalAssets - totalCycleDelta
+
+        var running = startingNetWorth
+        var history: [Int] = []
+        history.reserveCapacity(dayCount)
+        for delta in dailyDelta {
+            running += delta
+            history.append(running)
+        }
+        return history
+    }
+
+    static func trend(for history: [Int]) -> NetWorthTrend {
+        guard let first = history.first, let last = history.last else { return .flat }
+        if last > first {
+            return .up
+        } else if last < first {
+            return .down
+        } else {
+            return .flat
+        }
     }
 }

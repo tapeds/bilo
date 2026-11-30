@@ -75,7 +75,6 @@ struct SettleSplitSheet: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
-                    // Header Info
                     VStack(alignment: .leading, spacing: 4) {
                         Text(target.personName)
                             .font(.cabin(size: 22, weight: .bold))
@@ -85,7 +84,6 @@ struct SettleSplitSheet: View {
                             .foregroundStyle(Palette.muted)
                     }
 
-                    // Amount Field
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("Amount received")
@@ -123,7 +121,6 @@ struct SettleSplitSheet: View {
                         }
                     }
 
-                    // Receiving Account Picker
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Received into account")
                             .font(.cabin(size: 13, weight: .semibold))
@@ -162,7 +159,6 @@ struct SettleSplitSheet: View {
                         }
                     }
 
-                    // Date
                     HStack {
                         Text("Date")
                             .font(.cabin(size: 14, weight: .semibold))

@@ -40,7 +40,7 @@ struct TransactionEditorSheet: View {
         _date = State(initialValue: transaction.date)
         _recurringFrequency = State(initialValue: transaction.isRecurring ? "Monthly" : nil)
 
-        let target = FinanceSyncCoordinator.targetAccountName(for: transaction) ?? ""
+        let target = FinanceLedger.targetAccountName(for: transaction) ?? ""
         _targetAccount = State(initialValue: target)
     }
 

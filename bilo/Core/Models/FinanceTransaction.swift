@@ -67,8 +67,6 @@ final class FinanceTransaction {
         self.categoryId = categoryId
     }
 
-    /// The portion of this transaction that counts toward personal budgets & expenses.
-    /// For non-split transactions, this equals `amount`. For split expenses, this equals the user's share.
     var effectivePersonalAmount: Double {
         personalAmount ?? amount
     }
@@ -101,7 +99,6 @@ final class FinanceTransaction {
         return amount / Double(effectiveInstallmentMonths)
     }
 
-    /// Decoded per-category attribution for a `CreditPayment` transaction.
     var creditCategoryBreakdown: [String: Double] {
         guard let json = creditCategoryBreakdownJSON,
               let data = json.data(using: .utf8),
@@ -120,7 +117,6 @@ final class FinanceTransaction {
         return json
     }
 
-    /// Category-level expense contributions for budgets, Safe-to-Spend, and Top Categories.
     var categoryExpenseContributions: [String: Double] {
         if isCreditPayment {
             let breakdown = creditCategoryBreakdown
@@ -133,8 +129,6 @@ final class FinanceTransaction {
         return [categoryName: effectivePersonalAmount]
     }
 
-    /// Cash-basis expense: regular liquid expenses plus Credit / PayLater bill payoffs.
-    /// Credit swipes (`isCreditCharge == true`) are excluded until paid off.
     var isRegularExpense: Bool {
         if isCreditPayment {
             return true

@@ -64,7 +64,6 @@ public struct CycleMonth: Hashable, Comparable, Codable, Sendable {
 public struct CycleRule: Codable, Equatable, Sendable {
     public var startDay: Int
     public var weekendRule: CycleWeekendRule
-    /// Keyed by nominal "YYYY-MM" -> custom start date "YYYY-MM-DD".
     public var overrides: [String: String]
 
     public init(
@@ -109,9 +108,7 @@ public struct CycleProgress: Equatable, Sendable {
     public let nextStart: Date
     public let length: Int
     public let elapsedDays: Int
-    /// Remaining days including today (min 1) — used for Safe-to-Spend daily division.
     public let daysRemainingInclusive: Int
-    /// Remaining full days strictly after today (min 0) — used for "X days left" labels.
     public let daysAfterToday: Int
 }
 
@@ -158,7 +155,7 @@ public enum FinanceMonthCycle {
             return monthStart
         }
 
-        let weekday = calendar.component(.weekday, from: baseDate) // 1 = Sunday, 7 = Saturday
+        let weekday = calendar.component(.weekday, from: baseDate)
         switch rule.weekendRule {
         case .none:
             return baseDate
@@ -284,7 +281,6 @@ public enum FinanceMonthCycle {
         return "\(format(start)) – \(format(end))"
     }
 
-    /// Valid date range for overriding a specific nominal cycle month without overlapping adjacent cycles.
     public static func overrideBounds(
         for cycleMonth: CycleMonth,
         rule: CycleRule,
@@ -296,8 +292,6 @@ public enum FinanceMonthCycle {
         let maxDate = calendar.date(byAdding: .day, value: -1, to: nextStart) ?? nextStart
         return minDate...max(minDate, maxDate)
     }
-
-    // MARK: - Backwards-compatible startDay overloads
 
     public static func start(containing date: Date, startDay: Int, calendar: Calendar = .current) -> Date {
         start(containing: date, rule: CycleRule(startDay: startDay), calendar: calendar)

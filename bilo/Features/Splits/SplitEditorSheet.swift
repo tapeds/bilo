@@ -148,14 +148,12 @@ struct SplitEditorSheet: View {
     }
 
     private var canSave: Bool {
-        if !localDraft.isActive { return true } // Allows clearing the split
+        if !localDraft.isActive { return true }
         if localDraft.mode == .equalCustom {
             return !calculation.isOverAllocated
         }
         return calculation.unassignedItemCount == 0 && calculation.totalAmount > 0
     }
-
-    // MARK: - Mode Picker
 
     private var modePicker: some View {
         HStack(spacing: 6) {
@@ -194,8 +192,6 @@ struct SplitEditorSheet: View {
         .background(Palette.card, in: Capsule())
         .overlay(Capsule().stroke(Palette.line.opacity(0.45), lineWidth: 1))
     }
-
-    // MARK: - People Section
 
     private var peopleSection: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -276,8 +272,6 @@ struct SplitEditorSheet: View {
             }
         }
     }
-
-    // MARK: - Equal / Custom Section
 
     private var equalCustomSection: some View {
         let calc = calculation
@@ -457,15 +451,12 @@ struct SplitEditorSheet: View {
         .biloCard(cornerRadius: 16)
     }
 
-    // MARK: - Itemized Section
-
     private var itemizedSection: some View {
         let calc = calculation
         return VStack(alignment: .leading, spacing: 14) {
             if localDraft.participants.isEmpty {
                 EmptyStateCard(icon: "person.2", message: "Add at least one person above before assigning items.")
             } else {
-                // Add Item Composer
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Add item")
                         .font(.cabin(size: 13, weight: .semibold))
@@ -495,7 +486,6 @@ struct SplitEditorSheet: View {
                         .background(Palette.paper.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
 
-                    // Assignee selector pills
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
                             assigneeChip(label: "Me", selected: newItemAssignedToMe, tint: Palette.accent) {
@@ -538,7 +528,6 @@ struct SplitEditorSheet: View {
                 .padding(14)
                 .biloCard(cornerRadius: 18)
 
-                // Items List
                 if !localDraft.items.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Items (\(localDraft.items.count))")
@@ -551,7 +540,6 @@ struct SplitEditorSheet: View {
                     }
                 }
 
-                // Tax / Service / Discount
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Tax, Service & Discount (split proportionally)")
                         .font(.cabin(size: 13, weight: .semibold))
@@ -596,7 +584,6 @@ struct SplitEditorSheet: View {
                 .padding(14)
                 .biloCard(cornerRadius: 18)
 
-                // Per-person itemized breakdown
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Calculated totals")
                         .font(.cabin(size: 13, weight: .semibold))
@@ -774,8 +761,6 @@ struct SplitEditorSheet: View {
         .biloCard(cornerRadius: 14)
     }
 
-    // MARK: - Summary & Actions
-
     private var summaryCard: some View {
         let calc = calculation
         return HStack(spacing: 0) {
@@ -867,8 +852,6 @@ struct SplitEditorSheet: View {
         .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    // MARK: - Pin Custom Amount Sheet
-
     private func pinAmountSheet(for target: PinTarget) -> some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 18) {
@@ -929,8 +912,6 @@ struct SplitEditorSheet: View {
         .presentationDragIndicator(.visible)
         .presentationBackground(Palette.paper)
     }
-
-    // MARK: - Actions
 
     private func addNewPerson() {
         let trimmed = newPersonName.trimmingCharacters(in: .whitespacesAndNewlines)

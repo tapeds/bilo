@@ -1,9 +1,9 @@
 import SwiftUI
 
 public enum BudgetHealth: Equatable, Sendable {
-    case healthy       // green: total committed <= budget and no categories over 100%
-    case categoryOver  // yellow: total committed <= budget, but 1+ categories exceeded 100%
-    case overBudget    // coral: total committed (spent + upcoming bills) > budget
+    case healthy
+    case categoryOver
+    case overBudget
 
     public var color: Color {
         switch self {
@@ -97,7 +97,6 @@ public enum SafeToSpendStatus: Equatable, Sendable {
         return .onTrack(leftToday: leftToday)
     }
 
-    /// Lightweight variant for the Today widget where totalBudget may not be set.
     public static func evaluateWidget(spentToday: Double, safePerDay: Double) -> SafeToSpendStatus {
         let spent = spentToday.roundedInt
         let safe = safePerDay.roundedInt

@@ -46,10 +46,9 @@ struct FinanceSyncCoordinatorTests {
 
         try context.save()
 
-        // Rename account
         account.name = "Primary Checking"
-        FinanceSyncCoordinator.cascadeAccountRename(from: "Old Checking", to: "Primary Checking", in: context)
-        FinanceSyncCoordinator.saveAndSync(context)
+        FinanceLedger(modelContext: context).cascadeAccountRename(from: "Old Checking", to: "Primary Checking")
+        FinanceSyncEngine.shared.commitAndSync(context)
 
         #expect(tx.accountName == "Primary Checking")
         #expect(bill.accountName == "Primary Checking")
@@ -91,15 +90,14 @@ struct FinanceSyncCoordinatorTests {
 
         try context.save()
 
-        // Rename category
         category.name = "Dining & Meals"
-        FinanceSyncCoordinator.cascadeCategoryRename(from: "Food", to: "Dining & Meals", in: context)
-        FinanceSyncCoordinator.saveAndSync(context)
+        FinanceLedger(modelContext: context).cascadeCategoryRename(from: "Food", to: "Dining & Meals")
+        FinanceSyncEngine.shared.commitAndSync(context)
 
         #expect(tx1.categoryName == "Dining & Meals")
-        #expect(tx1.title == "Dining & Meals") // Default title was category name
+        #expect(tx1.title == "Dining & Meals")
         #expect(tx2.categoryName == "Dining & Meals")
-        #expect(tx2.title == "Fancy Dinner") // Custom title preserved
+        #expect(tx2.title == "Fancy Dinner")
         #expect(bill.categoryName == "Dining & Meals")
     }
 
@@ -119,12 +117,10 @@ struct FinanceSyncCoordinatorTests {
         )
         context.insert(tx)
 
-        // Apply
-        FinanceSyncCoordinator.applyBalanceChange(for: tx, in: context)
+        FinanceLedger.applyBalanceChange(for: tx, in: context)
         #expect(account.balance == 750_000)
 
-        // Reverse
-        FinanceSyncCoordinator.reverseBalanceChange(for: tx, in: context)
+        FinanceLedger.reverseBalanceChange(for: tx, in: context)
         #expect(account.balance == 1_000_000)
     }
 
@@ -144,12 +140,10 @@ struct FinanceSyncCoordinatorTests {
         )
         context.insert(tx)
 
-        // Apply
-        FinanceSyncCoordinator.applyBalanceChange(for: tx, in: context)
+        FinanceLedger.applyBalanceChange(for: tx, in: context)
         #expect(account.balance == 800_000)
 
-        // Reverse
-        FinanceSyncCoordinator.reverseBalanceChange(for: tx, in: context)
+        FinanceLedger.reverseBalanceChange(for: tx, in: context)
         #expect(account.balance == 500_000)
     }
 
@@ -171,13 +165,11 @@ struct FinanceSyncCoordinatorTests {
         )
         context.insert(tx)
 
-        // Apply
-        FinanceSyncCoordinator.applyBalanceChange(for: tx, in: context)
+        FinanceLedger.applyBalanceChange(for: tx, in: context)
         #expect(source.balance == 200_000)
         #expect(destination.balance == 800_000)
 
-        // Reverse
-        FinanceSyncCoordinator.reverseBalanceChange(for: tx, in: context)
+        FinanceLedger.reverseBalanceChange(for: tx, in: context)
         #expect(source.balance == 300_000)
         #expect(destination.balance == 700_000)
     }
@@ -199,9 +191,8 @@ struct FinanceSyncCoordinatorTests {
         context.insert(tx)
         try context.save()
 
-        // Delete account
         context.delete(account)
-        FinanceSyncCoordinator.saveAndSync(context)
+        FinanceSyncEngine.shared.commitAndSync(context)
 
         let remainingTxs = try context.fetch(FetchDescriptor<FinanceTransaction>())
         #expect(remainingTxs.count == 1)
@@ -225,8 +216,7 @@ struct FinanceSyncCoordinatorTests {
         context.insert(pref)
         try context.save()
 
-        // Execute reset
-        FinanceSyncCoordinator.resetAllData(in: context)
+        FinanceLedger(modelContext: context).resetAllData()
 
         let remainingTxs = try context.fetch(FetchDescriptor<FinanceTransaction>())
         let remainingBills = try context.fetch(FetchDescriptor<FinanceBill>())
@@ -247,13 +237,12 @@ struct FinanceSyncCoordinatorTests {
         let container = try makeContainer()
         let context = container.mainContext
 
-        let account = FinanceSyncCoordinator.createAccount(
+        let account = FinanceLedger(modelContext: context).createAccount(
             name: "BCA Checking",
             kind: "Bank",
             initialBalance: 5_000_000,
             colorName: "blue",
-            workspaceId: nil,
-            in: context
+            workspaceId: nil
         )
 
         #expect(account.balance == 5_000_000)
@@ -272,13 +261,12 @@ struct FinanceSyncCoordinatorTests {
         let container = try makeContainer()
         let context = container.mainContext
 
-        let account = FinanceSyncCoordinator.createAccount(
+        let account = FinanceLedger(modelContext: context).createAccount(
             name: "Empty Wallet",
             kind: "Cash",
             initialBalance: 0,
             colorName: "gray",
-            workspaceId: nil,
-            in: context
+            workspaceId: nil
         )
 
         #expect(account.balance == 0)
@@ -295,11 +283,10 @@ struct FinanceSyncCoordinatorTests {
         context.insert(account)
         try context.save()
 
-        FinanceSyncCoordinator.adjustAccountBalance(
+        FinanceLedger(modelContext: context).adjustAccountBalance(
             account: account,
             newBalance: 1_500_000,
-            workspaceId: nil,
-            in: context
+            workspaceId: nil
         )
 
         #expect(account.balance == 1_500_000)
@@ -313,8 +300,7 @@ struct FinanceSyncCoordinatorTests {
         #expect(adjTx.accountName == "Savings")
         #expect(adjTx.categoryName == "")
 
-        // Verify reversing the adjustment reverts the balance
-        FinanceSyncCoordinator.reverseBalanceChange(for: adjTx, in: context)
+        FinanceLedger.reverseBalanceChange(for: adjTx, in: context)
         #expect(account.balance == 1_000_000)
     }
 
@@ -326,11 +312,10 @@ struct FinanceSyncCoordinatorTests {
         context.insert(account)
         try context.save()
 
-        FinanceSyncCoordinator.adjustAccountBalance(
+        FinanceLedger(modelContext: context).adjustAccountBalance(
             account: account,
             newBalance: 800_000,
-            workspaceId: nil,
-            in: context
+            workspaceId: nil
         )
 
         #expect(account.balance == 800_000)
@@ -344,8 +329,7 @@ struct FinanceSyncCoordinatorTests {
         #expect(adjTx.accountName == "Savings")
         #expect(adjTx.categoryName == "")
 
-        // Verify reversing the adjustment reverts the balance
-        FinanceSyncCoordinator.reverseBalanceChange(for: adjTx, in: context)
+        FinanceLedger.reverseBalanceChange(for: adjTx, in: context)
         #expect(account.balance == 1_000_000)
     }
 
@@ -357,11 +341,10 @@ struct FinanceSyncCoordinatorTests {
         context.insert(account)
         try context.save()
 
-        FinanceSyncCoordinator.adjustAccountBalance(
+        FinanceLedger(modelContext: context).adjustAccountBalance(
             account: account,
             newBalance: 1_000_000,
-            workspaceId: nil,
-            in: context
+            workspaceId: nil
         )
 
         #expect(account.balance == 1_000_000)

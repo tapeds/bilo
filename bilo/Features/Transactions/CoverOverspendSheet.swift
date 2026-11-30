@@ -89,20 +89,16 @@ struct CoverOverspendSheet: View {
 
                 ScrollView(showsIndicators: false) {
                     VStack(alignment: .leading, spacing: 18) {
-                        // Header Alert
                         headerAlert
 
-                        // Summary Status Card
                         summaryCard
 
                         if surplusCategories.isEmpty {
                             emptySurplusCard
                         } else {
-                            // Multiple Categories Allocation Section
                             categoriesAllocationSection
                         }
 
-                        // Bottom Actions
                         actionButtons
                     }
                     .padding(.horizontal, 20)
@@ -144,8 +140,6 @@ struct CoverOverspendSheet: View {
         .presentationBackground(Palette.paper)
     }
 
-    // MARK: - Header Alert
-
     private var headerAlert: some View {
         HStack(spacing: 12) {
             ZStack {
@@ -167,8 +161,6 @@ struct CoverOverspendSheet: View {
             }
         }
     }
-
-    // MARK: - Summary Status Card
 
     private var summaryCard: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -224,8 +216,6 @@ struct CoverOverspendSheet: View {
         .biloCard(cornerRadius: 16)
     }
 
-    // MARK: - Categories Allocation Section
-
     private var categoriesAllocationSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -280,7 +270,6 @@ struct CoverOverspendSheet: View {
 
                 Spacer()
 
-                // Quick Max / Clear Toggle
                 Button {
                     withAnimation(.biloSelection) {
                         if isContributing {
@@ -376,8 +365,6 @@ struct CoverOverspendSheet: View {
         .biloCard(cornerRadius: 14)
     }
 
-    // MARK: - Empty Surplus Card
-
     private var emptySurplusCard: some View {
         VStack(spacing: 10) {
             Image(systemName: "tray")
@@ -396,8 +383,6 @@ struct CoverOverspendSheet: View {
         .padding(.horizontal, 16)
         .biloCard(cornerRadius: 16)
     }
-
-    // MARK: - Action Buttons
 
     private var actionButtons: some View {
         VStack(spacing: 10) {
@@ -448,8 +433,6 @@ struct CoverOverspendSheet: View {
             }
         }
     }
-
-    // MARK: - Initial Auto-Allocation
 
     private func setupInitialAllocations() {
         var needed = deficitAmount

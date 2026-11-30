@@ -2,7 +2,7 @@ import Foundation
 
 struct ParsedNotificationExpense: Equatable, Sendable {
     let amount: Double
-    let type: String // "Expense" or "Income"
+    let type: String
     let merchantName: String
     let detectedAccountHint: String?
 
@@ -119,14 +119,12 @@ enum NotificationTransactionParser {
 
         let lowercased = normalized.lowercased()
 
-        // 1. Reject non-transaction notifications (OTP, verification, promos)
         for keyword in rejectionKeywords {
             if containsKeyword(keyword, in: lowercased) {
                 return nil
             }
         }
 
-        // 2. Require at least one transaction keyword (either income or expense)
         let isIncome = incomeKeywords.contains { keyword in
             containsKeyword(keyword, in: lowercased)
         }
@@ -139,12 +137,10 @@ enum NotificationTransactionParser {
             ? "Income"
             : "Expense"
 
-        // 3. Extract a valid currency amount (> 0)
         guard let amount = extractAmount(from: normalized), amount > 0 else {
             return nil
         }
 
-        // 4. Determine title / merchant from whatever comes after at / from / to / di / ke / dari
         let finalMerchant: String
         if let override = titleOverride?.trimmingCharacters(in: .whitespacesAndNewlines), !override.isEmpty {
             finalMerchant = override
@@ -173,13 +169,11 @@ enum NotificationTransactionParser {
     }
 
     static func extractAmount(from text: String) -> Double? {
-        // Pattern 1: Currency prefix followed by number (e.g. IDR 33,000.00, Rp 45.000, Rp45.000,00, $12.50, USD 25)
         if let match = firstRegexCapture(regex: prefixAmountRegex, in: text, group: 1),
            let value = parseNumericAmount(match), value > 0 {
             return value
         }
 
-        // Pattern 2: Number followed by currency code (e.g. 45.000 IDR, 25.50 USD)
         if let match = firstRegexCapture(regex: suffixAmountRegex, in: text, group: 1),
            let value = parseNumericAmount(match), value > 0 {
             return value
@@ -203,11 +197,9 @@ enum NotificationTransactionParser {
             let lastDot = cleaned.lastIndex(of: ".")!
             let lastComma = cleaned.lastIndex(of: ",")!
             if lastComma > lastDot {
-                // Indonesian/European format: 1.250.000,50
                 cleaned = cleaned.replacingOccurrences(of: ".", with: "")
                 cleaned = cleaned.replacingOccurrences(of: ",", with: ".")
             } else {
-                // US / myBCA format: 33,000.00 or 1,250,000.50
                 cleaned = cleaned.replacingOccurrences(of: ",", with: "")
             }
         } else if dots > 1 {
@@ -244,7 +236,6 @@ enum NotificationTransactionParser {
     private static func cleanMerchantCandidate(_ candidate: String) -> String? {
         var result = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // Strip trailing stop phrases (e.g. "Kopi Kenangan berhasil", "Miscellaneous category", "Starbucks pada 07/11")
         for stopRegex in stopRegexes {
             let nsRange = NSRange(result.startIndex..<result.endIndex, in: result)
             if let match = stopRegex.firstMatch(in: result, range: nsRange),

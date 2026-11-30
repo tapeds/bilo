@@ -1,8 +1,3 @@
-//
-//  MainTabView.swift
-//  bilo
-//
-
 import SwiftUI
 import SwiftData
 
@@ -49,10 +44,7 @@ struct MainTabView: View {
     }
 
     private var workspaceTransactions: [FinanceTransaction] { transactions.scoped(to: activeWorkspace) }
-    private var workspaceCategories: [FinanceCategory] { categories.scoped(to: activeWorkspace) }
     private var workspaceAccounts: [FinanceAccount] { accounts.scoped(to: activeWorkspace) }
-    private var workspaceBills: [FinanceBill] { bills.scoped(to: activeWorkspace) }
-    private var workspaceSplits: [FinanceExpenseSplit] { expenseSplits.scoped(to: activeWorkspace) }
 
     var body: some View {
         mainInterface
@@ -362,7 +354,7 @@ struct MainTabView: View {
             }
         }()
 
-        let wsSplits = workspaceSplits
+        let wsSplits = snapshot.splits
         let totalOwedToMe = wsSplits.reduce(0.0) { $0 + $1.totalOwedToMe }.roundedInt
         let unsettledSplitsCount = wsSplits.filter { !$0.isFullySettled }.count
         let splitPersonSummaries = ExpenseSplitService.personSummaries(from: wsSplits)

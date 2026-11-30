@@ -1,10 +1,3 @@
-//
-//  BiloApp.swift
-//  bilo
-//
-//  Created by Farrell Matthew Lim on 06/11/26.
-//
-
 import SwiftUI
 import SwiftData
 import UIKit
@@ -44,7 +37,6 @@ struct BiloApp: App {
         .modelContainer(sharedModelContainer)
     }
 
-    /// Applies the Cabin typeface to native navigation bar titles and bar buttons.
     private static func applyCabinAppearance() {
         let appearance = UINavigationBarAppearance()
         appearance.configureWithDefaultBackground()

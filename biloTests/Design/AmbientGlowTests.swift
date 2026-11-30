@@ -12,7 +12,6 @@ struct AmbientGlowTests {
         let bills = Palette.ambientColors(for: .bills, colorName: "mint", workspaceId: workspaceId)
         let accounts = Palette.ambientColors(for: .accounts, colorName: "mint", workspaceId: workspaceId)
 
-        // All 4 tabs should have distinct primary colors
         #expect(overview.primary != activity.primary)
         #expect(overview.primary != bills.primary)
         #expect(overview.primary != accounts.primary)
@@ -20,7 +19,6 @@ struct AmbientGlowTests {
         #expect(activity.primary != accounts.primary)
         #expect(bills.primary != accounts.primary)
 
-        // Within each tab, primary and secondary orbs should be distinct
         #expect(overview.primary != overview.secondary)
         #expect(activity.primary != activity.secondary)
         #expect(bills.primary != bills.secondary)

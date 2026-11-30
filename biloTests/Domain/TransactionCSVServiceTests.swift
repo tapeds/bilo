@@ -128,16 +128,15 @@ struct TransactionCSVServiceTests {
 
         let exportedCSV = TransactionCSVService.exportCSV(from: sourceContext)
 
-        // Import into a brand new container
         let destContainer = try makeContainer()
         let destContext = destContainer.mainContext
 
         let firstImport = TransactionCSVService.importCSV(exportedCSV, into: destContext)
         #expect(firstImport.importedCount == 4)
         #expect(firstImport.skippedCount == 0)
-        #expect(firstImport.createdWorkspacesCount == 1) // "Trip" created, "Default" ensured
-        #expect(firstImport.createdAccountsCount == 3) // BCA, Wallet, Suica
-        #expect(firstImport.createdCategoriesCount == 2) // Daily Needs, Transit
+        #expect(firstImport.createdWorkspacesCount == 1)
+        #expect(firstImport.createdAccountsCount == 3)
+        #expect(firstImport.createdCategoriesCount == 2)
 
         let destWorkspaces = try destContext.fetch(FetchDescriptor<FinanceWorkspace>())
         let destDefaultWs = try #require(destWorkspaces.first(where: { $0.isDefault }))
@@ -148,14 +147,10 @@ struct TransactionCSVServiceTests {
         let wallet = try #require(destAccounts.first(where: { $0.name == "Wallet" && $0.workspaceId == destDefaultWs.id }))
         let suica = try #require(destAccounts.first(where: { $0.name == "Suica" && $0.workspaceId == destTripWs.id }))
 
-        // BCA: +10,000,000 - 500,000 - 1,000,000 = 8,500,000
         #expect(bca.balance == 8_500_000)
-        // Wallet: +1,000,000
         #expect(wallet.balance == 1_000_000)
-        // Suica: -3,000
         #expect(suica.balance == -3_000)
 
-        // Re-importing the exact same CSV should skip all 4 duplicates and leave balances unchanged
         let secondImport = TransactionCSVService.importCSV(exportedCSV, into: destContext)
         #expect(secondImport.importedCount == 0)
         #expect(secondImport.skippedCount == 4)

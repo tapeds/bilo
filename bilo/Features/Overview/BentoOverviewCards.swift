@@ -17,8 +17,6 @@ private func formatCompact(_ amount: Int, code: String) -> String {
     MoneyFormatter.formatCompactCurrency(amount, code: code)
 }
 
-// MARK: - Safe To Spend Compact Tile
-
 struct CategorySafeToSpendItem: Identifiable, Equatable {
     let id: String
     let name: String
@@ -225,8 +223,6 @@ struct SafeToSpendBentoCard: View {
     }
 }
 
-// MARK: - Upcoming Bills Compact Tile
-
 struct UpcomingBillsBentoCard: View {
     let totalDue: Int
     let billCount: Int
@@ -316,8 +312,6 @@ struct UpcomingBillsBentoCard: View {
         .biloCard(cornerRadius: 18)
     }
 }
-
-// MARK: - Cash Flow Compact Tile
 
 struct CashFlowBentoCard: View {
     let netAmount: Int
@@ -428,7 +422,6 @@ private struct CashFlowRatioBar: View {
                 let redWidth = max(availableWidth - greenWidth, 0)
 
                 HStack(spacing: spacing) {
-                    // Inflow segment (green)
                     Capsule()
                         .fill(
                             LinearGradient(
@@ -439,7 +432,6 @@ private struct CashFlowRatioBar: View {
                         )
                         .frame(width: greenWidth)
 
-                    // Outflow segment (coral)
                     Capsule()
                         .fill(
                             LinearGradient(
@@ -458,8 +450,6 @@ private struct CashFlowRatioBar: View {
         .animation(.biloData, value: hasExpenses)
     }
 }
-
-// MARK: - Net Worth Compact Tile
 
 struct NetWorthBentoCard: View {
     let totalAssets: Int
@@ -553,7 +543,6 @@ private struct SparklineWave: View {
                         .position(lastPoint)
                 }
             } else {
-                // Flat or zero baseline
                 Path { path in
                     path.move(to: CGPoint(x: 0, y: h * 0.55))
                     path.addLine(to: CGPoint(x: max(w - 2, 0), y: h * 0.55))
@@ -597,8 +586,6 @@ private struct SparklineWave: View {
         }
     }
 }
-
-// MARK: - Top Categories Wide Card
 
 struct TopCategoriesBentoCard: View {
     let items: [TopCategoryItem]

@@ -64,14 +64,10 @@ struct FinanceMonthCycleTests {
     @Test func previousWeekdayRuleShiftsSaturdayAndSundayToFriday() {
         let rule = CycleRule(startDay: 28, weekendRule: .previousWeekday)
 
-        // 2026-11-28 is Saturday -> shifts to Friday 2026-11-27
         #expect(FinanceMonthCycle.startDate(for: CycleMonth(year: 2026, month: 11), rule: rule, calendar: calendar) == date(2026, 11, 27))
-        // 2026-06-28 is Sunday -> shifts to Friday 2026-06-26
         #expect(FinanceMonthCycle.startDate(for: CycleMonth(year: 2026, month: 6), rule: rule, calendar: calendar) == date(2026, 6, 26))
-        // 2026-12-28 is Monday -> stays 2026-12-28
         #expect(FinanceMonthCycle.startDate(for: CycleMonth(year: 2026, month: 12), rule: rule, calendar: calendar) == date(2026, 12, 28))
 
-        // Containing date checks around Nov 27
         #expect(FinanceMonthCycle.start(containing: date(2026, 11, 26), rule: rule, calendar: calendar) == date(2026, 10, 28))
         #expect(FinanceMonthCycle.start(containing: date(2026, 11, 27), rule: rule, calendar: calendar) == date(2026, 11, 27))
         #expect(FinanceMonthCycle.end(after: date(2026, 10, 28), rule: rule, calendar: calendar) == date(2026, 11, 26))
@@ -81,16 +77,13 @@ struct FinanceMonthCycleTests {
     @Test func nextWeekdayRuleShiftsWeekendToMonday() {
         let rule = CycleRule(startDay: 28, weekendRule: .nextWeekday)
 
-        // 2026-11-28 is Saturday -> shifts to Monday 2026-11-30
         #expect(FinanceMonthCycle.startDate(for: CycleMonth(year: 2026, month: 11), rule: rule, calendar: calendar) == date(2026, 11, 30))
-        // 2026-06-28 is Sunday -> shifts to Monday 2026-06-29
         #expect(FinanceMonthCycle.startDate(for: CycleMonth(year: 2026, month: 6), rule: rule, calendar: calendar) == date(2026, 6, 29))
     }
 
     @Test func weekendShiftCrossingMonthBoundaryResolvesCleanly() {
         let rule = CycleRule(startDay: 1, weekendRule: .previousWeekday)
 
-        // 2026-11-01 is Sunday -> shifts to Friday 2026-10-30
         let novStart = FinanceMonthCycle.startDate(for: CycleMonth(year: 2026, month: 11), rule: rule, calendar: calendar)
         #expect(novStart == date(2026, 10, 30))
 
@@ -102,7 +95,6 @@ struct FinanceMonthCycleTests {
 
     @Test func perMonthOverrideAdjustsAdjacentCyclesWithoutGaps() {
         var rule = CycleRule(startDay: 28, weekendRule: .previousWeekday)
-        // Override Dec 2026 payroll to Dec 23 (e.g. holiday early pay)
         rule.overrides["2026-12"] = "2026-12-23"
 
         let novStart = FinanceMonthCycle.startDate(for: CycleMonth(year: 2026, month: 11), rule: rule, calendar: calendar)
@@ -110,12 +102,10 @@ struct FinanceMonthCycleTests {
         #expect(novStart == date(2026, 11, 27))
         #expect(decStart == date(2026, 12, 23))
 
-        // Nov cycle ends Dec 22, Dec cycle starts Dec 23
         #expect(FinanceMonthCycle.end(after: novStart, rule: rule, calendar: calendar) == date(2026, 12, 22))
         #expect(FinanceMonthCycle.start(containing: date(2026, 12, 22), rule: rule, calendar: calendar) == date(2026, 11, 27))
         #expect(FinanceMonthCycle.start(containing: date(2026, 12, 23), rule: rule, calendar: calendar) == date(2026, 12, 23))
 
-        // Override bounds for Dec 2026 should be strictly between Nov 27 and Jan 28
         let bounds = FinanceMonthCycle.overrideBounds(for: CycleMonth(year: 2026, month: 12), rule: rule, calendar: calendar)
         #expect(bounds.lowerBound == date(2026, 11, 28))
         #expect(bounds.upperBound == date(2027, 1, 27))
@@ -141,7 +131,6 @@ struct FinanceMonthCycleTests {
             amount: 100_000,
             cycleStartDate: date(2026, 11, 28)
         )
-        // Cycle start shifted to Nov 27, ends Dec 28
         let net = WorkspaceSnapshot.netShiftAdjustment(
             for: "Food",
             shifts: [shift],
@@ -153,7 +142,6 @@ struct FinanceMonthCycleTests {
     }
 
     @Test func widgetSnapshotRollsOverRespectingWeekendRuleAndOverrides() {
-        // Snapshot taken Nov 26, 2026; cycle starts Nov 27 due to previousWeekday rule on day 28
         let snapshot = TodayWidgetSnapshot(
             spentToday: 50_000,
             safePerDay: 100_000,
@@ -166,7 +154,6 @@ struct FinanceMonthCycleTests {
             cycleOverrides: ["2026-12": "2026-12-23"]
         )
 
-        // On Nov 27, a brand new cycle (Nov 27 – Dec 22 = 26 days) has started!
         let resolved = snapshot.resolved(for: date(2026, 11, 27), calendar: calendar)
         #expect(resolved.cycleExpenses == 0)
         #expect(resolved.safePerDay == Double(3_100_000 / 26))

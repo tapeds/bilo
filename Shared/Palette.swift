@@ -2,10 +2,7 @@ import SwiftUI
 import UIKit
 import CoreText
 
-// MARK: - Cabin Typeface (Impallari Type, Rodrigo Fuenzalida — SIL OFL)
-
 enum CabinFont {
-    /// Registers the bundled variable font once per process (app and widget each have their own copy).
     private static let registration: Void = {
         guard let url = Bundle.main.url(forResource: "Cabin", withExtension: "ttf") else { return }
         CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
@@ -84,21 +81,19 @@ enum Palette {
             baseHue = anchorHue(for: "mint")
         }
 
-        // 90° Quadrant Spacing across the 4 tabs
         let tabStep: Double
         switch tab {
         case .overview:
-            tabStep = 0.0     // 0° (Base)
+            tabStep = 0.0
         case .activity:
-            tabStep = 0.25    // +90°
+            tabStep = 0.25
         case .bills:
-            tabStep = 0.50    // +180°
+            tabStep = 0.50
         case .accounts:
-            tabStep = 0.75    // +270°
+            tabStep = 0.75
         }
 
         let primaryHue = wrapHue(baseHue + tabStep)
-        // Secondary orb shifted by ~29° (0.08) for a lush analogous dual-tone
         let secondaryHue = wrapHue(primaryHue + 0.08)
 
         let isGrey = (colorName?.lowercased() == "grey" || colorName?.lowercased() == "slate")
@@ -117,29 +112,29 @@ enum Palette {
         guard let name = colorName?.lowercased() else { return 0.458 }
         switch name {
         case "coral":
-            return 0.033 // ~12°
+            return 0.033
         case "orange":
-            return 0.069 // ~25°
+            return 0.069
         case "amber":
-            return 0.106 // ~38°
+            return 0.106
         case "lime":
-            return 0.236 // ~85°
+            return 0.236
         case "mint":
-            return 0.458 // ~165°
+            return 0.458
         case "teal":
-            return 0.489 // ~176°
+            return 0.489
         case "sky":
-            return 0.550 // ~198°
+            return 0.550
         case "blue":
-            return 0.597 // ~215°
+            return 0.597
         case "indigo":
-            return 0.661 // ~238°
+            return 0.661
         case "violet", "lavender":
-            return 0.744 // ~268°
+            return 0.744
         case "rose":
-            return 0.931 // ~335°
+            return 0.931
         case "grey", "slate":
-            return 0.580 // ~209°
+            return 0.580
         default:
             return 0.458
         }
@@ -150,7 +145,7 @@ enum Palette {
         let u = uuid.uuid
         let hash = (UInt32(u.0) << 24) | (UInt32(u.1) << 16) | (UInt32(u.2) << 8) | UInt32(u.3)
         let normalized = Double(hash % 1000) / 1000.0
-        return (normalized - 0.5) * 0.10 // ±0.05 (approx ±18°)
+        return (normalized - 0.5) * 0.10
     }
 
     private static func pureUuidHue(from uuid: UUID) -> Double {
@@ -196,8 +191,6 @@ enum Palette {
     }
 }
 
-// MARK: - Reusable Card Modifier
-
 struct BiloCardModifier: ViewModifier {
     var cornerRadius: CGFloat = 18
     var strokeOpacity: Double = 0.16
@@ -233,8 +226,6 @@ extension View {
     }
 }
 
-// MARK: - Reusable Spring Button Style
-
 struct BiloSpringButtonStyle: ButtonStyle {
     var pressedScale: CGFloat = 0.97
 
@@ -250,16 +241,10 @@ extension ButtonStyle where Self == BiloSpringButtonStyle {
     static func biloSpring(scale: CGFloat) -> BiloSpringButtonStyle { BiloSpringButtonStyle(pressedScale: scale) }
 }
 
-// MARK: - Shared Motion Curves
-
 extension Animation {
-    /// Clean, non-bouncy transition for tab switches and screen-level state changes.
     static var biloTab: Animation { .snappy(duration: 0.25, extraBounce: 0.0) }
-    /// Smooth directional step transition (e.g. Keypad <-> Details).
     static var biloStep: Animation { .snappy(duration: 0.28, extraBounce: 0.0) }
-    /// Crisp transition for segmented controls, filter pills, and picker selections.
     static var biloSelection: Animation { .snappy(duration: 0.22, extraBounce: 0.0) }
-    /// Smooth settle for numeric rollovers, progress bars, and list additions/removals.
     static var biloData: Animation { .snappy(duration: 0.26, extraBounce: 0.0) }
 }
 

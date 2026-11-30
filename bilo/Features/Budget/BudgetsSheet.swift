@@ -88,10 +88,8 @@ struct BudgetsSheet: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: 20) {
-                    // Cycle Summary Card
                     cycleSummaryCard
 
-                    // Unified Categories List
                     categoriesSection
                 }
                 .padding(16)

@@ -6,7 +6,6 @@ struct CategoryStyleTests {
     @Test func colorPaletteContainsTwelveColorsWithoutWhite() {
         #expect(CategoryStyle.colors.count == 12)
 
-        // Ensure no color option is pure white / Palette.system
         for option in CategoryStyle.colors {
             #expect(option.color != Palette.system, "Color \(option.name) should not be white")
             #expect(!option.name.isEmpty)
@@ -30,17 +29,14 @@ struct CategoryStyleTests {
         #expect(CategoryStyle.color(named: nil, categoryName: "Bills & utilities") == Palette.lime)
         #expect(CategoryStyle.color(named: nil, categoryName: "Subscriptions") == Palette.muted)
 
-        // Transport should resolve to Blue, not white
         let transportColor = CategoryStyle.color(named: nil, categoryName: "Transport")
         #expect(transportColor != Palette.system)
 
-        // Default / Unknown category should resolve to Grey, not white
         let defaultColor = CategoryStyle.color(named: nil, categoryName: "Uncategorized")
         #expect(defaultColor != Palette.system)
     }
 
     @Test func legacyColorNamesResolveGracefully() {
-        // "slate" was renamed to "grey", test that "slate" still resolves to a valid color
         let slateColor = CategoryStyle.color(named: "slate")
         #expect(slateColor != Palette.system)
     }

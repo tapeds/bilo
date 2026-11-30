@@ -97,8 +97,6 @@ enum TransactionCSVService {
         "bilo-transactions-\(exportFilenameFormatter.string(from: date)).csv"
     }
 
-    // MARK: - Export
-
     static func exportCSV(from context: ModelContext) -> String {
         let defaultWs = WorkspaceManager.ensureDefaultWorkspace(in: context)
         let workspaces = (try? context.fetch(FetchDescriptor<FinanceWorkspace>())) ?? [defaultWs]
@@ -115,7 +113,7 @@ enum TransactionCSVService {
         for tx in transactions {
             let dateString = isoStandardFormatter.string(from: tx.date)
             let amountString = formatAmount(tx.amount)
-            let toAccount = FinanceSyncCoordinator.targetAccountName(for: tx) ?? ""
+            let toAccount = FinanceLedger.targetAccountName(for: tx) ?? ""
             let workspaceName: String
             if let wid = tx.workspaceId, let ws = workspaceById[wid] {
                 workspaceName = ws.name
@@ -140,8 +138,6 @@ enum TransactionCSVService {
 
         return rows.joined(separator: "\n")
     }
-
-    // MARK: - Import
 
     @discardableResult
     static func importCSV(_ csvText: String, into context: ModelContext) -> CSVImportSummary {
@@ -194,7 +190,6 @@ enum TransactionCSVService {
                 continue
             }
 
-            // 1. Resolve or create workspace
             let targetWorkspace: FinanceWorkspace
             if rawWorkspace.isEmpty || rawWorkspace.caseInsensitiveCompare(defaultWorkspace.name) == .orderedSame {
                 targetWorkspace = defaultWorkspace
@@ -211,7 +206,6 @@ enum TransactionCSVService {
                 summary.createdWorkspacesCount += 1
             }
 
-            // 2. Normalize account, target account, category, and title
             let accountName = rawAccount.isEmpty ? "Cash" : rawAccount
             let resolvedTitle: String
             let resolvedCategory: String
@@ -239,7 +233,6 @@ enum TransactionCSVService {
                 resolvedTitle = rawTitle.isEmpty ? resolvedCategory : rawTitle
             }
 
-            // 3. Check for duplicates within the resolved workspace
             let isDuplicate = existingTransactions.contains { existing in
                 let sameWorkspace = targetWorkspace.matches(workspaceId: existing.workspaceId)
                 let sameTitle = existing.title == resolvedTitle
@@ -255,7 +248,6 @@ enum TransactionCSVService {
                 continue
             }
 
-            // 4. Auto-create missing accounts in targetWorkspace
             func ensureAccountExists(named name: String) {
                 guard !name.isEmpty,
                       !accounts.contains(where: { targetWorkspace.matches(workspaceId: $0.workspaceId) && $0.name == name }) else { return }
@@ -276,7 +268,6 @@ enum TransactionCSVService {
                 ensureAccountExists(named: resolvedToAccount)
             }
 
-            // 5. Auto-create missing expense category in targetWorkspace
             if normalizedType == "Expense", !resolvedCategory.isEmpty {
                 let categoryExists = categories.contains { cat in
                     targetWorkspace.matches(workspaceId: cat.workspaceId) && cat.name == resolvedCategory
@@ -296,7 +287,6 @@ enum TransactionCSVService {
                 }
             }
 
-            // 6. Insert transaction and apply balance change
             let isRecurring = parseBool(rawRecurring) && normalizedType != "Transfer"
 
             let newTx = FinanceTransaction(
@@ -312,18 +302,16 @@ enum TransactionCSVService {
             context.insert(newTx)
             existingTransactions.append(newTx)
 
-            FinanceSyncCoordinator.applyBalanceChange(for: newTx, accounts: accounts, in: context)
+            FinanceLedger.applyBalanceChange(for: newTx, accounts: accounts, in: context)
             summary.importedCount += 1
         }
 
         if summary.importedCount > 0 || summary.createdWorkspacesCount > 0 || summary.createdAccountsCount > 0 || summary.createdCategoriesCount > 0 {
-            FinanceSyncCoordinator.saveAndSync(context)
+            FinanceSyncEngine.shared.commitAndSync(context)
         }
 
         return summary
     }
-
-    // MARK: - Helpers
 
     static func escapeCSVField(_ field: String) -> String {
         if field.contains(",") || field.contains("\"") || field.contains("\n") || field.contains("\r") {

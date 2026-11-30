@@ -122,7 +122,7 @@ struct BillsView: View {
             timeline(upcoming, creditObligations: upcomingCredit)
         }
         .onAppear {
-            BillSyncService.syncDueBills(modelContext: modelContext)
+            FinanceLedger(modelContext: modelContext).syncDueBills()
         }
         .sheet(item: $editingBill) { bill in
             BillEditorSheet(bill: bill)

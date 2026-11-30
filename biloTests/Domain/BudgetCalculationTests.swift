@@ -23,16 +23,13 @@ struct BudgetCalculationTests {
         let cycleLength = 30
         let elapsedDays = 10
 
-        // Expected spend on day 10 is 1/3 of budget = 1,000,000
         let expectedSpend = budgetLimit * elapsedDays / cycleLength
         #expect(expectedSpend == 1_000_000)
 
-        // If spent 1,500,000, overPace is 500,000
         let spentAhead = 1_500_000
         let overPaceAhead = max(spentAhead - expectedSpend, 0)
         #expect(overPaceAhead == 500_000)
 
-        // If spent 800,000, overPace is 0
         let spentBehind = 800_000
         let overPaceBehind = max(spentBehind - expectedSpend, 0)
         #expect(overPaceBehind == 0)
@@ -45,11 +42,9 @@ struct BudgetCalculationTests {
         let daysFraction = min(max(Double(daysRemaining) / Double(cycleLength), 0.0), 1.0)
         #expect(abs(daysFraction - (20.0 / 30.0)) < 0.001)
 
-        // Boundary: 0 days remaining
         let zeroFraction = min(max(Double(0) / Double(cycleLength), 0.0), 1.0)
         #expect(zeroFraction == 0.0)
 
-        // Boundary: 30 days remaining (start of cycle)
         let fullFraction = min(max(Double(30) / Double(cycleLength), 0.0), 1.0)
         #expect(fullFraction == 1.0)
     }
@@ -69,7 +64,6 @@ struct BudgetCalculationTests {
         #expect(!overPaceHeadroom)
         #expect(abs(lowSafePerDay - dailyAverage) == 20_000)
 
-        // Zero budget and equal pace cases
         let zeroBudget = 0
         let isZeroBudgetNeutral = (zeroBudget == 0)
         #expect(isZeroBudgetNeutral)
@@ -82,7 +76,6 @@ struct BudgetCalculationTests {
     @Test func budgetHealthEvaluatesRealOverspendingWithoutLinearPace() {
         let budgetLimit = 3_000_000
 
-        // 1. Healthy: spent + upcoming bills <= budget, 0 categories over -> Green
         let healthy = BudgetHealth.evaluate(
             spent: 2_000_000,
             upcomingBills: 500_000,
@@ -92,7 +85,6 @@ struct BudgetCalculationTests {
         #expect(healthy == .healthy)
         #expect(healthy.color == Palette.green)
 
-        // Exactly at 100% committed is still within budget
         let exact = BudgetHealth.evaluate(
             spent: 2_500_000,
             upcomingBills: 500_000,
@@ -101,7 +93,6 @@ struct BudgetCalculationTests {
         )
         #expect(exact == .healthy)
 
-        // 2. Category over: total committed <= budget, but 1+ categories exceeded 100% -> Yellow
         let categoryOver = BudgetHealth.evaluate(
             spent: 1_500_000,
             upcomingBills: 500_000,
@@ -111,7 +102,6 @@ struct BudgetCalculationTests {
         #expect(categoryOver == .categoryOver)
         #expect(categoryOver.color == Palette.yellow)
 
-        // 3. Over budget: spent + upcoming bills > budget -> Coral
         let overWithBills = BudgetHealth.evaluate(
             spent: 2_600_000,
             upcomingBills: 500_000,
@@ -121,7 +111,6 @@ struct BudgetCalculationTests {
         #expect(overWithBills == .overBudget)
         #expect(overWithBills.color == Palette.coral)
 
-        // 4. Over budget from spent alone -> Coral (takes precedence over categoryOver)
         let overSpent = BudgetHealth.evaluate(
             spent: 3_200_000,
             upcomingBills: 0,
@@ -131,7 +120,6 @@ struct BudgetCalculationTests {
         #expect(overSpent == .overBudget)
         #expect(overSpent.color == Palette.coral)
 
-        // 5. No budget limit set (0) -> Healthy
         let noBudget = BudgetHealth.evaluate(
             spent: 500_000,
             upcomingBills: 200_000,
@@ -154,7 +142,7 @@ struct BudgetCalculationTests {
 
         let dueToday = FinanceBill(title: "Internet", amount: 300_000, dueDate: date(2026, 11, 10), frequency: "Monthly")
         let monthlyInCycle = FinanceBill(title: "Rent", amount: 2_000_000, dueDate: date(2026, 11, 20), frequency: "Monthly")
-        let weeklyInCycle = FinanceBill(title: "Gym", amount: 100_000, dueDate: date(2026, 11, 15), frequency: "Weekly") // Nov 15, 22, 29 = 3 occurrences
+        let weeklyInCycle = FinanceBill(title: "Gym", amount: 100_000, dueDate: date(2026, 11, 15), frequency: "Weekly")
         let nextCycleBill = FinanceBill(title: "Next Month", amount: 500_000, dueDate: date(2026, 12, 1), frequency: "Monthly")
 
         let total = WorkspaceSnapshot.upcomingBillsTotal(
@@ -164,7 +152,6 @@ struct BudgetCalculationTests {
             calendar: calendar
         )
 
-        // 2,000,000 (Rent) + 3 * 100,000 (Gym on Nov 15, 22, 29) = 2,300,000
         #expect(total == 2_300_000)
     }
 
@@ -209,7 +196,6 @@ struct BudgetCalculationTests {
         let day2 = calendar.date(from: DateComponents(year: 2026, month: 11, day: 2))!
         let asOf = calendar.date(from: DateComponents(year: 2026, month: 11, day: 3))!
 
-        // Spent 500k on day 2. Current total assets on day 3 is 1,000k.
         let tx = FinanceTransaction(
             title: "Shopping",
             amount: 500_000,
@@ -227,7 +213,6 @@ struct BudgetCalculationTests {
             calendar: calendar
         )
 
-        // Prior to day 2 expense, balance was 1,500,000
         #expect(history == [1_500_000, 1_000_000, 1_000_000])
         #expect(NetWorthHistoryCalculator.trend(for: history) == .down)
     }
@@ -238,7 +223,6 @@ struct BudgetCalculationTests {
         let day2 = calendar.date(from: DateComponents(year: 2026, month: 11, day: 2))!
         let asOf = calendar.date(from: DateComponents(year: 2026, month: 11, day: 3))!
 
-        // Income 2,000k on day 2. Current total assets on day 3 is 3,000k.
         let tx = FinanceTransaction(
             title: "Salary",
             amount: 2_000_000,
@@ -256,35 +240,27 @@ struct BudgetCalculationTests {
             calendar: calendar
         )
 
-        // Prior to day 2 income, balance was 1,000,000
         #expect(history == [1_000_000, 3_000_000, 3_000_000])
         #expect(NetWorthHistoryCalculator.trend(for: history) == .up)
     }
 
     @Test func cashFlowRatioEdgeCases() {
-        // Helper matching CashFlowRatioBar fraction logic
         func inFraction(income: Int, expenses: Int) -> Double {
             guard income > 0 && expenses > 0 else { return income > 0 ? 1.0 : 0.0 }
             let total = Double(income + expenses)
             return min(max(Double(income) / total, 0.05), 0.95)
         }
 
-        // 1. Zero income, positive expenses -> inFraction is 0.0 (red fills 100%, no green)
         #expect(inFraction(income: 0, expenses: 500_000) == 0.0)
 
-        // 2. Positive income, zero expenses -> inFraction is 1.0 (green fills 100%, no red)
         #expect(inFraction(income: 1_000_000, expenses: 0) == 1.0)
 
-        // 3. Both zero -> inFraction is 0.0 (neutral track displayed)
         #expect(inFraction(income: 0, expenses: 0) == 0.0)
 
-        // 4. Equal income and expenses -> 0.50
         #expect(inFraction(income: 500_000, expenses: 500_000) == 0.50)
 
-        // 5. Very small expenses relative to income -> capped at 0.95
         #expect(inFraction(income: 10_000_000, expenses: 1_000) == 0.95)
 
-        // 6. Very small income relative to expenses -> capped at 0.05
         #expect(inFraction(income: 1_000, expenses: 10_000_000) == 0.05)
     }
 
@@ -298,7 +274,6 @@ struct BudgetCalculationTests {
         let food = FinanceCategory(name: "Food", icon: "fork.knife", budget: 2_000_000)
         let shopping = FinanceCategory(name: "Shopping", icon: "bag.fill", budget: 1_000_000)
 
-        // Shift 300,000 from Shopping to Food in Nov cycle
         let shiftNov = BudgetShift(
             fromCategoryName: "Shopping",
             toCategoryName: "Food",
@@ -307,7 +282,6 @@ struct BudgetCalculationTests {
             cycleStartDate: nov1
         )
 
-        // Shift in Dec cycle should NOT affect Nov cycle
         let shiftDec = BudgetShift(
             fromCategoryName: "Food",
             toCategoryName: "Shopping",
@@ -321,11 +295,8 @@ struct BudgetCalculationTests {
         let foodEffectiveNov = WorkspaceSnapshot.effectiveBudget(for: food, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
         let shoppingEffectiveNov = WorkspaceSnapshot.effectiveBudget(for: shopping, shifts: shifts, cycleStartDate: nov1, calendar: calendar)
 
-        // Food should have 2,000,000 + 300,000 = 2,300,000
         #expect(foodEffectiveNov == 2_300_000)
-        // Shopping should have 1,000,000 - 300,000 = 700,000
         #expect(shoppingEffectiveNov == 700_000)
-        // Combined budget is conserved: 2,300,000 + 700,000 = 3,000,000
         #expect(foodEffectiveNov + shoppingEffectiveNov == food.budget + shopping.budget)
     }
 
@@ -339,7 +310,6 @@ struct BudgetCalculationTests {
         let shopping = FinanceCategory(name: "Shopping", icon: "bag.fill", budget: 1_000_000)
         let entertainment = FinanceCategory(name: "Entertainment", icon: "tv", budget: 800_000)
 
-        // Borrow from both Shopping and Entertainment to cover a large Food deficit
         let shift1 = BudgetShift(fromCategoryName: "Shopping", toCategoryName: "Food", amount: 300_000, date: nov1, cycleStartDate: nov1)
         let shift2 = BudgetShift(fromCategoryName: "Entertainment", toCategoryName: "Food", amount: 200_000, date: nov1, cycleStartDate: nov1)
 

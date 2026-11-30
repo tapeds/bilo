@@ -59,7 +59,6 @@ public struct TodayExpenseWidgetView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Header
             Text("TODAY")
                 .font(.cabin(size: 11, weight: .bold))
                 .foregroundStyle(Palette.muted)
@@ -67,7 +66,6 @@ public struct TodayExpenseWidgetView: View {
 
             Spacer(minLength: 6)
 
-            // Today's Spend + Safe Limit
             HStack(alignment: .firstTextBaseline, spacing: 5) {
                 Text(formattedSpent)
                     .font(.cabin(size: 28, weight: .bold))
@@ -86,7 +84,6 @@ public struct TodayExpenseWidgetView: View {
 
             Spacer(minLength: 10)
 
-            // Progress Bar + Percentage Tag
             HStack(alignment: .center, spacing: 8) {
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
@@ -108,7 +105,6 @@ public struct TodayExpenseWidgetView: View {
                 }
                 .frame(height: 6)
 
-                // Percentage Readout
                 Text(percentageText)
                     .font(.cabin(size: 11, weight: .bold))
                     .foregroundStyle(tint)
@@ -125,16 +121,13 @@ public struct TodayExpenseWidgetView: View {
     @ViewBuilder
     private var widgetCardBackground: some View {
         ZStack {
-            // Translucent dark canvas base (allows subtle wallpaper light through)
             Palette.paper.opacity(0.68)
 
-            // Lighter, soft atmospheric ambient glow
             GeometryReader { proxy in
                 let w = proxy.size.width
                 let h = proxy.size.height
 
                 ZStack {
-                    // Primary soft glow orb (Lighter & more diffused)
                     Circle()
                         .fill(ambientColors.primary)
                         .frame(width: w * 0.95, height: w * 0.95)
@@ -142,7 +135,6 @@ public struct TodayExpenseWidgetView: View {
                         .blur(radius: 42)
                         .opacity(0.22)
 
-                    // Secondary soft glow orb (Lighter & airy)
                     Circle()
                         .fill(ambientColors.secondary)
                         .frame(width: w * 0.88, height: w * 0.88)
@@ -152,10 +144,8 @@ public struct TodayExpenseWidgetView: View {
                 }
             }
 
-            // Light glass wash
             Color.white.opacity(0.03)
 
-            // Lighter diagonal ambient wash
             LinearGradient(
                 colors: [
                     ambientColors.primary.opacity(0.14),
@@ -166,7 +156,6 @@ public struct TodayExpenseWidgetView: View {
                 endPoint: .bottomTrailing
             )
 
-            // Soft top specular light
             LinearGradient(
                 stops: [
                     .init(color: Color.white.opacity(0.10), location: 0.0),
@@ -177,7 +166,6 @@ public struct TodayExpenseWidgetView: View {
                 endPoint: .bottom
             )
 
-            // Translucent glass border
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .strokeBorder(
                     LinearGradient(
@@ -194,8 +182,6 @@ public struct TodayExpenseWidgetView: View {
         }
     }
 }
-
-// MARK: - Widget Background Compatibility Extension
 
 extension View {
     @ViewBuilder

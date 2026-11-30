@@ -1,7 +1,5 @@
 import SwiftUI
 
-// MARK: - Horizontal Category Picker Strip
-
 struct CategoryPickerStrip: View {
     let label: String
     let items: [(name: String, icon: String, color: Color)]
@@ -27,8 +25,6 @@ struct CategoryPickerStrip: View {
         }
     }
 }
-
-// MARK: - Account Picker Menu Card
 
 struct AccountPickerCard: View {
     let label: String
@@ -95,8 +91,6 @@ struct AccountPickerCard: View {
     }
 }
 
-// MARK: - Split Expense Summary Row
-
 struct SplitSummaryRow: View {
     let draft: ExpenseSplitDraft
     let transactionTotal: Double
@@ -153,8 +147,6 @@ struct SplitSummaryRow: View {
     }
 }
 
-// MARK: - Linear Capsule Progress Bar
-
 struct LinearProgressBar: View {
     let progress: Double
     let tint: Color
@@ -180,8 +172,6 @@ struct LinearProgressBar: View {
         .frame(height: height)
     }
 }
-
-// MARK: - Currency Picker Menu
 
 struct CurrencyPickerMenu: View {
     @Binding var selectedCode: String

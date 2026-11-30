@@ -188,7 +188,7 @@ struct SettingsSheet: View {
             }
             .alert("Reset All Data?", isPresented: $showingResetAlert) {
                 Button("Delete Everything", role: .destructive) {
-                    FinanceSyncCoordinator.resetAllData(in: modelContext)
+                    FinanceLedger(modelContext: modelContext).resetAllData()
                     dismiss()
                 }
                 Button("Cancel", role: .cancel) { }
@@ -278,26 +278,23 @@ struct SettingsSheet: View {
     }
 
     private func updateCurrency(_ code: String) {
-        // 1. Update active workspace's currency
         if let active = activeWorkspace {
             active.currencyCode = code
         }
 
-        // 2. Keep default workspace in sync if active workspace is default or not found
         if activeWorkspace?.isDefault == true || activeWorkspace == nil {
             if let defaultWs = workspaces.first(where: { $0.isDefault }) {
                 defaultWs.currencyCode = code
             }
         }
 
-        // 3. Keep preferences in sync
         if let preference = preferences.first {
             preference.currencyCode = code
         } else {
             modelContext.insert(FinancePreferences(cycleStartDay: monthStartDay, currencyCode: code))
         }
 
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceSyncEngine.shared.commitAndSync(modelContext)
     }
 
     private func handleCSVImport(_ result: Result<[URL], Error>) {

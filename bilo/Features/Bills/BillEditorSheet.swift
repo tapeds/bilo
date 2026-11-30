@@ -79,7 +79,6 @@ struct BillEditorSheet: View {
                         selectedName: $selectedCategory
                     )
 
-                    // Title Input
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Bill Title")
                             .font(.cabin(size: 13, weight: .semibold))
@@ -167,7 +166,7 @@ struct BillEditorSheet: View {
         bill.frequency = frequency
         bill.categoryName = selectedCategory
         bill.accountName = selectedAccount.isEmpty ? (scopedAccounts.first?.name ?? "") : selectedAccount
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceSyncEngine.shared.commitAndSync(modelContext)
         dismiss()
     }
 

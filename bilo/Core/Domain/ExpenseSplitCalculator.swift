@@ -353,7 +353,6 @@ enum ExpenseSplitCalculator {
 
 enum ExpenseSplitService {
 
-    /// Creates or updates the `FinanceExpenseSplit` linked to `transaction` and sets `transaction.splitId` & `transaction.personalAmount`.
     @discardableResult
     static func upsertSplit(
         draft: ExpenseSplitDraft,
@@ -368,7 +367,6 @@ enum ExpenseSplitService {
         let result = ExpenseSplitCalculator.calculate(draft: draft, transactionTotal: transaction.amount)
         let existing = fetchSplit(id: transaction.splitId, in: modelContext)
 
-        // Preserve paidAmount for participants matched by id or case-insensitive name
         let existingParticipants = existing?.participants ?? []
         let mergedParticipants: [SplitParticipant] = result.participants.map { p in
             var copy = p
@@ -484,11 +482,10 @@ enum ExpenseSplitService {
             splitId: splitId
         )
         modelContext.insert(reimbursementTx)
-        FinanceSyncCoordinator.applyBalanceChange(for: reimbursementTx, accounts: accounts, in: modelContext)
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceLedger.applyBalanceChange(for: reimbursementTx, accounts: accounts, in: modelContext)
+        FinanceSyncEngine.shared.commitAndSync(modelContext)
     }
 
-    /// Records a full or partial repayment for a single participant on a specific split.
     static func recordRepayment(
         split: FinanceExpenseSplit,
         participantId: UUID,
@@ -520,7 +517,6 @@ enum ExpenseSplitService {
         )
     }
 
-    /// Applies a full or partial repayment from a person across all their unsettled splits (oldest first).
     static func recordPersonRepayment(
         personName: String,
         splits: [FinanceExpenseSplit],

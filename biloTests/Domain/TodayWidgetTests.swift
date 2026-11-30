@@ -113,7 +113,6 @@ struct TodayWidgetTests {
         #expect(loaded.currencyCode == "IDR")
         #expect(loaded.safePerDay > 0)
         #expect(loaded.totalBudget == 4_000_000)
-        // Baseline cycle expenses excludes today's spending (so expenses prior to today = 0)
         #expect(loaded.cycleExpenses == 0)
         #expect(loaded.cycleStartDay == 1)
     }
@@ -122,7 +121,6 @@ struct TodayWidgetTests {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(secondsFromGMT: 0)!
 
-        // Suppose last app sync was on Nov 10, 2026 at 18:30 (20 days remaining in Nov cycle: Nov 10..Nov 30 = 21 days)
         let nov10Evening = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 10, hour: 18, minute: 30)))
         let nov11Midnight = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 11, hour: 0, minute: 0)))
 
@@ -149,14 +147,10 @@ struct TodayWidgetTests {
             calendar: calendar
         )
 
-        // Same day check (Nov 10): today's spend is 150,000, and today's safePerDay is fixed for the day based on prior expenses (0) -> 2,150,000 / 21 = 102,380
         let sameDaySnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Evening, calendar: calendar)
         #expect(sameDaySnapshot.spentToday == 150_000)
         #expect(Int(sameDaySnapshot.safePerDay) == 2_150_000 / 21)
 
-        // Next day at 00:00 (Nov 11) WITHOUT opening the app:
-        // Nov 10 has now passed and rolls forward into cycle expenses.
-        // Remaining budget = 2,150,000 - 150,000 = 2,000,000 across 20 days (Nov 11 to Dec 1) -> 100,000/day
         let nextDaySnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov11Midnight, calendar: calendar)
         #expect(nextDaySnapshot.spentToday == 0)
         #expect(Int(nextDaySnapshot.safePerDay) == 100_000)
@@ -175,7 +169,6 @@ struct TodayWidgetTests {
         ]
         let preferences = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
 
-        // 1. Morning: 0 expenses today
         TodayWidgetDataManager.shared.update(
             transactions: [],
             categories: categories,
@@ -185,9 +178,8 @@ struct TodayWidgetTests {
         )
         let morningSnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Morning, calendar: calendar)
         #expect(morningSnapshot.spentToday == 0)
-        #expect(Int(morningSnapshot.safePerDay) == 2_100_000 / 21) // 100,000 / day
+        #expect(Int(morningSnapshot.safePerDay) == 2_100_000 / 21)
 
-        // 2. Lunch: Log 40,000 today
         let lunchTx = FinanceTransaction(title: "Lunch", amount: 40_000, type: "Expense", accountName: "Cash", categoryName: "Food", date: nov10Lunch)
         TodayWidgetDataManager.shared.update(
             transactions: [lunchTx],
@@ -198,10 +190,8 @@ struct TodayWidgetTests {
         )
         let lunchSnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Lunch, calendar: calendar)
         #expect(lunchSnapshot.spentToday == 40_000)
-        // safePerDay MUST remain locked at 100,000 for today (does NOT drop to 98,095)
         #expect(Int(lunchSnapshot.safePerDay) == 100_000)
 
-        // 3. Dinner: Log another 30,000 today
         let dinnerTx = FinanceTransaction(title: "Dinner", amount: 30_000, type: "Expense", accountName: "Cash", categoryName: "Food", date: nov10Dinner)
         TodayWidgetDataManager.shared.update(
             transactions: [lunchTx, dinnerTx],
@@ -212,7 +202,6 @@ struct TodayWidgetTests {
         )
         let dinnerSnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Dinner, calendar: calendar)
         #expect(dinnerSnapshot.spentToday == 70_000)
-        // safePerDay STILL remains 100,000 for today!
         #expect(Int(dinnerSnapshot.safePerDay) == 100_000)
     }
 
@@ -236,7 +225,6 @@ struct TodayWidgetTests {
         let resolvedForNewCycle = snapshotOnLastDayOfCycle.resolved(for: dec1Midnight, calendar: calendar)
         #expect(resolvedForNewCycle.spentToday == 0)
         #expect(resolvedForNewCycle.cycleExpenses == 0)
-        // Dec has 31 days, and new cycle starts fresh with 0 expenses: 3,100,000 / 31 = 100,000
         #expect(Int(resolvedForNewCycle.safePerDay) == 100_000)
     }
 
@@ -294,12 +282,9 @@ struct TodayWidgetTests {
             calendar: calendar
         )
 
-        // Same day check (Nov 10): spentToday = 100,000
         let sameDaySnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Evening, calendar: calendar)
         #expect(sameDaySnapshot.spentToday == 100_000)
 
-        // Next day at 00:00 (Nov 11) WITHOUT opening the app:
-        // Calculates scheduled spending for Nov 11 (60,000 tx + 90,000 bill = 150,000) instead of resetting to 0!
         let nextDaySnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov11Midnight, calendar: calendar)
         #expect(nextDaySnapshot.spentToday == 150_000)
     }
@@ -341,17 +326,12 @@ struct TodayWidgetTests {
             calendar: calendar
         )
 
-        // Day 1 (Nov 11): spentToday is 100,000
         let day1Snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov11Midnight, calendar: calendar)
         #expect(day1Snapshot.spentToday == 100_000)
-        // Nov 11 has 20 days remaining (Nov 11..Nov 30 = 20 days). Cycle expenses at start of Nov 11 = 0 -> safePerDay = 3,000,000 / 20 = 150,000
         #expect(Int(day1Snapshot.safePerDay) == 150_000)
 
-        // Day 2 (Nov 12): spentToday is 50,000
         let day2Snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov12Midnight, calendar: calendar)
         #expect(day2Snapshot.spentToday == 50_000)
-        // Nov 12 has 19 days remaining. Nov 11's 100,000 bill rolled into cycle expenses!
-        // Remaining budget = 3,000,000 - 100,000 = 2,900,000 across 19 days -> 152,631
         #expect(day2Snapshot.cycleExpenses == 100_000)
         #expect(Int(day2Snapshot.safePerDay) == 2_900_000 / 19)
     }
@@ -377,7 +357,6 @@ struct TodayWidgetTests {
             calendar: calendar
         )
 
-        // Nov 12 is day 2, next weekly occurrence is Nov 19 (day 9)
         let nov12Key = TodayWidgetSnapshot.dayKey(for: nov12, calendar: calendar)
         let nov19 = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 19, hour: 0, minute: 0)))
         let nov19Key = TodayWidgetSnapshot.dayKey(for: nov19, calendar: calendar)
@@ -436,7 +415,6 @@ struct TodayWidgetTests {
         let snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10, calendar: calendar)
         let tracked = try #require(snapshot.trackedCategories)
 
-        // Only Food and Transport were marked trackInSafeToSpend
         #expect(tracked.count == 2)
         #expect(snapshot.spentToday == 100_000)
         #expect(snapshot.totalBudget == 3_000_000)
@@ -463,8 +441,6 @@ struct TodayWidgetTests {
         let food = FinanceCategory(name: "Food", icon: "fork.knife", budget: 2_100_000, colorName: "coral", trackInSafeToSpend: true)
         let preferences = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
 
-        // Day 1 (Nov 10): 21 days remaining in cycle. Safe = 2,100,000 / 21 = 100,000 / day
-        // User spends 300,000 today (over daily safe limit of 100k)
         let heavySpend = FinanceTransaction(
             title: "Fancy Dinner",
             amount: 300_000,
@@ -486,10 +462,6 @@ struct TodayWidgetTests {
         #expect(day1Snapshot.spentToday == 300_000)
         #expect(Int(day1Snapshot.safePerDay) == 100_000)
 
-        // Day 2 (Nov 11): 20 days remaining.
-        // Intermediate spend (300,000) rolls forward into cycle expenses.
-        // Remaining budget = 2,100,000 - 300,000 = 1,800,000.
-        // New daily safe = 1,800,000 / 20 = 90,000 / day!
         let day2Snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov11, calendar: calendar)
         #expect(day2Snapshot.spentToday == 0)
         #expect(Int(day2Snapshot.safePerDay) == 90_000)

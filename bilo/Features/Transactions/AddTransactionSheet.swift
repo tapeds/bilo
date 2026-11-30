@@ -173,7 +173,6 @@ struct AddTransactionSheet: View {
                     commitSave(title: txTitle, categoryName: payload.categoryName, value: value)
                 },
                 onCancel: {
-                    // Canceled without saving
                 }
             )
             .presentationDetents([.large])
@@ -287,11 +286,8 @@ struct AddTransactionSheet: View {
         (Double(amount) ?? 0) > 0
     }
 
-    // MARK: - Step 1: Amount & Keypad
-
     private var amountStep: some View {
         VStack(spacing: 0) {
-            // Top bar
             HStack {
                 if draft != nil {
                     roundButton("chevron.left", label: "Back") { showingDetails = true }
@@ -303,12 +299,10 @@ struct AddTransactionSheet: View {
             .padding(.horizontal, 16)
             .padding(.top, 14)
 
-            // Segmented picker right below the header
             transactionTypePicker
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
 
-            // Account selector
             accountSelectorPill
                 .padding(.top, 16)
 
@@ -358,8 +352,6 @@ struct AddTransactionSheet: View {
         }
     }
 
-    // MARK: - Segmented Picker
-
     private var transactionTypePicker: some View {
         SegmentedPillPicker(
             options: ["Expense", "Income", "Transfer"],
@@ -384,8 +376,6 @@ struct AddTransactionSheet: View {
             onSelect: { kind = $0 }
         )
     }
-
-    // MARK: - Account Selector Pill
 
     @ViewBuilder
     private var accountSelectorPill: some View {
@@ -421,8 +411,6 @@ struct AddTransactionSheet: View {
         default: account
         }
     }
-
-    // MARK: - Step 2: Details
 
     private var detailsStep: some View {
         VStack(spacing: 0) {
@@ -507,8 +495,6 @@ struct AddTransactionSheet: View {
         }
     }
 
-    // MARK: - Income Deposit Account Card
-
     private var depositAccountCard: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Deposit into")
@@ -538,8 +524,6 @@ struct AddTransactionSheet: View {
             }
         }
     }
-
-    // MARK: - Transfer Accounts Card
 
     private var transferAccountsCard: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -606,13 +590,9 @@ struct AddTransactionSheet: View {
         }
     }
 
-    // MARK: - Date Field
-
     private var dateField: some View {
         DatePickerCard(label: "Date", date: $date, displayedComponents: [.date, .hourAndMinute])
     }
-
-    // MARK: - Installment Field (Credit / PayLater)
 
     private var installmentField: some View {
         let presets = [1, 3, 6, 12]
@@ -707,8 +687,6 @@ struct AddTransactionSheet: View {
         }
     }
 
-    // MARK: - Split Field
-
     private var splitField: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Split expense")
@@ -722,8 +700,6 @@ struct AddTransactionSheet: View {
             )
         }
     }
-
-    // MARK: - Recurring Field
 
     private var recurringField: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -744,13 +720,9 @@ struct AddTransactionSheet: View {
         }
     }
 
-    // MARK: - Category Picker
-
     private var categoryPicker: some View {
         CategoryPickerStrip(label: "Select category", items: categories, selectedName: $category)
     }
-
-    // MARK: - Save Transaction
 
     private func saveTransaction() {
         guard let value = Double(amount), value > 0 else { return }
@@ -767,7 +739,6 @@ struct AddTransactionSheet: View {
             categoryToSave = category
         }
 
-        // Check for monthly overspend if it's a cash-basis Expense (credit swipes hit budget on payoff)
         if kind == "Expense" {
             let ledger = FinanceLedger(modelContext: modelContext)
             if let evaluation = ledger.evaluateOverspend(

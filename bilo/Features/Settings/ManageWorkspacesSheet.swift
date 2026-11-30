@@ -131,10 +131,8 @@ struct ManageWorkspacesSheet: View {
 
             Spacer()
 
-            // Inline currency selector for this workspace
             currencySelector(for: workspace)
 
-            // Selection indicator
             Button {
                 selectWorkspace(workspace)
             } label: {
@@ -151,9 +149,7 @@ struct ManageWorkspacesSheet: View {
             .buttonStyle(.plain)
             .accessibilityLabel(isSelected ? "Selected workspace" : "Select \(workspace.name)")
 
-            // Actions for custom workspaces
             if !workspace.isDefault {
-                // Edit button
                 Button {
                     editingWorkspace = workspace
                 } label: {
@@ -166,7 +162,6 @@ struct ManageWorkspacesSheet: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Edit \(workspace.name)")
 
-                // Delete button
                 Button {
                     workspaceToDelete = workspace
                     showingDeleteAlert = true
@@ -216,7 +211,6 @@ struct ManageWorkspacesSheet: View {
     private func updateCurrency(for workspace: FinanceWorkspace, to code: String) {
         workspace.currencyCode = code
 
-        // Keep preferences in sync if this is default or currently active
         if workspace.isDefault || activeWorkspace?.id == workspace.id {
             if let preference = preferences.first {
                 preference.currencyCode = code
@@ -225,7 +219,7 @@ struct ManageWorkspacesSheet: View {
             }
         }
 
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceSyncEngine.shared.commitAndSync(modelContext)
     }
 
     private func selectWorkspace(_ workspace: FinanceWorkspace) {

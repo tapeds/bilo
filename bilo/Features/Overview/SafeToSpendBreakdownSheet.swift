@@ -45,16 +45,12 @@ struct SafeToSpendBreakdownSheet: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
-                    // Overall Cycle Summary Card
                     cycleSummaryCard
 
-                    // Tracked Categories Section
                     trackedCategoriesSection
 
-                    // Quick Manage Section
                     quickManageSection
 
-                    // Link to Full Category Manager
                     Button {
                         showingManageCategories = true
                     } label: {
@@ -98,8 +94,6 @@ struct SafeToSpendBreakdownSheet: View {
         }
     }
 
-    // MARK: - Cycle Summary Card
-
     private var cycleSummaryCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
@@ -133,7 +127,6 @@ struct SafeToSpendBreakdownSheet: View {
             Divider()
                 .overlay(Palette.line.opacity(0.5))
 
-            // Today's Spent vs Daily Target
             let overallStatus = SafeToSpendStatus.evaluate(
                 totalBudget: totalBudget,
                 safePerDay: safePerDay,
@@ -181,8 +174,6 @@ struct SafeToSpendBreakdownSheet: View {
         .padding(16)
         .biloCard(cornerRadius: 18)
     }
-
-    // MARK: - Tracked Categories Section
 
     private var trackedCategoriesSection: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -296,8 +287,6 @@ struct SafeToSpendBreakdownSheet: View {
         .biloCard(cornerRadius: 16)
     }
 
-    // MARK: - Quick Manage Section
-
     private var quickManageSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -367,7 +356,7 @@ struct SafeToSpendBreakdownSheet: View {
                     withAnimation(.biloSelection) {
                         cat.trackInSafeToSpend = newValue
                     }
-                    FinanceSyncCoordinator.saveAndSync(modelContext)
+                    FinanceSyncEngine.shared.commitAndSync(modelContext)
                 }
             ))
             .labelsHidden()

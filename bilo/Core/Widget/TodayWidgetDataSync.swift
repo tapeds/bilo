@@ -19,7 +19,6 @@ extension TodayWidgetDataManager {
             guard bill.amount > 0 else { continue }
             var cursor = calendar.startOfDay(for: bill.dueDate)
 
-            // Advance cursor if due date is in the past
             var loopGuard = 0
             while cursor < startOfDay && loopGuard < 365 {
                 loopGuard += 1
@@ -27,7 +26,6 @@ extension TodayWidgetDataManager {
                 cursor = calendar.startOfDay(for: next)
             }
 
-            // Project occurrences within [startOfDay, endOfDay]
             var occurrenceGuard = 0
             while cursor <= endOfDay && occurrenceGuard < 60 {
                 occurrenceGuard += 1
@@ -71,7 +69,6 @@ extension TodayWidgetDataManager {
             calendar: calendar
         )
 
-        // Build 14-day upcoming daily expenses lookup
         let projectedBills = Self.projectBillAmounts(bills: bills, from: referenceDate, days: 14, calendar: calendar)
 
         var upcomingDailyExpenses: [String: Double] = [:]

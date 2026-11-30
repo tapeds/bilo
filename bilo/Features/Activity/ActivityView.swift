@@ -334,7 +334,7 @@ struct ActivityView: View {
             TransactionEditorSheet(transaction: tx)
         }
         .onAppear {
-            BillSyncService.syncDueBills(modelContext: modelContext)
+            FinanceLedger(modelContext: modelContext).syncDueBills()
         }
     }
 
