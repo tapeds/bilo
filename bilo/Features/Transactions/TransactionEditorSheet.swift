@@ -305,117 +305,28 @@ struct TransactionEditorSheet: View {
     private func saveChanges() {
         guard amountValue > 0 else { return }
 
-        let oldTitle = transaction.title
-        let oldCategory = transaction.categoryName
+        let draft = TransactionDraft(
+            title: title,
+            amount: amountValue,
+            type: kind,
+            accountName: account,
+            targetAccountName: kind == "Transfer" ? targetAccount : nil,
+            categoryName: category,
+            date: date,
+            workspaceId: transaction.workspaceId ?? targetWorkspace?.id
+        )
 
-        // 1. Reverse old balance effect
-        FinanceSyncCoordinator.reverseBalanceChange(for: transaction, accounts: scopedAccounts, in: modelContext)
-
-        // 2. Update transaction properties
-        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let selectedIsCredit = scopedAccounts.first(where: { $0.name == account })?.isCreditAccount ?? false
-        let activeFrequency = (kind == "Expense" && !selectedIsCredit) ? recurringFrequency : nil
-        transaction.amount = amountValue
-        transaction.type = kind
-        transaction.accountName = account
-        transaction.date = date
-        transaction.isRecurring = activeFrequency != nil
-        transaction.isCreditCharge = (kind == "Expense" && selectedIsCredit)
-        if !transaction.isCreditCharge {
-            transaction.installmentMonths = nil
-            transaction.installmentMonthlyAmount = nil
-            transaction.installmentFee = nil
-        }
-
-        if kind == "Transfer" {
-            transaction.title = "Transfer: \(account) ➔ \(targetAccount.isEmpty ? "Account" : targetAccount)"
-            transaction.categoryName = "Transfer"
-        } else if kind == "CreditPayment" {
-            transaction.title = trimmedTitle.isEmpty ? "Paid \(transaction.creditPaymentAccountName ?? "Credit")" : trimmedTitle
-        } else {
-            transaction.title = trimmedTitle.isEmpty ? category : trimmedTitle
-            transaction.categoryName = category
-        }
-
-        // 3. Apply new balance effect
-        FinanceSyncCoordinator.applyBalanceChange(for: transaction, accounts: scopedAccounts, in: modelContext)
-
-        // 3b. Sync group split
-        if kind == "Expense" && splitDraft.isActive {
-            ExpenseSplitService.upsertSplit(draft: splitDraft, for: transaction, in: modelContext)
-        } else if kind != "Reimbursement" {
-            ExpenseSplitService.removeSplit(for: transaction, in: modelContext)
-        }
-
-        // Sync recurring bill
-        let newTitle = transaction.title
-        let newCategory = transaction.categoryName
-        if let bills = try? modelContext.fetch(FetchDescriptor<FinanceBill>()) {
-            let matchingBills = bills.filter { b in
-                (targetWorkspace?.matches(workspaceId: b.workspaceId) ?? true) &&
-                ((b.title == oldTitle && (b.categoryName == oldCategory || b.categoryName.isEmpty)) ||
-                 (b.title == newTitle && (b.categoryName == newCategory || b.categoryName.isEmpty)))
-            }
-
-            if let frequency = activeFrequency {
-                if let existingBill = matchingBills.first {
-                    existingBill.title = newTitle
-                    existingBill.amount = amountValue.roundedInt
-                    existingBill.frequency = frequency
-                    existingBill.categoryName = newCategory
-                    existingBill.accountName = account
-                    for extra in matchingBills.dropFirst() {
-                        modelContext.delete(extra)
-                    }
-                } else {
-                    let bill = FinanceBill(
-                        title: newTitle,
-                        amount: amountValue.roundedInt,
-                        dueDate: date,
-                        frequency: frequency,
-                        categoryName: newCategory,
-                        accountName: account,
-                        workspaceId: transaction.workspaceId ?? targetWorkspace?.id
-                    )
-                    modelContext.insert(bill)
-                }
-            } else {
-                for b in matchingBills {
-                    modelContext.delete(b)
-                }
-            }
-        }
-
-        // 4. Save and sync
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceLedger(modelContext: modelContext).updateTransaction(
+            transaction,
+            with: draft,
+            splitDraft: splitDraft,
+            recurringFrequency: recurringFrequency
+        )
         dismiss()
     }
 
     private func deleteTransaction() {
-        // 1. Reverse balance effect
-        FinanceSyncCoordinator.reverseBalanceChange(for: transaction, accounts: scopedAccounts, in: modelContext)
-
-        // 2. Remove matching recurring bill if this was recurring
-        if transaction.isRecurring {
-            let title = transaction.title
-            let category = transaction.categoryName
-            if let bills = try? modelContext.fetch(FetchDescriptor<FinanceBill>()) {
-                for b in bills where b.title == title && (b.categoryName == category || b.categoryName.isEmpty) {
-                    modelContext.delete(b)
-                }
-            }
-        }
-
-        // 2b. Remove linked split if this was a split expense
-        if transaction.isSplitExpense {
-            ExpenseSplitService.removeSplit(for: transaction, in: modelContext)
-        }
-
-        // 3. Delete model
-        modelContext.delete(transaction)
-
-        // 4. Save and sync
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceLedger(modelContext: modelContext).deleteTransaction(transaction)
         dismiss()
     }
 }

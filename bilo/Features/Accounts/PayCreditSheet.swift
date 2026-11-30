@@ -192,35 +192,14 @@ struct PayCreditSheet: View {
 
     private func commitPayment() {
         guard canPay else { return }
-        let rawBreakdown = CreditAccountCalculator.categoryBreakdownForPayment(
-            paymentAmount: Double(paymentAmount),
-            account: creditAccount,
-            transactions: scopedTransactions,
-            referenceDate: date
-        )
-        let primaryCategory = rawBreakdown.max(by: { $0.value < $1.value })?.key ?? "Credit"
-        let breakdownJSON = FinanceTransaction.encodeCreditCategoryBreakdown(rawBreakdown)
-
-        let paymentTx = FinanceTransaction(
-            title: "Paid \(creditAccount.name)",
-            amount: Double(paymentAmount),
-            type: "CreditPayment",
-            accountName: sourceAccountName,
-            categoryName: primaryCategory,
+        FinanceLedger(modelContext: modelContext).recordCreditPayment(
+            sourceAccountName: sourceAccountName,
+            creditAccount: creditAccount,
+            amount: paymentAmount,
             date: date,
-            isRecurring: false,
             workspaceId: targetWorkspace?.id,
-            creditPaymentAccountName: creditAccount.name,
-            creditCategoryBreakdownJSON: breakdownJSON
+            scopedTransactions: scopedTransactions
         )
-
-        modelContext.insert(paymentTx)
-        FinanceSyncCoordinator.applyBalanceChange(
-            for: paymentTx,
-            accounts: savedAccounts.scoped(to: targetWorkspace),
-            in: modelContext
-        )
-        FinanceSyncCoordinator.saveAndSync(modelContext)
         dismiss()
     }
 }

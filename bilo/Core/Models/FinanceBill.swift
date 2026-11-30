@@ -3,6 +3,7 @@ import SwiftData
 
 @Model
 final class FinanceBill {
+    var entityId: UUID? = nil
     var title: String
     var amount: Int
     var dueDate: Date
@@ -11,8 +12,11 @@ final class FinanceBill {
     var accountName: String
     var createdAt: Date
     var workspaceId: UUID?
+    var accountId: UUID? = nil
+    var categoryId: UUID? = nil
 
     init(
+        entityId: UUID? = UUID(),
         title: String,
         amount: Int,
         dueDate: Date = .now,
@@ -20,8 +24,11 @@ final class FinanceBill {
         categoryName: String = "",
         accountName: String = "",
         createdAt: Date = .now,
-        workspaceId: UUID? = nil
+        workspaceId: UUID? = nil,
+        accountId: UUID? = nil,
+        categoryId: UUID? = nil
     ) {
+        self.entityId = entityId
         self.title = title
         self.amount = amount
         self.dueDate = dueDate
@@ -30,6 +37,16 @@ final class FinanceBill {
         self.accountName = accountName
         self.createdAt = createdAt
         self.workspaceId = workspaceId
+        self.accountId = accountId
+        self.categoryId = categoryId
+    }
+
+    @discardableResult
+    func ensureEntityId() -> UUID {
+        if let existing = entityId { return existing }
+        let created = UUID()
+        entityId = created
+        return created
     }
 
     /// Advances `date` (defaulting to `dueDate`) by one recurrence interval (`Weekly`, `Monthly`, or `Yearly`).

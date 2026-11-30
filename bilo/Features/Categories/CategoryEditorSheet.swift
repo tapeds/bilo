@@ -251,7 +251,12 @@ struct CategoryEditorSheet: View {
             category.colorName = selectedColorName
             category.icon = selectedIcon
             if oldName != trimmedName {
-                FinanceSyncCoordinator.cascadeCategoryRename(from: oldName, to: trimmedName, in: modelContext)
+                FinanceLedger(modelContext: modelContext).cascadeCategoryRename(
+                    categoryId: category.entityId,
+                    from: oldName,
+                    to: trimmedName,
+                    workspaceId: category.workspaceId ?? targetWorkspace?.id
+                )
             }
         } else {
             let newCategory = FinanceCategory(

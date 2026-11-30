@@ -19,6 +19,12 @@ final class FinanceTransaction {
     var installmentFee: Double? = nil
     var creditPaymentAccountName: String? = nil
     var creditCategoryBreakdownJSON: String? = nil
+    var billId: UUID? = nil
+    var accountId: UUID? = nil
+    var transferTargetAccountId: UUID? = nil
+    var transferTargetAccountName: String? = nil
+    var creditPaymentAccountId: UUID? = nil
+    var categoryId: UUID? = nil
 
     init(title: String, amount: Double, type: String, accountName: String, categoryName: String,
          date: Date = .now, isRecurring: Bool = false,
@@ -30,7 +36,13 @@ final class FinanceTransaction {
          installmentMonthlyAmount: Double? = nil,
          installmentFee: Double? = nil,
          creditPaymentAccountName: String? = nil,
-         creditCategoryBreakdownJSON: String? = nil) {
+         creditCategoryBreakdownJSON: String? = nil,
+         billId: UUID? = nil,
+         accountId: UUID? = nil,
+         transferTargetAccountId: UUID? = nil,
+         transferTargetAccountName: String? = nil,
+         creditPaymentAccountId: UUID? = nil,
+         categoryId: UUID? = nil) {
         self.title = title
         self.amount = amount
         self.type = type
@@ -47,6 +59,12 @@ final class FinanceTransaction {
         self.installmentFee = installmentFee
         self.creditPaymentAccountName = creditPaymentAccountName
         self.creditCategoryBreakdownJSON = creditCategoryBreakdownJSON
+        self.billId = billId
+        self.accountId = accountId
+        self.transferTargetAccountId = transferTargetAccountId
+        self.transferTargetAccountName = transferTargetAccountName
+        self.creditPaymentAccountId = creditPaymentAccountId
+        self.categoryId = categoryId
     }
 
     /// The portion of this transaction that counts toward personal budgets & expenses.

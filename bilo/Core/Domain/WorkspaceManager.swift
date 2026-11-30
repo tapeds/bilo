@@ -37,76 +37,12 @@ struct WorkspaceManager {
     }
 
     private static func backfillLegacyData(to defaultWorkspaceId: UUID, in context: ModelContext) {
-        var needsSave = false
-
-        if let categories = try? context.fetch(FetchDescriptor<FinanceCategory>()) {
-            for category in categories where category.workspaceId == nil {
-                category.workspaceId = defaultWorkspaceId
-                needsSave = true
-            }
-        }
-
-        if let accounts = try? context.fetch(FetchDescriptor<FinanceAccount>()) {
-            for account in accounts where account.workspaceId == nil {
-                account.workspaceId = defaultWorkspaceId
-                needsSave = true
-            }
-        }
-
-        if let transactions = try? context.fetch(FetchDescriptor<FinanceTransaction>()) {
-            for transaction in transactions where transaction.workspaceId == nil {
-                transaction.workspaceId = defaultWorkspaceId
-                needsSave = true
-            }
-        }
-
-        if let bills = try? context.fetch(FetchDescriptor<FinanceBill>()) {
-            for bill in bills where bill.workspaceId == nil {
-                bill.workspaceId = defaultWorkspaceId
-                needsSave = true
-            }
-        }
-
-        if needsSave {
-            try? context.save()
-        }
+        FinanceLedger.backfillLegacyData(to: defaultWorkspaceId, in: context)
     }
 
+    @MainActor
     static func deleteWorkspace(_ workspace: FinanceWorkspace, in context: ModelContext) {
-        guard !workspace.isDefault else { return }
-        let targetId = workspace.id
-
-        // Cascade delete transactions
-        if let transactions = try? context.fetch(FetchDescriptor<FinanceTransaction>()) {
-            for tx in transactions where tx.workspaceId == targetId {
-                context.delete(tx)
-            }
-        }
-
-        // Cascade delete categories
-        if let categories = try? context.fetch(FetchDescriptor<FinanceCategory>()) {
-            for cat in categories where cat.workspaceId == targetId {
-                context.delete(cat)
-            }
-        }
-
-        // Cascade delete accounts
-        if let accounts = try? context.fetch(FetchDescriptor<FinanceAccount>()) {
-            for acc in accounts where acc.workspaceId == targetId {
-                context.delete(acc)
-            }
-        }
-
-        // Cascade delete bills
-        if let bills = try? context.fetch(FetchDescriptor<FinanceBill>()) {
-            for bill in bills where bill.workspaceId == targetId {
-                context.delete(bill)
-            }
-        }
-
-        // Delete workspace
-        context.delete(workspace)
-        FinanceSyncCoordinator.saveAndSync(context)
+        FinanceLedger(modelContext: context).deleteWorkspace(workspace)
     }
 
     static func resolveActiveWorkspace(from workspaces: [FinanceWorkspace], activeIdString: String) -> FinanceWorkspace? {

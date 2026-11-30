@@ -3,6 +3,7 @@ import SwiftData
 
 @Model
 final class FinanceAccount {
+    var entityId: UUID? = nil
     var name: String
     var kind: String
     var balance: Int
@@ -13,6 +14,7 @@ final class FinanceAccount {
     var dueDay: Int? = nil
 
     init(
+        entityId: UUID? = UUID(),
         name: String,
         kind: String,
         balance: Int = 0,
@@ -22,6 +24,7 @@ final class FinanceAccount {
         statementDay: Int? = nil,
         dueDay: Int? = nil
     ) {
+        self.entityId = entityId
         self.name = name
         self.kind = kind
         self.balance = balance
@@ -30,6 +33,14 @@ final class FinanceAccount {
         self.creditLimit = creditLimit
         self.statementDay = statementDay
         self.dueDay = dueDay
+    }
+
+    @discardableResult
+    func ensureEntityId() -> UUID {
+        if let existing = entityId { return existing }
+        let created = UUID()
+        entityId = created
+        return created
     }
 
     var isCreditAccount: Bool {

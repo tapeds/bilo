@@ -154,21 +154,17 @@ struct AddTransactionSheet: View {
                 currencyCode: currencyCode,
                 surplusCategories: payload.surplusCategories,
                 onCover: { shiftsToApply in
-                    for item in shiftsToApply {
-                        let shift = BudgetShift(
-                            fromCategoryName: item.category.name,
-                            toCategoryName: payload.categoryName,
-                            amount: item.amount,
-                            date: date,
-                            cycleStartDate: payload.cycleStartDate,
-                            workspaceId: targetWorkspace?.id
-                        )
-                        modelContext.insert(shift)
-                    }
                     let cleanedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
                     let txTitle = cleanedTitle.isEmpty ? payload.categoryName : cleanedTitle
                     let value = Double(amount) ?? 0.0
-                    commitSave(title: txTitle, categoryName: payload.categoryName, value: value)
+                    let mappedShifts = shiftsToApply.map { (fromCategoryName: $0.category.name, amount: $0.amount) }
+                    commitSave(
+                        title: txTitle,
+                        categoryName: payload.categoryName,
+                        value: value,
+                        overspendShifts: mappedShifts,
+                        cycleStartDate: payload.cycleStartDate
+                    )
                 },
                 onSaveWithoutCovering: {
                     let cleanedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -772,49 +768,22 @@ struct AddTransactionSheet: View {
         }
 
         // Check for monthly overspend if it's a cash-basis Expense (credit swipes hit budget on payoff)
-        if kind == "Expense", !isSelectedAccountCredit, let targetCat = scopedFinanceCategories.first(where: { $0.name == categoryToSave }), targetCat.budget > 0 {
-            let rule = WorkspaceManager.resolvedCycleRule(workspace: targetWorkspace, preferences: preferences.first)
-            let cycleStart = FinanceMonthCycle.start(containing: date, rule: rule)
-            let nextCycle = FinanceMonthCycle.nextStart(after: cycleStart, rule: rule)
-            let cycleSummary = CycleSpendingSummary.compute(transactions: scopedTransactions, cycleStart: cycleStart, cycleEnd: nextCycle)
-
-            let scopedShifts = budgetShifts.scoped(to: targetWorkspace)
-            let cycleSpent = Double(cycleSummary.spentByCategory[categoryToSave] ?? 0)
-            let effectiveBudget = WorkspaceSnapshot.effectiveBudget(
-                for: targetCat,
-                shifts: scopedShifts,
-                cycleStartDate: cycleStart,
-                cycleEndDate: nextCycle
-            )
-
-            let personalImpact = splitDraft.isActive
-                ? ExpenseSplitCalculator.calculate(draft: splitDraft, transactionTotal: value).myShare
-                : value
-            let remainingAfterTx = Double(effectiveBudget) - cycleSpent - personalImpact
-
-            if remainingAfterTx < 0 {
-                let deficit = abs(remainingAfterTx).roundedInt
-                var surplusList: [(category: FinanceCategory, availableSurplus: Int)] = []
-                for other in scopedFinanceCategories where other.name != categoryToSave && other.budget > 0 {
-                    let otherEffective = WorkspaceSnapshot.effectiveBudget(
-                        for: other,
-                        shifts: scopedShifts,
-                        cycleStartDate: cycleStart,
-                        cycleEndDate: nextCycle
-                    )
-                    let otherSpent = cycleSummary.spentByCategory[other.name] ?? 0
-                    let otherRemaining = otherEffective - otherSpent
-                    if otherRemaining > 0 {
-                        surplusList.append((category: other, availableSurplus: otherRemaining))
-                    }
-                }
-                surplusList.sort { $0.availableSurplus > $1.availableSurplus }
-
+        if kind == "Expense" {
+            let ledger = FinanceLedger(modelContext: modelContext)
+            if let evaluation = ledger.evaluateOverspend(
+                categoryName: categoryToSave,
+                amount: value,
+                date: date,
+                isCreditAccount: isSelectedAccountCredit,
+                splitDraft: splitDraft,
+                workspace: targetWorkspace,
+                preferences: preferences.first
+            ) {
                 overspendPayload = OverspendPromptPayload(
-                    categoryName: categoryToSave,
-                    deficitAmount: deficit,
-                    surplusCategories: surplusList,
-                    cycleStartDate: cycleStart
+                    categoryName: evaluation.categoryName,
+                    deficitAmount: evaluation.deficitAmount,
+                    surplusCategories: evaluation.surplusCategories,
+                    cycleStartDate: evaluation.cycleStartDate
                 )
                 return
             }
@@ -823,49 +792,40 @@ struct AddTransactionSheet: View {
         commitSave(title: transactionTitle, categoryName: categoryToSave, value: value)
     }
 
-    private func commitSave(title: String, categoryName: String, value: Double) {
+    private func commitSave(
+        title: String,
+        categoryName: String,
+        value: Double,
+        overspendShifts: [(fromCategoryName: String, amount: Int)] = [],
+        cycleStartDate: Date? = nil
+    ) {
         let isCredit = isSelectedAccountCredit
         let totals = resolvedInstallmentTotals
         let finalAmount = (isCredit && installmentMonths > 1) ? totals.total : value
 
-        let savedTransaction = FinanceTransaction(
+        let txDraft = TransactionDraft(
             title: title,
             amount: finalAmount,
             type: kind,
             accountName: account,
+            targetAccountName: kind == "Transfer" ? targetAccount : nil,
             categoryName: categoryName,
             date: date,
-            isRecurring: false,
             workspaceId: targetWorkspace?.id,
-            isCreditCharge: isCredit,
             installmentMonths: (isCredit && installmentMonths > 1) ? installmentMonths : nil,
             installmentMonthlyAmount: (isCredit && installmentMonths > 1) ? totals.monthly : nil,
             installmentFee: (isCredit && installmentMonths > 1 && totals.fee > 0) ? totals.fee : nil
         )
-        modelContext.insert(savedTransaction)
 
-        if kind == "Expense" && splitDraft.isActive {
-            ExpenseSplitService.upsertSplit(draft: splitDraft, for: savedTransaction, in: modelContext)
-        }
-
-        if let frequency = recurringFrequency, kind == "Expense", !isCredit {
-            let bill = FinanceBill(
-                title: title,
-                amount: value.roundedInt,
-                dueDate: date,
-                frequency: frequency,
-                categoryName: categoryName,
-                accountName: account,
-                workspaceId: targetWorkspace?.id
-            )
-            modelContext.insert(bill)
-        }
-
-        FinanceSyncCoordinator.applyBalanceChange(for: savedTransaction, accounts: scopedAccounts, in: modelContext)
-        FinanceSyncCoordinator.saveAndSync(modelContext)
-        if let draft {
-            DraftExpenseStore.shared.removeDraft(id: draft.id)
-        }
+        let ledger = FinanceLedger(modelContext: modelContext)
+        ledger.recordTransaction(
+            txDraft,
+            splitDraft: splitDraft,
+            recurringFrequency: recurringFrequency,
+            overspendShifts: overspendShifts,
+            cycleStartDate: cycleStartDate,
+            draftId: draft?.id
+        )
         dismiss()
     }
 

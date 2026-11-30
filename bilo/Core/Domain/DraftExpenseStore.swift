@@ -153,31 +153,17 @@ final class DraftExpenseStore: ObservableObject {
         workspaceId: UUID?,
         in modelContext: ModelContext
     ) -> FinanceTransaction {
-        let resolvedType = type ?? draft.type
-        let cleanedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let defaultCategory = resolvedType == "Income" ? "Salary" : "Food & dining"
-        let finalCategory = categoryName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            ? defaultCategory
-            : categoryName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalTitle = cleanedTitle.isEmpty ? finalCategory : cleanedTitle
-        let resolvedWorkspaceId = workspaceId ?? draft.workspaceId
-
-        let transaction = FinanceTransaction(
-            title: finalTitle,
-            amount: draft.amount,
-            type: resolvedType,
+        let ledger = FinanceLedger(modelContext: modelContext)
+        let tx = ledger.confirmDraft(
+            draft,
+            title: title,
+            type: type,
+            categoryName: categoryName,
             accountName: accountName,
-            categoryName: finalCategory,
-            date: draft.date,
-            isRecurring: false,
-            workspaceId: resolvedWorkspaceId
+            workspaceId: workspaceId
         )
-        modelContext.insert(transaction)
-        FinanceSyncCoordinator.applyBalanceChange(for: transaction, in: modelContext)
-        FinanceSyncCoordinator.saveAndSync(modelContext)
-
         removeDraft(id: draft.id)
-        return transaction
+        return tx
     }
 
     private func loadFromDisk() -> [DraftExpense] {

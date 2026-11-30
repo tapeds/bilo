@@ -172,18 +172,7 @@ struct BillEditorSheet: View {
     }
 
     private func deleteBill() {
-        let billTitle = bill.title
-        let billCategory = bill.categoryName
-
-        // Unmark any recurring transactions associated with this bill so they won't be treated as recurring templates
-        if let txs = try? modelContext.fetch(FetchDescriptor<FinanceTransaction>()) {
-            for tx in txs where tx.isRecurring && tx.title == billTitle && (billCategory.isEmpty || tx.categoryName == billCategory) {
-                tx.isRecurring = false
-            }
-        }
-
-        modelContext.delete(bill)
-        FinanceSyncCoordinator.saveAndSync(modelContext)
+        FinanceLedger(modelContext: modelContext).deleteBill(bill)
         dismiss()
     }
 }

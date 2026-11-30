@@ -240,7 +240,12 @@ struct AccountEditorSheet: View {
             account.statementDay = resolvedStatementDay
             account.dueDay = resolvedDueDay
             if oldName != trimmedName {
-                FinanceSyncCoordinator.cascadeAccountRename(from: oldName, to: trimmedName, in: modelContext)
+                FinanceLedger(modelContext: modelContext).cascadeAccountRename(
+                    accountId: account.entityId,
+                    from: oldName,
+                    to: trimmedName,
+                    workspaceId: account.workspaceId ?? targetWorkspace?.id
+                )
             }
             if account.balance != targetBalance {
                 FinanceSyncCoordinator.adjustAccountBalance(
