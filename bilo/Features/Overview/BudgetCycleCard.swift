@@ -18,6 +18,7 @@ struct BudgetCycleCard: View {
     private var upcomingBills: Int { snapshot.upcomingBillsInCycle }
     private var freeRemaining: Int { snapshot.freeRemainingBudget }
     private var isOverBudget: Bool { snapshot.isOverBudget }
+    private var isAtBudgetLimit: Bool { snapshot.isAtBudgetLimit }
     private var usedPercent: Int { snapshot.usedPercent }
     private var activeBudgetCount: Int { snapshot.activeBudgetCount }
     private var overBudgetCount: Int { snapshot.overBudgetCount }
@@ -28,6 +29,9 @@ struct BudgetCycleCard: View {
         guard budgetLimit > 0 else { return "No budget set" }
         if isOverBudget {
             return "Over budget"
+        }
+        if isAtBudgetLimit {
+            return "Budget reached"
         }
         return upcomingBills > 0 ? "Left after bills" : "Left in budget"
     }
@@ -53,7 +57,7 @@ struct BudgetCycleCard: View {
 
     private var headerBadgeColor: Color {
         guard activeBudgetCount > 0 else { return Palette.muted }
-        if overBudgetCount > 0 || isOverBudget {
+        if overBudgetCount > 0 || isOverBudget || isAtBudgetLimit {
             return health.color
         }
         return Palette.muted
@@ -114,7 +118,7 @@ struct BudgetCycleCard: View {
                             Circle()
                                 .fill(spentBarColor)
                                 .frame(width: 6, height: 6)
-                            Text("Spent \(TodayWidgetFormatter.formatCompactCurrency(spent, code: currencyCode))")
+                            Text("Spent \(MoneyFormatter.formatCompactCurrency(spent, code: currencyCode))")
                                 .font(.cabin(size: 12, weight: .medium))
                                 .foregroundStyle(Palette.muted)
                                 .contentTransition(.numericText())
@@ -127,7 +131,7 @@ struct BudgetCycleCard: View {
                                 Circle()
                                     .fill(billsBarColor)
                                     .frame(width: 6, height: 6)
-                                Text("Bills \(TodayWidgetFormatter.formatCompactCurrency(upcomingBills, code: currencyCode))")
+                                Text("Bills \(MoneyFormatter.formatCompactCurrency(upcomingBills, code: currencyCode))")
                                     .font(.cabin(size: 12, weight: .medium))
                                     .foregroundStyle(Palette.muted)
                                     .contentTransition(.numericText())
@@ -156,7 +160,7 @@ struct BudgetCycleCard: View {
             HStack(spacing: 0) {
                 metric(
                     title: "Total budget",
-                    formattedText: TodayWidgetFormatter.formatCompactCurrency(budgetLimit, code: currencyCode),
+                    formattedText: MoneyFormatter.formatCompactCurrency(budgetLimit, code: currencyCode),
                     tint: Palette.ink
                 )
                 metricDivider
@@ -168,7 +172,7 @@ struct BudgetCycleCard: View {
                 metricDivider
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Days left").font(.cabin(size: 11, weight: .bold)).foregroundStyle(Palette.muted)
-                    Text(TodayWidgetFormatter.formatCompactNumber(daysRemaining))
+                    Text(MoneyFormatter.formatCompactNumber(daysRemaining))
                         .font(.cabin(size: 17, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)

@@ -2,8 +2,11 @@ import Testing
 @testable import bilo
 import Foundation
 
-@Suite(.serialized)
 struct TodayWidgetTests {
+    private func makeManager() -> TodayWidgetDataManager {
+        TodayWidgetDataManager(storage: InMemoryKeyedDataStorage(), onWrite: {})
+    }
+
     @Test func snapshotDefaultInitialization() {
         let snapshot = TodayWidgetSnapshot(
             spentToday: 150_000,
@@ -39,18 +42,18 @@ struct TodayWidgetTests {
     }
 
     @Test func formatterFormatsCurrencyAndNumbers() {
-        #expect(TodayWidgetFormatter.formatCompactCurrency(0, code: "IDR") == "Rp 0")
-        #expect(TodayWidgetFormatter.formatCompactCurrency(850, code: "USD") == "$ 850")
-        #expect(TodayWidgetFormatter.formatCompactCurrency(15_000, code: "IDR") == "Rp 15k")
-        #expect(TodayWidgetFormatter.formatCompactCurrency(340_000, code: "IDR") == "Rp 340k")
-        #expect(TodayWidgetFormatter.formatCompactCurrency(1_500_000, code: "IDR") == "Rp 1.5m")
-        #expect(TodayWidgetFormatter.formatCompactCurrency(25_000_000, code: "IDR") == "Rp 25m")
-        #expect(TodayWidgetFormatter.formatCompactCurrency(2_500_000_000, code: "IDR") == "Rp 2.5b")
+        #expect(MoneyFormatter.formatCompactCurrency(0, code: "IDR") == "Rp 0")
+        #expect(MoneyFormatter.formatCompactCurrency(850, code: "USD") == "$ 850")
+        #expect(MoneyFormatter.formatCompactCurrency(15_000, code: "IDR") == "Rp 15k")
+        #expect(MoneyFormatter.formatCompactCurrency(340_000, code: "IDR") == "Rp 340k")
+        #expect(MoneyFormatter.formatCompactCurrency(1_500_000, code: "IDR") == "Rp 1.5m")
+        #expect(MoneyFormatter.formatCompactCurrency(25_000_000, code: "IDR") == "Rp 25m")
+        #expect(MoneyFormatter.formatCompactCurrency(2_500_000_000, code: "IDR") == "Rp 2.5b")
     }
 
     @Test func formatterHandlesNegativeNumbers() {
-        #expect(TodayWidgetFormatter.formatCompactCurrency(-50_000, code: "IDR") == "−Rp 50k")
-        #expect(TodayWidgetFormatter.formatCompactCurrency(-1_200_000, code: "USD") == "−$ 1.2m")
+        #expect(MoneyFormatter.formatCompactCurrency(-50_000, code: "IDR") == "−Rp 50k")
+        #expect(MoneyFormatter.formatCompactCurrency(-1_200_000, code: "USD") == "−$ 1.2m")
     }
 
     @Test func pacePercentageCalculations() {
@@ -102,13 +105,14 @@ struct TodayWidgetTests {
 
         let preferences = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
 
-        TodayWidgetDataManager.shared.update(
+        let manager = makeManager()
+        manager.update(
             transactions: transactions,
             categories: categories,
             preferences: preferences
         )
 
-        let loaded = TodayWidgetDataManager.shared.loadSnapshot()
+        let loaded = manager.loadSnapshot()
         #expect(loaded.spentToday == 100_000)
         #expect(loaded.currencyCode == "IDR")
         #expect(loaded.safePerDay > 0)
@@ -139,7 +143,8 @@ struct TodayWidgetTests {
         ]
         let preferences = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
 
-        TodayWidgetDataManager.shared.update(
+        let manager = makeManager()
+        manager.update(
             transactions: transactions,
             categories: categories,
             preferences: preferences,
@@ -147,11 +152,11 @@ struct TodayWidgetTests {
             calendar: calendar
         )
 
-        let sameDaySnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Evening, calendar: calendar)
+        let sameDaySnapshot = manager.loadSnapshot(for: nov10Evening, calendar: calendar)
         #expect(sameDaySnapshot.spentToday == 150_000)
         #expect(Int(sameDaySnapshot.safePerDay) == 2_150_000 / 21)
 
-        let nextDaySnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov11Midnight, calendar: calendar)
+        let nextDaySnapshot = manager.loadSnapshot(for: nov11Midnight, calendar: calendar)
         #expect(nextDaySnapshot.spentToday == 0)
         #expect(Int(nextDaySnapshot.safePerDay) == 100_000)
     }
@@ -169,38 +174,39 @@ struct TodayWidgetTests {
         ]
         let preferences = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
 
-        TodayWidgetDataManager.shared.update(
+        let manager = makeManager()
+        manager.update(
             transactions: [],
             categories: categories,
             preferences: preferences,
             referenceDate: nov10Morning,
             calendar: calendar
         )
-        let morningSnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Morning, calendar: calendar)
+        let morningSnapshot = manager.loadSnapshot(for: nov10Morning, calendar: calendar)
         #expect(morningSnapshot.spentToday == 0)
         #expect(Int(morningSnapshot.safePerDay) == 2_100_000 / 21)
 
         let lunchTx = FinanceTransaction(title: "Lunch", amount: 40_000, type: "Expense", accountName: "Cash", categoryName: "Food", date: nov10Lunch)
-        TodayWidgetDataManager.shared.update(
+        manager.update(
             transactions: [lunchTx],
             categories: categories,
             preferences: preferences,
             referenceDate: nov10Lunch,
             calendar: calendar
         )
-        let lunchSnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Lunch, calendar: calendar)
+        let lunchSnapshot = manager.loadSnapshot(for: nov10Lunch, calendar: calendar)
         #expect(lunchSnapshot.spentToday == 40_000)
         #expect(Int(lunchSnapshot.safePerDay) == 100_000)
 
         let dinnerTx = FinanceTransaction(title: "Dinner", amount: 30_000, type: "Expense", accountName: "Cash", categoryName: "Food", date: nov10Dinner)
-        TodayWidgetDataManager.shared.update(
+        manager.update(
             transactions: [lunchTx, dinnerTx],
             categories: categories,
             preferences: preferences,
             referenceDate: nov10Dinner,
             calendar: calendar
         )
-        let dinnerSnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Dinner, calendar: calendar)
+        let dinnerSnapshot = manager.loadSnapshot(for: nov10Dinner, calendar: calendar)
         #expect(dinnerSnapshot.spentToday == 70_000)
         #expect(Int(dinnerSnapshot.safePerDay) == 100_000)
     }
@@ -273,7 +279,8 @@ struct TodayWidgetTests {
         ]
         let preferences = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
 
-        TodayWidgetDataManager.shared.update(
+        let manager = makeManager()
+        manager.update(
             transactions: transactions,
             categories: categories,
             bills: bills,
@@ -282,10 +289,10 @@ struct TodayWidgetTests {
             calendar: calendar
         )
 
-        let sameDaySnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10Evening, calendar: calendar)
+        let sameDaySnapshot = manager.loadSnapshot(for: nov10Evening, calendar: calendar)
         #expect(sameDaySnapshot.spentToday == 100_000)
 
-        let nextDaySnapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov11Midnight, calendar: calendar)
+        let nextDaySnapshot = manager.loadSnapshot(for: nov11Midnight, calendar: calendar)
         #expect(nextDaySnapshot.spentToday == 150_000)
     }
 
@@ -317,7 +324,8 @@ struct TodayWidgetTests {
         ]
         let preferences = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
 
-        TodayWidgetDataManager.shared.update(
+        let manager = makeManager()
+        manager.update(
             transactions: [],
             categories: categories,
             bills: bills,
@@ -326,11 +334,11 @@ struct TodayWidgetTests {
             calendar: calendar
         )
 
-        let day1Snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov11Midnight, calendar: calendar)
+        let day1Snapshot = manager.loadSnapshot(for: nov11Midnight, calendar: calendar)
         #expect(day1Snapshot.spentToday == 100_000)
         #expect(Int(day1Snapshot.safePerDay) == 150_000)
 
-        let day2Snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov12Midnight, calendar: calendar)
+        let day2Snapshot = manager.loadSnapshot(for: nov12Midnight, calendar: calendar)
         #expect(day2Snapshot.spentToday == 50_000)
         #expect(day2Snapshot.cycleExpenses == 100_000)
         #expect(Int(day2Snapshot.safePerDay) == 2_900_000 / 19)
@@ -404,7 +412,8 @@ struct TodayWidgetTests {
 
         let preferences = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
 
-        TodayWidgetDataManager.shared.update(
+        let manager = makeManager()
+        manager.update(
             transactions: transactions,
             categories: [food, transport, shopping],
             preferences: preferences,
@@ -412,7 +421,7 @@ struct TodayWidgetTests {
             calendar: calendar
         )
 
-        let snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10, calendar: calendar)
+        let snapshot = manager.loadSnapshot(for: nov10, calendar: calendar)
         let tracked = try #require(snapshot.trackedCategories)
 
         #expect(tracked.count == 2)
@@ -450,7 +459,8 @@ struct TodayWidgetTests {
             date: nov10
         )
 
-        TodayWidgetDataManager.shared.update(
+        let manager = makeManager()
+        manager.update(
             transactions: [heavySpend],
             categories: [food],
             preferences: preferences,
@@ -458,11 +468,11 @@ struct TodayWidgetTests {
             calendar: calendar
         )
 
-        let day1Snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov10, calendar: calendar)
+        let day1Snapshot = manager.loadSnapshot(for: nov10, calendar: calendar)
         #expect(day1Snapshot.spentToday == 300_000)
         #expect(Int(day1Snapshot.safePerDay) == 100_000)
 
-        let day2Snapshot = TodayWidgetDataManager.shared.loadSnapshot(for: nov11, calendar: calendar)
+        let day2Snapshot = manager.loadSnapshot(for: nov11, calendar: calendar)
         #expect(day2Snapshot.spentToday == 0)
         #expect(Int(day2Snapshot.safePerDay) == 90_000)
     }

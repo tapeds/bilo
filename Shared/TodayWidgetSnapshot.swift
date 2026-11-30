@@ -175,35 +175,25 @@ public struct TodayWidgetSnapshot: Codable, Equatable, Sendable {
 
 public final class TodayWidgetDataManager {
     public static let shared = TodayWidgetDataManager()
-    public static let appGroupID = "group.farrell.bilo"
+    public static let appGroupID = AppGroupDataStorage.defaultAppGroupID
     public static let snapshotKey = "today_widget_snapshot"
     public static let fileName = "today_widget_snapshot.json"
 
-    private var sharedFileURL: URL? {
-        FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: Self.appGroupID)?
-            .appendingPathComponent(Self.fileName)
-    }
-
-    private var suiteDefaults: UserDefaults? {
-        UserDefaults(suiteName: Self.appGroupID)
-    }
-
+    private let store: AppGroupCodableStore<TodayWidgetSnapshot>
+    private let onWrite: () -> Void
     private var lastSavedData: Data?
 
-    private init() {}
+    public init(
+        storage: KeyedDataStorage = AppGroupDataStorage(),
+        onWrite: @escaping () -> Void = { WidgetCenter.shared.reloadTimelines(ofKind: "TodayExpenseWidget") }
+    ) {
+        self.store = AppGroupCodableStore(key: Self.snapshotKey, fileName: Self.fileName, storage: storage)
+        self.onWrite = onWrite
+    }
 
     public func loadSnapshot(for targetDate: Date = .now, calendar: Calendar = .current) -> TodayWidgetSnapshot {
-        let decoder = JSONDecoder()
-        let candidates: [Data?] = [
-            sharedFileURL.flatMap { try? Data(contentsOf: $0) },
-            suiteDefaults?.data(forKey: Self.snapshotKey),
-            UserDefaults.standard.data(forKey: Self.snapshotKey)
-        ]
-        for case let data? in candidates {
-            if let snapshot = try? decoder.decode(TodayWidgetSnapshot.self, from: data) {
-                return snapshot.resolved(for: targetDate, calendar: calendar)
-            }
+        if let snapshot = store.load() {
+            return snapshot.resolved(for: targetDate, calendar: calendar)
         }
         return TodayWidgetSnapshot(spentToday: 0, safePerDay: 0, currencyCode: "IDR", date: targetDate)
     }
@@ -214,15 +204,7 @@ public final class TodayWidgetDataManager {
             return
         }
         lastSavedData = data
-
-        if let fileURL = sharedFileURL {
-            try? data.write(to: fileURL, options: .atomic)
-        }
-
-        suiteDefaults?.set(data, forKey: Self.snapshotKey)
-
-        UserDefaults.standard.set(data, forKey: Self.snapshotKey)
-
-        WidgetCenter.shared.reloadTimelines(ofKind: "TodayExpenseWidget")
+        store.storage.write(data, key: Self.snapshotKey, fileName: Self.fileName)
+        onWrite()
     }
 }

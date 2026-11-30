@@ -58,6 +58,8 @@ struct BudgetsSheet: View {
         switch budgetHealth {
         case .overBudget:
             return "Over budget"
+        case .atLimit:
+            return "Budget reached"
         case .categoryOver:
             return "\(overBudgetCount) over budget"
         case .healthy:
@@ -69,6 +71,8 @@ struct BudgetsSheet: View {
         switch budgetHealth {
         case .overBudget:
             return "exclamationmark.circle.fill"
+        case .atLimit:
+            return "minus.circle.fill"
         case .categoryOver:
             return "exclamationmark.triangle.fill"
         case .healthy:
@@ -220,7 +224,10 @@ struct BudgetsSheet: View {
         let hasBudget = category.budget > 0 || effective > 0
         let targetBudget = effective > 0 ? effective : category.budget
         let progress = hasBudget && targetBudget > 0 ? CGFloat(spent) / CGFloat(targetBudget) : 0
-        let isOver = hasBudget && targetBudget > 0 && spent > targetBudget
+        let isUncoveredOver = hasBudget && spent > effective
+        let isCoveredOver = hasBudget && !isUncoveredOver && category.budget > 0 && spent > category.budget
+        let isOver = isUncoveredOver || isCoveredOver
+        let overTint = isUncoveredOver ? Palette.coral : Palette.yellow
         let tint = categoryColor(category)
 
         return VStack(spacing: 10) {
@@ -254,7 +261,7 @@ struct BudgetsSheet: View {
                         if adjustment != 0 {
                             let isIncoming = adjustment > 0
                             let sign = isIncoming ? "+" : "-"
-                            let compact = TodayWidgetFormatter.formatCompactCurrency(abs(adjustment), code: currencyCode)
+                            let compact = MoneyFormatter.formatCompactCurrency(abs(adjustment), code: currencyCode)
                             HStack(spacing: 2) {
                                 Image(systemName: isIncoming ? "arrow.down.left" : "arrow.up.right")
                                     .font(.system(size: 9, weight: .bold))
@@ -282,11 +289,11 @@ struct BudgetsSheet: View {
                     VStack(alignment: .trailing, spacing: 3) {
                         Text("\(Int(round(progress * 100)))%")
                             .font(.cabin(size: 14, weight: .bold))
-                            .foregroundStyle(isOver ? Palette.coral : Palette.ink)
+                            .foregroundStyle(isOver ? overTint : Palette.ink)
                         if isOver {
                             Text("Over")
                                 .font(.cabin(size: 10, weight: .bold))
-                                .foregroundStyle(Palette.coral)
+                                .foregroundStyle(overTint)
                         }
                     }
                 } else {
@@ -299,7 +306,7 @@ struct BudgetsSheet: View {
             if hasBudget {
                 LinearProgressBar(
                     progress: progress,
-                    tint: isOver ? Palette.coral : tint,
+                    tint: isOver ? overTint : tint,
                     height: 5,
                     trackOpacity: 0.35
                 )

@@ -39,7 +39,7 @@ struct SplitsOverviewSheet: View {
     }
 
     private var personSummaries: [SplitPersonSummary] {
-        let all = ExpenseSplitService.personSummaries(from: scopedSplits)
+        let all = ExpenseSplitCalculator.personSummaries(from: scopedSplits)
         return showSettled ? all : all.filter { $0.totalOwed >= 0.5 }
     }
 
@@ -110,12 +110,12 @@ struct SplitsOverviewSheet: View {
     }
 
     private var headerCard: some View {
-        let openPeopleCount = ExpenseSplitService.personSummaries(from: scopedSplits).filter { $0.totalOwed >= 0.5 }.count
+        let openPeopleCount = ExpenseSplitCalculator.personSummaries(from: scopedSplits).filter { $0.totalOwed >= 0.5 }.count
         return VStack(alignment: .leading, spacing: 6) {
             Text("Total owed to you")
                 .font(.cabin(size: 14, weight: .semibold))
                 .foregroundStyle(Palette.muted)
-            Text(TodayWidgetFormatter.formatCurrency(totalOwed, code: currencyCode))
+            Text(MoneyFormatter.formatCurrency(totalOwed, code: currencyCode))
                 .font(.cabin(size: 32, weight: .bold))
                 .tracking(-0.6)
                 .foregroundStyle(Palette.ink)

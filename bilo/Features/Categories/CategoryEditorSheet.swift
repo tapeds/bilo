@@ -239,39 +239,20 @@ struct CategoryEditorSheet: View {
 
     private func saveCategory() {
         guard !trimmedName.isEmpty else { return }
-        if let category {
-            let oldName = category.name
-            category.name = trimmedName
-            category.budget = budgetAmount
-            category.trackInSafeToSpend = budgetAmount > 0 ? trackInSafeToSpend : false
-            category.colorName = selectedColorName
-            category.icon = selectedIcon
-            if oldName != trimmedName {
-                FinanceLedger(modelContext: modelContext).cascadeCategoryRename(
-                    categoryId: category.entityId,
-                    from: oldName,
-                    to: trimmedName,
-                    workspaceId: category.workspaceId ?? targetWorkspace?.id
-                )
-            }
-        } else {
-            let newCategory = FinanceCategory(
-                name: trimmedName,
-                icon: selectedIcon,
-                budget: budgetAmount,
-                colorName: selectedColorName,
-                workspaceId: targetWorkspace?.id,
-                trackInSafeToSpend: budgetAmount > 0 ? trackInSafeToSpend : false
-            )
-            modelContext.insert(newCategory)
-        }
-        FinanceSyncEngine.shared.commitAndSync(modelContext)
+        FinanceLedger(modelContext: modelContext).saveCategory(
+            category,
+            name: trimmedName,
+            icon: selectedIcon,
+            budget: budgetAmount,
+            colorName: selectedColorName,
+            trackInSafeToSpend: trackInSafeToSpend,
+            workspaceId: targetWorkspace?.id
+        )
         dismiss()
     }
 
     private func deleteCategory(_ cat: FinanceCategory) {
-        modelContext.delete(cat)
-        FinanceSyncEngine.shared.commitAndSync(modelContext)
+        FinanceLedger(modelContext: modelContext).deleteCategory(cat)
         dismiss()
     }
 }

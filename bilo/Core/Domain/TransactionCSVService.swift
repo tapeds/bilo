@@ -139,6 +139,7 @@ enum TransactionCSVService {
         return rows.joined(separator: "\n")
     }
 
+    @MainActor
     @discardableResult
     static func importCSV(_ csvText: String, into context: ModelContext) -> CSVImportSummary {
         var summary = CSVImportSummary()
@@ -288,26 +289,28 @@ enum TransactionCSVService {
             }
 
             let isRecurring = parseBool(rawRecurring) && normalizedType != "Transfer"
-
-            let newTx = FinanceTransaction(
-                title: resolvedTitle,
-                amount: amount,
-                type: normalizedType,
-                accountName: accountName,
-                categoryName: resolvedCategory,
-                date: date,
+            let ledger = FinanceLedger(modelContext: context)
+            let newTx = ledger.insertImportedTransaction(
+                TransactionDraft(
+                    title: resolvedTitle,
+                    amount: amount,
+                    type: normalizedType,
+                    accountName: accountName,
+                    targetAccountName: normalizedType == "Transfer" ? resolvedToAccount : nil,
+                    categoryName: resolvedCategory,
+                    date: date,
+                    workspaceId: targetWorkspace.id
+                ),
                 isRecurring: isRecurring,
-                workspaceId: targetWorkspace.id
+                accounts: accounts,
+                categories: categories
             )
-            context.insert(newTx)
             existingTransactions.append(newTx)
-
-            FinanceLedger.applyBalanceChange(for: newTx, accounts: accounts, in: context)
             summary.importedCount += 1
         }
 
         if summary.importedCount > 0 || summary.createdWorkspacesCount > 0 || summary.createdAccountsCount > 0 || summary.createdCategoriesCount > 0 {
-            FinanceSyncEngine.shared.commitAndSync(context)
+            FinanceLedger(modelContext: context).commit()
         }
 
         return summary

@@ -278,23 +278,12 @@ struct SettingsSheet: View {
     }
 
     private func updateCurrency(_ code: String) {
-        if let active = activeWorkspace {
-            active.currencyCode = code
-        }
-
-        if activeWorkspace?.isDefault == true || activeWorkspace == nil {
-            if let defaultWs = workspaces.first(where: { $0.isDefault }) {
-                defaultWs.currencyCode = code
-            }
-        }
-
-        if let preference = preferences.first {
-            preference.currencyCode = code
-        } else {
-            modelContext.insert(FinancePreferences(cycleStartDay: monthStartDay, currencyCode: code))
-        }
-
-        FinanceSyncEngine.shared.commitAndSync(modelContext)
+        FinanceLedger(modelContext: modelContext).updateCurrency(
+            for: activeWorkspace,
+            to: code,
+            activeWorkspaceId: activeWorkspace?.id,
+            fallbackCycleStartDay: monthStartDay
+        )
     }
 
     private func handleCSVImport(_ result: Result<[URL], Error>) {

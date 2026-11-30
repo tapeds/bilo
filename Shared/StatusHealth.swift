@@ -3,12 +3,13 @@ import SwiftUI
 public enum BudgetHealth: Equatable, Sendable {
     case healthy
     case categoryOver
+    case atLimit
     case overBudget
 
     public var color: Color {
         switch self {
         case .healthy: return Palette.green
-        case .categoryOver: return Palette.yellow
+        case .categoryOver, .atLimit: return Palette.yellow
         case .overBudget: return Palette.coral
         }
     }
@@ -22,6 +23,9 @@ public enum BudgetHealth: Equatable, Sendable {
         guard budgetLimit > 0 else { return .healthy }
         if spent + upcomingBills > budgetLimit {
             return .overBudget
+        }
+        if spent + upcomingBills == budgetLimit {
+            return .atLimit
         }
         if overBudgetCategoryCount > 0 {
             return .categoryOver

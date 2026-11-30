@@ -49,11 +49,11 @@ struct CoverOverspendSheet: View {
     }
 
     private func formatCurrency(_ amount: Int) -> String {
-        TodayWidgetFormatter.formatCurrency(amount, code: currencyCode)
+        MoneyFormatter.formatCurrency(amount, code: currencyCode)
     }
 
     private func formatCompact(_ amount: Int) -> String {
-        TodayWidgetFormatter.formatCompactCurrency(amount, code: currencyCode)
+        MoneyFormatter.formatCompactCurrency(amount, code: currencyCode)
     }
 
     private var totalAllocated: Int {

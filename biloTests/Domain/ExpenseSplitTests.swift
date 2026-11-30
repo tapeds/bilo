@@ -128,20 +128,20 @@ struct ExpenseSplitTests {
             includeMe: true,
             participants: [SplitParticipant(name: "Alice"), SplitParticipant(name: "Bob")]
         )
-        let split = try #require(ExpenseSplitService.upsertSplit(draft: draft, for: tx, in: context))
+        let ledger = FinanceLedger(modelContext: context)
+        let split = try #require(ledger.upsertSplit(draft: draft, for: tx))
 
         #expect(bca.balance == 700_000)
         #expect(Int(tx.effectivePersonalAmount.rounded()) == 100_000)
         #expect(Int(split.totalOwedToMe.rounded()) == 200_000)
 
         let aliceId = split.participants[0].id
-        ExpenseSplitService.recordRepayment(
+        ledger.recordSplitRepayment(
             split: split,
             participantId: aliceId,
             amount: 60_000,
             receivingAccountName: "GoPay",
-            accounts: [bca, gopay],
-            in: context
+            accounts: [bca, gopay]
         )
 
         #expect(gopay.balance == 160_000)
@@ -153,14 +153,14 @@ struct ExpenseSplitTests {
         #expect(!reimbursement.isRegularIncome)
         #expect(!reimbursement.isRegularExpense)
         #expect(Int(reimbursement.amount.rounded()) == 60_000)
+        #expect(reimbursement.accountId == gopay.entityId)
 
-        ExpenseSplitService.recordPersonRepayment(
+        ledger.recordPersonRepayment(
             personName: "Alice",
             splits: [split],
             amount: 40_000,
             receivingAccountName: "BCA",
-            accounts: [bca, gopay],
-            in: context
+            accounts: [bca, gopay]
         )
 
         #expect(bca.balance == 740_000)

@@ -39,7 +39,7 @@ struct ManageCategoriesView: View {
     }
 
     private func formattedBalance(_ amount: Int) -> String {
-        TodayWidgetFormatter.formatCurrency(amount, code: currencyCode)
+        MoneyFormatter.formatCurrency(amount, code: currencyCode)
     }
 
     private func categoryColor(_ category: FinanceCategory) -> Color {
@@ -97,7 +97,7 @@ struct ManageCategoriesView: View {
                                             if adjustment != 0 {
                                                 let isIncoming = adjustment > 0
                                                 let sign = isIncoming ? "+" : "-"
-                                                let compact = TodayWidgetFormatter.formatCompactCurrency(abs(adjustment), code: currencyCode)
+                                                let compact = MoneyFormatter.formatCompactCurrency(abs(adjustment), code: currencyCode)
                                                 HStack(spacing: 2) {
                                                     Image(systemName: isIncoming ? "arrow.down.left" : "arrow.up.right")
                                                         .font(.system(size: 9, weight: .bold))

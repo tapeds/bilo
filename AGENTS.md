@@ -40,6 +40,7 @@
 - **Default workspace**: Named `"Default"`, always enabled, and not editable/deletable.
 
 ## Workflow & Documentation
+- **No code comments**: Express intent through clear naming, types, structure, and tests rather than comments (including `// MARK:` banners and explanatory doc comments). Only add a comment for an external, unchangeable constraint (e.g., an OS/framework quirk or spec constant like an OpenType FourCC).
 - **Commits**: Use Conventional Commits (`feat:`, `fix:`, `style:`, `refactor:`, etc.).
 - **Documentation**: Keep `README.md` and docs straightforward and clean, without decorative emoji/icons or fluff.
 - **Verification**: Keep unit tests updated when modifying domain logic and verify builds compile cleanly.

@@ -203,26 +203,25 @@ struct SettleSplitSheet: View {
 
     private func confirmRepayment() {
         guard isValid else { return }
+        let ledger = FinanceLedger(modelContext: modelContext)
         switch target {
         case .participant(let split, let participant):
-            ExpenseSplitService.recordRepayment(
+            ledger.recordSplitRepayment(
                 split: split,
                 participantId: participant.id,
                 amount: parsedAmount,
                 receivingAccountName: selectedAccount,
                 date: date,
-                accounts: accounts,
-                in: modelContext
+                accounts: accounts
             )
         case .person(let name, let splits, _):
-            ExpenseSplitService.recordPersonRepayment(
+            ledger.recordPersonRepayment(
                 personName: name,
                 splits: splits,
                 amount: parsedAmount,
                 receivingAccountName: selectedAccount,
                 date: date,
-                accounts: accounts,
-                in: modelContext
+                accounts: accounts
             )
         }
         dismiss()

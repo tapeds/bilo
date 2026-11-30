@@ -179,7 +179,7 @@ struct TransactionEditorSheet: View {
             resolveInitialFrequencyIfNeeded()
             if !didLoadSplit {
                 didLoadSplit = true
-                if let existing = ExpenseSplitService.fetchSplit(id: transaction.splitId, in: modelContext) {
+                if let existing = FinanceLedger(modelContext: modelContext).fetchSplit(id: transaction.splitId) {
                     splitDraft = ExpenseSplitDraft(from: existing)
                 }
             }

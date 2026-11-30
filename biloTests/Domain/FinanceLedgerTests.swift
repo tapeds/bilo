@@ -247,4 +247,80 @@ struct FinanceLedgerTests {
         #expect(transferTx.transferTargetAccountName == "Bank")
         #expect(shift.workspaceId == ws.id)
     }
+
+    @Test func updateBillRefreshesAccountAndCategoryUUIDsSoOldRenameCannotOverwrite() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let ledger = makeLedger(context)
+
+        let ws = FinanceWorkspace.makeDefault(currencyCode: "IDR")
+        let oldAcc = FinanceAccount(name: "Cash", kind: "Cash", balance: 1_000_000, workspaceId: ws.id)
+        let newAcc = FinanceAccount(name: "BCA", kind: "Bank", balance: 2_000_000, workspaceId: ws.id)
+        let oldCat = FinanceCategory(name: "Utilities", icon: "bolt.fill", budget: 500_000, workspaceId: ws.id)
+        let newCat = FinanceCategory(name: "Subscriptions", icon: "tv", budget: 500_000, workspaceId: ws.id)
+        let bill = FinanceBill(
+            title: "Fiber",
+            amount: 300_000,
+            dueDate: .now,
+            frequency: "Monthly",
+            categoryName: "Utilities",
+            accountName: "Cash",
+            workspaceId: ws.id,
+            accountId: oldAcc.entityId,
+            categoryId: oldCat.entityId
+        )
+
+        context.insert(ws)
+        context.insert(oldAcc)
+        context.insert(newAcc)
+        context.insert(oldCat)
+        context.insert(newCat)
+        context.insert(bill)
+        try context.save()
+
+        ledger.updateBill(
+            bill,
+            title: "Fiber",
+            amount: 350_000,
+            dueDate: .now,
+            frequency: "Monthly",
+            categoryName: "Subscriptions",
+            accountName: "BCA"
+        )
+
+        #expect(bill.accountId == newAcc.entityId)
+        #expect(bill.categoryId == newCat.entityId)
+
+        ledger.cascadeAccountRename(accountId: oldAcc.entityId, from: "Cash", to: "Wallet", workspaceId: ws.id)
+        ledger.cascadeCategoryRename(categoryId: oldCat.entityId, from: "Utilities", to: "Bills", workspaceId: ws.id)
+
+        #expect(bill.accountName == "BCA")
+        #expect(bill.categoryName == "Subscriptions")
+    }
+
+    @Test func updateCurrencySyncsPreferencesOnlyForDefaultOrActiveWorkspace() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+        let ledger = makeLedger(context)
+
+        let wsDefault = FinanceWorkspace.makeDefault(currencyCode: "IDR")
+        let wsTravel = FinanceWorkspace(name: "Travel", colorName: "blue", currencyCode: "JPY")
+        let prefs = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
+        context.insert(wsDefault)
+        context.insert(wsTravel)
+        context.insert(prefs)
+        try context.save()
+
+        ledger.updateCurrency(for: wsTravel, to: "EUR", activeWorkspaceId: wsDefault.id)
+        #expect(wsTravel.currencyCode == "EUR")
+        #expect(prefs.currencyCode == "IDR")
+
+        ledger.updateCurrency(for: wsTravel, to: "USD", activeWorkspaceId: wsTravel.id)
+        #expect(wsTravel.currencyCode == "USD")
+        #expect(prefs.currencyCode == "USD")
+
+        ledger.updateCurrency(for: wsDefault, to: "SGD", activeWorkspaceId: wsTravel.id)
+        #expect(wsDefault.currencyCode == "SGD")
+        #expect(prefs.currencyCode == "SGD")
+    }
 }

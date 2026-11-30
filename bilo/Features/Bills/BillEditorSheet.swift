@@ -160,13 +160,15 @@ struct BillEditorSheet: View {
 
     private func saveChanges() {
         guard !trimmedTitle.isEmpty else { return }
-        bill.title = trimmedTitle
-        bill.amount = amountValue
-        bill.dueDate = dueDate
-        bill.frequency = frequency
-        bill.categoryName = selectedCategory
-        bill.accountName = selectedAccount.isEmpty ? (scopedAccounts.first?.name ?? "") : selectedAccount
-        FinanceSyncEngine.shared.commitAndSync(modelContext)
+        FinanceLedger(modelContext: modelContext).updateBill(
+            bill,
+            title: trimmedTitle,
+            amount: amountValue,
+            dueDate: dueDate,
+            frequency: frequency,
+            categoryName: selectedCategory,
+            accountName: selectedAccount.isEmpty ? (scopedAccounts.first?.name ?? "") : selectedAccount
+        )
         dismiss()
     }
 

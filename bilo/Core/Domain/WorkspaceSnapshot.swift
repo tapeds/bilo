@@ -38,8 +38,76 @@ struct WorkspaceSnapshot {
     var committedBudget: Int { spendingSummary.totalExpenses + upcomingBillsInCycle }
     var freeRemainingBudget: Int { totalBudget - committedBudget }
     var isOverBudget: Bool { totalBudget > 0 && freeRemainingBudget < 0 }
+    var isAtBudgetLimit: Bool { totalBudget > 0 && freeRemainingBudget == 0 }
     var usedPercent: Int { FinanceMath.percentageInt(committedBudget, of: totalBudget) }
     var onBudgetCount: Int { max(activeBudgetCount - overBudgetCount, 0) }
+
+    var liquidAccounts: [FinanceAccount] { accounts.filter { !$0.isCreditAccount } }
+    var creditAccounts: [FinanceAccount] { accounts.filter(\.isCreditAccount) }
+    var totalLiquidAssets: Int { liquidAccounts.reduce(0) { $0 + $1.balance } }
+    var totalCreditOwed: Int { creditAccounts.reduce(0) { $0 + $1.owedAmount } }
+
+    var totalOwedToMe: Int { splits.reduce(0.0) { $0 + $1.totalOwedToMe }.roundedInt }
+    var unsettledSplitsCount: Int { splits.filter { !$0.isFullySettled }.count }
+    var splitPersonSummaries: [SplitPersonSummary] { ExpenseSplitCalculator.personSummaries(from: splits) }
+
+    struct UpcomingObligationsSummary {
+        let windowDays: Int
+        let upcomingBills: [FinanceBill]
+        let upcomingCredit: [UpcomingCreditObligation]
+        let allCredit: [UpcomingCreditObligation]
+        let totalAmount: Int
+        let count: Int
+        let earliestBill: FinanceBill?
+        let earliest: (title: String, dueDate: Date)?
+    }
+
+    func upcomingObligations(windowDays: Int) -> UpcomingObligationsSummary {
+        let normalizedDays = UpcomingBillsWindow.normalizedDays(windowDays)
+        let today = calendar.startOfDay(for: referenceDate)
+        let filteredBills = UpcomingBillsWindow.filter(bills, days: normalizedDays, relativeTo: today, calendar: calendar)
+        let filteredCredit = CreditAccountCalculator.upcomingObligations(
+            accounts: accounts,
+            transactions: transactions,
+            days: normalizedDays,
+            relativeTo: today,
+            calendar: calendar
+        )
+        let allActiveCredit = CreditAccountCalculator.allActiveObligations(
+            accounts: accounts,
+            transactions: transactions,
+            relativeTo: today,
+            calendar: calendar
+        )
+        let total = filteredBills.reduce(0) { $0 + $1.amount } + filteredCredit.reduce(0) { $0 + $1.amount }
+        let count = filteredBills.count + filteredCredit.count
+        let earliestBill = filteredBills.first ?? UpcomingBillsWindow.earliestUpcoming(from: bills, relativeTo: today, calendar: calendar)
+        let earliestCredit = filteredCredit.first ?? allActiveCredit.first
+
+        let resolvedEarliest: (title: String, dueDate: Date)? = {
+            switch (earliestBill, earliestCredit) {
+            case let (b?, c?):
+                return b.dueDate <= c.dueDate ? (b.title, b.dueDate) : (c.title, c.dueDate)
+            case let (b?, nil):
+                return (b.title, b.dueDate)
+            case let (nil, c?):
+                return (c.title, c.dueDate)
+            case (nil, nil):
+                return nil
+            }
+        }()
+
+        return UpcomingObligationsSummary(
+            windowDays: normalizedDays,
+            upcomingBills: filteredBills,
+            upcomingCredit: filteredCredit,
+            allCredit: allActiveCredit,
+            totalAmount: total,
+            count: count,
+            earliestBill: earliestBill,
+            earliest: resolvedEarliest
+        )
+    }
 
     func netShift(for categoryName: String) -> Int {
         netShiftsByCategory[categoryName] ?? 0
@@ -106,9 +174,11 @@ struct WorkspaceSnapshot {
         var overCount = 0
         for category in scopedCategories {
             let effective = max(category.budget + (netShifts[category.name] ?? 0), 0)
-            guard effective > 0 else { continue }
+            guard category.budget > 0 || effective > 0 else { continue }
             activeCount += 1
-            if (spending.spentByCategory[category.name] ?? 0) > effective {
+            let spent = spending.spentByCategory[category.name] ?? 0
+            let threshold = category.budget > 0 ? min(category.budget, effective) : effective
+            if spent > threshold {
                 overCount += 1
             }
         }

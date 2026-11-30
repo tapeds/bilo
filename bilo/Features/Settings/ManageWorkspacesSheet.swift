@@ -209,17 +209,11 @@ struct ManageWorkspacesSheet: View {
     }
 
     private func updateCurrency(for workspace: FinanceWorkspace, to code: String) {
-        workspace.currencyCode = code
-
-        if workspace.isDefault || activeWorkspace?.id == workspace.id {
-            if let preference = preferences.first {
-                preference.currencyCode = code
-            } else {
-                modelContext.insert(FinancePreferences(cycleStartDay: 1, currencyCode: code))
-            }
-        }
-
-        FinanceSyncEngine.shared.commitAndSync(modelContext)
+        FinanceLedger(modelContext: modelContext).updateCurrency(
+            for: workspace,
+            to: code,
+            activeWorkspaceId: activeWorkspace?.id
+        )
     }
 
     private func selectWorkspace(_ workspace: FinanceWorkspace) {
@@ -232,7 +226,7 @@ struct ManageWorkspacesSheet: View {
     private func delete(_ workspace: FinanceWorkspace) {
         let wasActive = activeWorkspace?.id == workspace.id
         withAnimation(.biloData) {
-            WorkspaceManager.deleteWorkspace(workspace, in: modelContext)
+            FinanceLedger(modelContext: modelContext).deleteWorkspace(workspace)
             if wasActive {
                 let fallback = WorkspaceManager.ensureDefaultWorkspace(in: modelContext)
                 activeWorkspaceIdString = fallback.id.uuidString

@@ -49,22 +49,19 @@ struct SplitEditorSheet: View {
     }
 
     private var targetWorkspace: FinanceWorkspace? {
-        if let workspaceId {
-            return workspaces.first { $0.id == workspaceId }
-        }
-        return WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
+        WorkspaceManager.resolveWorkspace(id: workspaceId, from: workspaces, activeIdString: activeWorkspaceIdString)
     }
 
     private var scopedSplits: [FinanceExpenseSplit] {
-        savedSplits.filter { targetWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
+        savedSplits.scoped(to: targetWorkspace)
     }
 
     private var recentPeople: [String] {
-        ExpenseSplitService.recentPeopleNames(from: scopedSplits)
+        ExpenseSplitCalculator.recentPeopleNames(from: scopedSplits)
     }
 
     private var currencySymbol: String {
-        TodayWidgetFormatter.currencySymbol(for: currencyCode)
+        MoneyFormatter.currencySymbol(for: currencyCode)
     }
 
     private var calculation: SplitCalculationResult {

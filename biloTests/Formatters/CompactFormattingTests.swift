@@ -4,15 +4,15 @@ import Foundation
 
 struct CompactFormattingTests {
     private func currencySymbol(for code: String) -> String {
-        TodayWidgetFormatter.currencySymbol(for: code)
+        MoneyFormatter.currencySymbol(for: code)
     }
 
     private func formatCompactNumber(_ value: Int) -> String {
-        TodayWidgetFormatter.formatCompactNumber(value)
+        MoneyFormatter.formatCompactNumber(value)
     }
 
     private func formatCompactCurrency(_ value: Int, code: String) -> String {
-        TodayWidgetFormatter.formatCompactCurrency(value, code: code)
+        MoneyFormatter.formatCompactCurrency(value, code: code)
     }
 
     @Test func currencySymbolsMapCorrectly() {

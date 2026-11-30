@@ -74,7 +74,7 @@ struct WorkspaceTests {
         let context = container.mainContext
 
         let defaultWs = WorkspaceManager.ensureDefaultWorkspace(in: context)
-        WorkspaceManager.deleteWorkspace(defaultWs, in: context)
+        FinanceLedger(modelContext: context).deleteWorkspace(defaultWs)
 
         let fetched = try context.fetch(FetchDescriptor<FinanceWorkspace>())
         #expect(fetched.count == 1)
@@ -106,7 +106,7 @@ struct WorkspaceTests {
         context.insert(defTx)
         try context.save()
 
-        WorkspaceManager.deleteWorkspace(tripWs, in: context)
+        FinanceLedger(modelContext: context).deleteWorkspace(tripWs)
 
         let remainingWorkspaces = try context.fetch(FetchDescriptor<FinanceWorkspace>())
         #expect(remainingWorkspaces.count == 1)

@@ -232,30 +232,17 @@ struct AccountEditorSheet: View {
         }
 
         if let account {
-            let oldName = account.name
-            account.name = trimmedName
-            account.kind = kind
-            account.colorName = colorName
-            account.creditLimit = resolvedLimit
-            account.statementDay = resolvedStatementDay
-            account.dueDay = resolvedDueDay
-            if oldName != trimmedName {
-                FinanceLedger(modelContext: modelContext).cascadeAccountRename(
-                    accountId: account.entityId,
-                    from: oldName,
-                    to: trimmedName,
-                    workspaceId: account.workspaceId ?? targetWorkspace?.id
-                )
-            }
-            if account.balance != targetBalance {
-                FinanceLedger(modelContext: modelContext).adjustAccountBalance(
-                    account: account,
-                    newBalance: targetBalance,
-                    workspaceId: targetWorkspace?.id
-                )
-            } else {
-                FinanceSyncEngine.shared.commitAndSync(modelContext)
-            }
+            FinanceLedger(modelContext: modelContext).updateAccount(
+                account,
+                name: trimmedName,
+                kind: kind,
+                targetBalance: targetBalance,
+                colorName: colorName,
+                creditLimit: resolvedLimit,
+                statementDay: resolvedStatementDay,
+                dueDay: resolvedDueDay,
+                workspaceId: targetWorkspace?.id
+            )
         } else {
             _ = FinanceLedger(modelContext: modelContext).createAccount(
                 name: trimmedName,
@@ -272,8 +259,7 @@ struct AccountEditorSheet: View {
     }
 
     private func deleteAccount(_ acc: FinanceAccount) {
-        modelContext.delete(acc)
-        FinanceSyncEngine.shared.commitAndSync(modelContext)
+        FinanceLedger(modelContext: modelContext).deleteAccount(acc)
         dismiss()
     }
 }

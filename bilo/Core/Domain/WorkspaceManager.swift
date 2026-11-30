@@ -30,18 +30,9 @@ struct WorkspaceManager {
             defaultWorkspace = newDefault
         }
 
-        backfillLegacyData(to: defaultWorkspace.id, in: context)
+        FinanceLedger.backfillLegacyData(to: defaultWorkspace.id, in: context)
 
         return defaultWorkspace
-    }
-
-    private static func backfillLegacyData(to defaultWorkspaceId: UUID, in context: ModelContext) {
-        FinanceLedger.backfillLegacyData(to: defaultWorkspaceId, in: context)
-    }
-
-    @MainActor
-    static func deleteWorkspace(_ workspace: FinanceWorkspace, in context: ModelContext) {
-        FinanceLedger(modelContext: context).deleteWorkspace(workspace)
     }
 
     static func resolveActiveWorkspace(from workspaces: [FinanceWorkspace], activeIdString: String) -> FinanceWorkspace? {

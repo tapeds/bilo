@@ -53,23 +53,16 @@ struct DraftExpense: Identifiable, Codable, Equatable, Sendable {
 final class DraftExpenseStore: ObservableObject {
     static let shared = DraftExpenseStore()
 
-    static let appGroupID = "group.farrell.bilo"
+    static let appGroupID = AppGroupDataStorage.defaultAppGroupID
     static let storageKey = "bilo_draft_expenses"
     static let fileName = "bilo_draft_expenses.json"
 
     @Published private(set) var drafts: [DraftExpense] = []
 
-    private var sharedFileURL: URL? {
-        FileManager.default
-            .containerURL(forSecurityApplicationGroupIdentifier: Self.appGroupID)?
-            .appendingPathComponent(Self.fileName)
-    }
+    private let store: AppGroupCodableStore<[DraftExpense]>
 
-    private var suiteDefaults: UserDefaults? {
-        UserDefaults(suiteName: Self.appGroupID)
-    }
-
-    init(loadInitial: Bool = true) {
+    init(storage: KeyedDataStorage = AppGroupDataStorage(), loadInitial: Bool = true) {
+        self.store = AppGroupCodableStore(key: Self.storageKey, fileName: Self.fileName, storage: storage)
         if loadInitial {
             reload()
         }
@@ -136,11 +129,7 @@ final class DraftExpenseStore: ObservableObject {
 
     func clearAll() {
         drafts = []
-        if let fileURL = sharedFileURL {
-            try? FileManager.default.removeItem(at: fileURL)
-        }
-        suiteDefaults?.removeObject(forKey: Self.storageKey)
-        UserDefaults.standard.removeObject(forKey: Self.storageKey)
+        store.clear()
     }
 
     @discardableResult
@@ -167,27 +156,10 @@ final class DraftExpenseStore: ObservableObject {
     }
 
     private func loadFromDisk() -> [DraftExpense] {
-        let decoder = JSONDecoder()
-        let candidates: [Data?] = [
-            sharedFileURL.flatMap { try? Data(contentsOf: $0) },
-            suiteDefaults?.data(forKey: Self.storageKey),
-            UserDefaults.standard.data(forKey: Self.storageKey)
-        ]
-        for case let data? in candidates {
-            if let decoded = try? decoder.decode([DraftExpense].self, from: data) {
-                return decoded
-            }
-        }
-        return []
+        store.load() ?? []
     }
 
     private func saveToDisk(_ items: [DraftExpense]) {
-        guard let data = try? JSONEncoder().encode(items) else { return }
-
-        if let fileURL = sharedFileURL {
-            try? data.write(to: fileURL, options: .atomic)
-        }
-        suiteDefaults?.set(data, forKey: Self.storageKey)
-        UserDefaults.standard.set(data, forKey: Self.storageKey)
+        store.save(items)
     }
 }

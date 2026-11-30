@@ -61,19 +61,19 @@ struct ActivityView: View {
     }
 
     private var scopedTransactions: [FinanceTransaction] {
-        savedTransactions.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
+        savedTransactions.scoped(to: activeWorkspace)
     }
 
     private var scopedCategories: [FinanceCategory] {
-        savedCategories.filter { activeWorkspace?.matches(workspaceId: $0.workspaceId) ?? true }
+        savedCategories.scoped(to: activeWorkspace)
     }
 
     private var fallbackStartDay: Int { preferences.first?.cycleStartDay ?? 1 }
     private var cycleRule: CycleRule {
-        activeWorkspace?.resolvedCycleRule(fallbackStartDay: fallbackStartDay) ?? CycleRule(startDay: fallbackStartDay)
+        WorkspaceManager.resolvedCycleRule(workspace: activeWorkspace, preferences: preferences.first)
     }
     private var currencyCode: String {
-        activeWorkspace?.currencyCode ?? preferences.first?.currencyCode ?? "IDR"
+        WorkspaceManager.resolvedCurrency(workspace: activeWorkspace, preferences: preferences.first)
     }
 
     private var currentCycleMonth: CycleMonth {

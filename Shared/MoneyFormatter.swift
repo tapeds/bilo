@@ -103,4 +103,3 @@ public enum MoneyFormatter {
     }
 }
 
-public typealias TodayWidgetFormatter = MoneyFormatter

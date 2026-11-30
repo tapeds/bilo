@@ -130,9 +130,6 @@ struct MainTabView: View {
                 appState.showingAddTransaction = false
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .openAddTransactionSheet)) { _ in
-            showingAdd = true
-        }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             FinanceSyncEngine.shared.handleLifecycleRefresh(in: modelContext)
         }
@@ -321,43 +318,15 @@ struct MainTabView: View {
             topItems.sort { $0.amount > $1.amount }
         }
 
-        let activeUpcomingDays = UpcomingBillsWindow.normalizedDays(upcomingWindowDays)
-        let upcomingBills = UpcomingBillsWindow.filter(wsBills, days: activeUpcomingDays, relativeTo: today, calendar: calendar)
-        let upcomingCredit = CreditAccountCalculator.upcomingObligations(
-            accounts: wsAccs,
-            transactions: wsTxs,
-            days: activeUpcomingDays,
-            relativeTo: today,
-            calendar: calendar
-        )
-        let allCredit = CreditAccountCalculator.allActiveObligations(
-            accounts: wsAccs,
-            transactions: wsTxs,
-            relativeTo: today,
-            calendar: calendar
-        )
-        let upcomingTotal = upcomingBills.reduce(0) { $0 + $1.amount } + upcomingCredit.reduce(0) { $0 + $1.amount }
-        let upcomingCount = upcomingBills.count + upcomingCredit.count
-        let earliestBill = upcomingBills.first ?? UpcomingBillsWindow.earliestUpcoming(from: wsBills, relativeTo: today, calendar: calendar)
-        let earliestCredit = upcomingCredit.first ?? allCredit.first
+        let obligations = snapshot.upcomingObligations(windowDays: upcomingWindowDays)
+        let activeUpcomingDays = obligations.windowDays
+        let upcomingTotal = obligations.totalAmount
+        let upcomingCount = obligations.count
+        let resolvedEarliest = obligations.earliest
 
-        let resolvedEarliest: (title: String, dueDate: Date)? = {
-            switch (earliestBill, earliestCredit) {
-            case let (b?, c?):
-                return b.dueDate <= c.dueDate ? (b.title, b.dueDate) : (c.title, c.dueDate)
-            case let (b?, nil):
-                return (b.title, b.dueDate)
-            case let (nil, c?):
-                return (c.title, c.dueDate)
-            case (nil, nil):
-                return nil
-            }
-        }()
-
-        let wsSplits = snapshot.splits
-        let totalOwedToMe = wsSplits.reduce(0.0) { $0 + $1.totalOwedToMe }.roundedInt
-        let unsettledSplitsCount = wsSplits.filter { !$0.isFullySettled }.count
-        let splitPersonSummaries = ExpenseSplitService.personSummaries(from: wsSplits)
+        let totalOwedToMe = snapshot.totalOwedToMe
+        let unsettledSplitsCount = snapshot.unsettledSplitsCount
+        let splitPersonSummaries = snapshot.splitPersonSummaries
 
         return VStack(spacing: 12) {
             HStack(spacing: 12) {
@@ -379,7 +348,7 @@ struct MainTabView: View {
                     UpcomingBillsBentoCard(
                         totalDue: upcomingTotal,
                         billCount: upcomingCount,
-                        earliestBill: earliestBill,
+                        earliestBill: obligations.earliestBill,
                         earliestTitle: resolvedEarliest?.title,
                         earliestDueDate: resolvedEarliest?.dueDate,
                         currencyCode: code,
@@ -466,7 +435,7 @@ struct MainTabView: View {
                                 AccountCard(
                                     name: account.name,
                                     kind: "\(account.kind) · \(currencyCode)",
-                                    balance: TodayWidgetFormatter.formatCurrency(account.balance, code: currencyCode),
+                                    balance: MoneyFormatter.formatCurrency(account.balance, code: currencyCode),
                                     symbol: CategoryStyle.accountIcon(forKind: account.kind),
                                     tint: CategoryStyle.accountTint(forKind: account.kind, colorName: account.colorName)
                                 ) {
@@ -524,7 +493,7 @@ struct MainTabView: View {
                 VStack(alignment: .leading, spacing: 7) {
                     Text(hasCredit ? "Net worth" : "Total assets")
                         .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.muted)
-                    Text(totalAssets, format: .currency(code: currencyCode).locale(TodayWidgetFormatter.locale(for: currencyCode)).precision(.fractionLength(0)))
+                    Text(totalAssets, format: .currency(code: currencyCode).locale(MoneyFormatter.locale(for: currencyCode)).precision(.fractionLength(0)))
                         .font(.cabin(size: 33, weight: .bold)).tracking(-0.6).foregroundStyle(Palette.ink)
                         .lineLimit(1).minimumScaleFactor(0.72)
                         .contentTransition(.numericText())

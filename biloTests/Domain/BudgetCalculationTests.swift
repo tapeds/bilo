@@ -91,7 +91,17 @@ struct BudgetCalculationTests {
             budgetLimit: budgetLimit,
             overBudgetCategoryCount: 0
         )
-        #expect(exact == .healthy)
+        #expect(exact == .atLimit)
+        #expect(exact.color == Palette.yellow)
+
+        let exactWithCategoryOver = BudgetHealth.evaluate(
+            spent: 2_500_000,
+            upcomingBills: 500_000,
+            budgetLimit: budgetLimit,
+            overBudgetCategoryCount: 1
+        )
+        #expect(exactWithCategoryOver == .atLimit)
+        #expect(exactWithCategoryOver.color == Palette.yellow)
 
         let categoryOver = BudgetHealth.evaluate(
             spent: 1_500_000,

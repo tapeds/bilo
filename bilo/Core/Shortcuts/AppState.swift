@@ -11,10 +11,5 @@ final class AppState: ObservableObject {
 
     func openAddTransaction() {
         showingAddTransaction = true
-        NotificationCenter.default.post(name: .openAddTransactionSheet, object: nil)
     }
-}
-
-extension Notification.Name {
-    static let openAddTransactionSheet = Notification.Name("bilo.openAddTransactionSheet")
 }

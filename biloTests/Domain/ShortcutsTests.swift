@@ -16,26 +16,14 @@ struct ShortcutsTests {
         #expect(String(localized: CreateExpenseFromNotificationIntent.title) == "Create Expense from Notification")
     }
 
-    @Test func performingIntentUpdatesAppStateAndPostsNotification() async throws {
+    @Test func performingIntentUpdatesAppState() async throws {
         let appState = AppState.shared
         appState.showingAddTransaction = false
-
-        var notificationReceived = false
-        let observer = NotificationCenter.default.addObserver(
-            forName: .openAddTransactionSheet,
-            object: nil,
-            queue: .main
-        ) { _ in
-            notificationReceived = true
-        }
 
         let intent = LogTransactionIntent()
         _ = try await intent.perform()
 
         #expect(appState.showingAddTransaction)
-        #expect(notificationReceived)
-
-        NotificationCenter.default.removeObserver(observer)
         appState.showingAddTransaction = false
     }
 

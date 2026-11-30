@@ -292,24 +292,4 @@ public enum FinanceMonthCycle {
         let maxDate = calendar.date(byAdding: .day, value: -1, to: nextStart) ?? nextStart
         return minDate...max(minDate, maxDate)
     }
-
-    public static func start(containing date: Date, startDay: Int, calendar: Calendar = .current) -> Date {
-        start(containing: date, rule: CycleRule(startDay: startDay), calendar: calendar)
-    }
-
-    public static func nextStart(after start: Date, startDay: Int, calendar: Calendar = .current) -> Date {
-        nextStart(after: start, rule: CycleRule(startDay: startDay), calendar: calendar)
-    }
-
-    public static func end(after start: Date, startDay: Int, calendar: Calendar = .current) -> Date {
-        end(after: start, rule: CycleRule(startDay: startDay), calendar: calendar)
-    }
-
-    public static func contains(_ date: Date, cycleStarting start: Date, startDay: Int, calendar: Calendar = .current) -> Bool {
-        contains(date, cycleStarting: start, rule: CycleRule(startDay: startDay), calendar: calendar)
-    }
-
-    public static func title(for start: Date, startDay: Int, includeYear: Bool = false, calendar: Calendar = .current) -> String {
-        title(for: start, rule: CycleRule(startDay: startDay), includeYear: includeYear, calendar: calendar)
-    }
 }

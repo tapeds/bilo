@@ -106,13 +106,97 @@ struct WorkspaceSnapshotTests {
             calendar: calendar
         )
 
-        TodayWidgetDataManager.shared.update(from: snapshot)
-        let widget = TodayWidgetDataManager.shared.loadSnapshot(for: nov10, calendar: calendar)
+        let widgetManager = TodayWidgetDataManager(storage: InMemoryKeyedDataStorage(), onWrite: {})
+        widgetManager.update(from: snapshot)
+        let widget = widgetManager.loadSnapshot(for: nov10, calendar: calendar)
 
         #expect(snapshot.totalBudget == 2_100_000)
         #expect(snapshot.safeToSpend.spentToday == 50_000)
         #expect(widget.spentToday == 50_000)
         #expect(widget.totalBudget == snapshot.safeToSpend.totalBudget)
         #expect(Int(widget.safePerDay) == snapshot.safeToSpend.safePerDay)
+    }
+
+    @Test func borrowedCategoryCountsAsOverBudgetWhileUnborrowedAtExactLimitStaysOnBudget() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let nov1 = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 1)))
+        let nov10 = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 10)))
+
+        let ws = FinanceWorkspace(name: "Default", currencyCode: "IDR", isDefault: true)
+        let prefs = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
+
+        let food = FinanceCategory(name: "Food", icon: "fork.knife", budget: 500_000, workspaceId: ws.id)
+        let shopping = FinanceCategory(name: "Shopping", icon: "bag.fill", budget: 500_000, workspaceId: ws.id)
+        let rent = FinanceCategory(name: "Rent", icon: "house.fill", budget: 1_000_000, workspaceId: ws.id)
+
+        let shift = BudgetShift(
+            fromCategoryName: "Shopping",
+            toCategoryName: "Food",
+            amount: 100_000,
+            date: nov10,
+            cycleStartDate: nov1,
+            workspaceId: ws.id
+        )
+
+        let foodTx = FinanceTransaction(title: "Dinner", amount: 600_000, type: "Expense", accountName: "Cash", categoryName: "Food", date: nov10, workspaceId: ws.id)
+        let rentTx = FinanceTransaction(title: "Rent", amount: 1_000_000, type: "Expense", accountName: "Cash", categoryName: "Rent", date: nov10, workspaceId: ws.id)
+
+        let snap = WorkspaceSnapshot.build(
+            workspace: ws,
+            preferences: prefs,
+            transactions: [foodTx, rentTx],
+            categories: [food, shopping, rent],
+            shifts: [shift],
+            referenceDate: nov10,
+            calendar: calendar
+        )
+
+        #expect(snap.activeBudgetCount == 3)
+        #expect(snap.overBudgetCount == 1)
+        #expect(snap.onBudgetCount == 2)
+        #expect(snap.budgetHealth == .categoryOver)
+        #expect(!snap.isAtBudgetLimit)
+
+        let shoppingOverTx = FinanceTransaction(title: "Shoes", amount: 450_000, type: "Expense", accountName: "Cash", categoryName: "Shopping", date: nov10, workspaceId: ws.id)
+        let snapWithLenderOver = WorkspaceSnapshot.build(
+            workspace: ws,
+            preferences: prefs,
+            transactions: [foodTx, rentTx, shoppingOverTx],
+            categories: [food, shopping, rent],
+            shifts: [shift],
+            referenceDate: nov10,
+            calendar: calendar
+        )
+
+        #expect(snapWithLenderOver.overBudgetCount == 2)
+        #expect(snapWithLenderOver.onBudgetCount == 1)
+    }
+
+    @Test func totalBudgetAtExactLimitReportsAtLimitHealth() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let nov10 = try #require(calendar.date(from: DateComponents(year: 2026, month: 11, day: 10)))
+
+        let ws = FinanceWorkspace(name: "Default", currencyCode: "IDR", isDefault: true)
+        let prefs = FinancePreferences(cycleStartDay: 1, currencyCode: "IDR")
+        let rent = FinanceCategory(name: "Rent", icon: "house.fill", budget: 1_000_000, workspaceId: ws.id)
+        let rentTx = FinanceTransaction(title: "Rent", amount: 1_000_000, type: "Expense", accountName: "Cash", categoryName: "Rent", date: nov10, workspaceId: ws.id)
+
+        let snap = WorkspaceSnapshot.build(
+            workspace: ws,
+            preferences: prefs,
+            transactions: [rentTx],
+            categories: [rent],
+            referenceDate: nov10,
+            calendar: calendar
+        )
+
+        #expect(snap.freeRemainingBudget == 0)
+        #expect(snap.isAtBudgetLimit)
+        #expect(!snap.isOverBudget)
+        #expect(snap.overBudgetCount == 0)
+        #expect(snap.onBudgetCount == 1)
+        #expect(snap.budgetHealth == .atLimit)
     }
 }
