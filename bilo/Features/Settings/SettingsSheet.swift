@@ -206,31 +206,9 @@ struct SettingsSheet: View {
             .padding(.top, 16)
             .padding(.bottom, 32)
             }
-            .overlay {
-                VStack(spacing: 0) {
-                    LinearGradient(
-                        colors: [Palette.paper, Palette.paper.opacity(0.86), Palette.paper.opacity(0)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: 88)
-
-                    Spacer()
-
-                    LinearGradient(
-                        colors: [Palette.paper.opacity(0), Palette.paper.opacity(0.92), Palette.paper],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                    .frame(height: 56)
-                }
-                .ignoresSafeArea()
-                .allowsHitTesting(false)
-            }
-            .background(Palette.paper.ignoresSafeArea())
+            .biloSheetEdgeFade()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
@@ -281,6 +259,7 @@ struct SettingsSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .presentationBackground(Palette.paper)
     }
 
     private var currencyPickerSection: some View {

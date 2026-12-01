@@ -90,9 +90,11 @@ struct AdjustCycleDateSheet: View {
                         .accessibilityIdentifier("cycleOverride.resetButton")
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 36)
             }
-            .background(Palette.paper.ignoresSafeArea())
+            .biloSheetEdgeFade()
             .navigationTitle("Adjust cycle start")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -113,6 +115,7 @@ struct AdjustCycleDateSheet: View {
             }
         }
         .presentationDetents([.large])
+        .presentationBackground(Palette.paper)
     }
 
     private func saveOverride() {
@@ -293,9 +296,11 @@ struct MonthlyCycleSettingsView: View {
                 .padding(14)
                 .biloCard(cornerRadius: 16)
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, 36)
         }
-        .background(Palette.paper.ignoresSafeArea())
+        .biloSheetEdgeFade()
         .navigationTitle("Monthly cycle")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editingCycleMonth) { cm in

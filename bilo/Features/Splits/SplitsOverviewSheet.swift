@@ -83,10 +83,11 @@ struct SplitsOverviewSheet: View {
                         byExpenseList
                     }
                 }
-                .padding(16)
-                .padding(.bottom, 24)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 36)
             }
-            .background(Palette.paper.ignoresSafeArea())
+            .biloSheetEdgeFade()
             .navigationTitle("Group Splits")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

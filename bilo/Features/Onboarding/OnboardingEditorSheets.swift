@@ -112,9 +112,11 @@ struct OnboardingCustomCategorySheet: View {
                         }
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 36)
             }
-            .background(Palette.paper.ignoresSafeArea())
+            .biloSheetEdgeFade()
             .navigationTitle("New category")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -154,6 +156,7 @@ struct OnboardingCustomCategorySheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .presentationBackground(Palette.paper)
     }
 }
 
@@ -294,9 +297,11 @@ struct OnboardingAccountDraftSheet: View {
                         .buttonStyle(.biloSpring(scale: 0.98))
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 36)
             }
-            .background(Palette.paper.ignoresSafeArea())
+            .biloSheetEdgeFade()
             .navigationTitle(existing == nil ? "New account" : "Edit account")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -336,6 +341,7 @@ struct OnboardingAccountDraftSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.hidden)
+        .presentationBackground(Palette.paper)
     }
 
     private var placeholderName: String {

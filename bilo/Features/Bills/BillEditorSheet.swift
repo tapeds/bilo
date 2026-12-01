@@ -132,9 +132,11 @@ struct BillEditorSheet: View {
                         onDelete: deleteBill
                     )
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 36)
             }
-            .background(Palette.paper.ignoresSafeArea())
+            .biloSheetEdgeFade()
             .navigationTitle("Edit Bill")
             .navigationBarTitleDisplayMode(.inline)
             .biloEditorToolbar(
@@ -146,6 +148,7 @@ struct BillEditorSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .presentationBackground(Palette.paper)
         .sheet(isPresented: $showingAmountEntry) {
             BalanceEntrySheet(
                 balanceText: $amountText,

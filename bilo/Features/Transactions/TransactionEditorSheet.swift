@@ -163,9 +163,11 @@ struct TransactionEditorSheet: View {
                         onDelete: deleteTransaction
                     )
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 36)
             }
-            .background(Palette.paper.ignoresSafeArea())
+            .biloSheetEdgeFade()
             .navigationTitle("Edit Transaction")
             .navigationBarTitleDisplayMode(.inline)
             .biloEditorToolbar(
@@ -177,6 +179,7 @@ struct TransactionEditorSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .presentationBackground(Palette.paper)
         .onAppear {
             let ledger = FinanceLedger(modelContext: modelContext)
             if !didResolveInitialFrequency {

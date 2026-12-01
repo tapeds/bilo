@@ -28,20 +28,9 @@ struct NotificationShortcutGuideView: View {
             .padding(.top, 16)
             .padding(.bottom, 28)
         }
-        .overlay(alignment: .top) {
-            LinearGradient(
-                colors: [Palette.paper, Palette.paper.opacity(0.86), Palette.paper.opacity(0)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 88)
-            .ignoresSafeArea(edges: .top)
-            .allowsHitTesting(false)
-        }
-        .background(Palette.paper.ignoresSafeArea())
+        .biloSheetEdgeFade(bottom: false)
         .navigationTitle("Notification shortcut")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbarBackground(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             openShortcutsFooter
         }

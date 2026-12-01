@@ -74,7 +74,7 @@ struct SafeToSpendBreakdownSheet: View {
                 .padding(.top, 16)
                 .padding(.bottom, 32)
             }
-            .background(Palette.paper.ignoresSafeArea())
+            .biloSheetEdgeFade()
             .navigationTitle("Safe to Spend")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -90,8 +90,10 @@ struct SafeToSpendBreakdownSheet: View {
                 NavigationStack {
                     ManageCategoriesView(workspaceId: targetWorkspace?.id)
                 }
+                .presentationBackground(Palette.paper)
             }
         }
+        .presentationBackground(Palette.paper)
     }
 
     private var cycleSummaryCard: some View {

@@ -211,9 +211,11 @@ struct CategoryEditorSheet: View {
                         }
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 36)
             }
-            .background(Palette.paper.ignoresSafeArea())
+            .biloSheetEdgeFade()
             .navigationTitle(category == nil ? "New Category" : "Edit Category")
             .navigationBarTitleDisplayMode(.inline)
             .biloEditorToolbar(
@@ -225,6 +227,7 @@ struct CategoryEditorSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .presentationBackground(Palette.paper)
         .sheet(isPresented: $showingBudgetEntry) {
             BalanceEntrySheet(
                 balanceText: $budgetText,

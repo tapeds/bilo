@@ -150,9 +150,11 @@ struct ManageCategoriesView: View {
                     .animation(.biloData, value: scopedCategories.map(\.persistentModelID))
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, 36)
         }
-        .background(Palette.paper.ignoresSafeArea())
+        .biloSheetEdgeFade()
         .navigationTitle("Manage Categories")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

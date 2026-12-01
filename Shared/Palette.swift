@@ -220,9 +220,92 @@ struct BiloCardModifier: ViewModifier {
     }
 }
 
+struct BiloSheetEdgeFadeModifier: ViewModifier {
+    var top: Bool = true
+    var bottom: Bool = true
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                GeometryReader { proxy in
+                    let height = proxy.size.height
+                    let topHeight = min(88, max(64, height * 0.115))
+                    let bottomHeight = min(56, max(28, height * 0.072))
+
+                    VStack(spacing: 0) {
+                        if top {
+                            LinearGradient(
+                                colors: [Palette.paper, Palette.paper.opacity(0.86), Palette.paper.opacity(0)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: topHeight)
+                        }
+
+                        Spacer(minLength: 0)
+
+                        if bottom {
+                            LinearGradient(
+                                colors: [Palette.paper.opacity(0), Palette.paper.opacity(0.92), Palette.paper],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .frame(height: bottomHeight)
+                        }
+                    }
+                }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            }
+            .background(Palette.paper.ignoresSafeArea())
+            .toolbarBackground(.hidden, for: .navigationBar)
+    }
+}
+
+struct BiloScrollEdgeFadeModifier: ViewModifier {
+    var topHeight: CGFloat = 24
+    var bottomHeight: CGFloat = 24
+
+    func body(content: Content) -> some View {
+        content
+            .overlay {
+                VStack(spacing: 0) {
+                    if topHeight > 0 {
+                        LinearGradient(
+                            colors: [Palette.paper, Palette.paper.opacity(0.86), Palette.paper.opacity(0)],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: topHeight)
+                    }
+
+                    Spacer(minLength: 0)
+
+                    if bottomHeight > 0 {
+                        LinearGradient(
+                            colors: [Palette.paper.opacity(0), Palette.paper.opacity(0.92), Palette.paper],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        )
+                        .frame(height: bottomHeight)
+                    }
+                }
+                .allowsHitTesting(false)
+            }
+    }
+}
+
 extension View {
     func biloCard(cornerRadius: CGFloat = 18, strokeOpacity: Double = 0.16) -> some View {
         modifier(BiloCardModifier(cornerRadius: cornerRadius, strokeOpacity: strokeOpacity))
+    }
+
+    func biloSheetEdgeFade(top: Bool = true, bottom: Bool = true) -> some View {
+        modifier(BiloSheetEdgeFadeModifier(top: top, bottom: bottom))
+    }
+
+    func biloScrollEdgeFade(topHeight: CGFloat = 24, bottomHeight: CGFloat = 24) -> some View {
+        modifier(BiloScrollEdgeFadeModifier(topHeight: topHeight, bottomHeight: bottomHeight))
     }
 }
 

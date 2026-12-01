@@ -164,9 +164,11 @@ struct PayCreditSheet: View {
                         }
                     }
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 36)
             }
-            .background(Palette.paper.ignoresSafeArea())
+            .biloSheetEdgeFade()
             .navigationTitle("Pay \(creditAccount.name)")
             .navigationBarTitleDisplayMode(.inline)
             .biloEditorToolbar(

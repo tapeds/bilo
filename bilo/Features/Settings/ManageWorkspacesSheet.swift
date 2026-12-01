@@ -66,9 +66,11 @@ struct ManageWorkspacesSheet: View {
                     }
                     .buttonStyle(.biloSpring(scale: 0.98))
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 36)
             }
-            .background(Palette.paper.ignoresSafeArea())
+            .biloSheetEdgeFade()
             .navigationTitle("Manage workspaces")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -100,6 +102,7 @@ struct ManageWorkspacesSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .presentationBackground(Palette.paper)
     }
 
     private func workspaceRow(_ workspace: FinanceWorkspace) -> some View {

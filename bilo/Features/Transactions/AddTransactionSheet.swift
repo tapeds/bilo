@@ -396,8 +396,11 @@ struct AddTransactionSheet: View {
                         }
                     }
                 }
-                .padding(.horizontal, 16).padding(.bottom, 18)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
+                .padding(.bottom, 28)
             }
+            .biloScrollEdgeFade()
 
             Button { saveTransaction() } label: {
                 Text("Save").font(.cabin(size: 18, weight: .semibold)).foregroundStyle(Palette.paper)

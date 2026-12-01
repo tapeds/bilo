@@ -96,9 +96,11 @@ struct BudgetsSheet: View {
 
                     categoriesSection
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 36)
             }
-            .background(Palette.paper.ignoresSafeArea())
+            .biloSheetEdgeFade()
             .navigationTitle("Insights")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -113,6 +115,7 @@ struct BudgetsSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .presentationBackground(Palette.paper)
     }
 
     private var cycleSummaryCard: some View {

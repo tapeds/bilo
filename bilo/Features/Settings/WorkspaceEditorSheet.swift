@@ -34,9 +34,11 @@ struct WorkspaceEditorSheet: View {
                     colorSection
                     currencySection
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.top, 16)
+                .padding(.bottom, 36)
             }
-            .background(Palette.paper.ignoresSafeArea())
+            .biloSheetEdgeFade()
             .navigationTitle(isEditing ? "Edit Workspace" : "New Workspace")
             .navigationBarTitleDisplayMode(.inline)
             .biloEditorToolbar(
@@ -59,6 +61,7 @@ struct WorkspaceEditorSheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.hidden)
+        .presentationBackground(Palette.paper)
     }
 
     private var canSave: Bool {
