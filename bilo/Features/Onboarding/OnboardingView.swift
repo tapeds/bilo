@@ -19,7 +19,7 @@ struct OnboardingView: View {
     @State private var step: OnboardingStep = .welcome
     @State private var draft = OnboardingDraft()
 
-    @State private var showingCSVSheet = false
+    @State private var showingBackupSheet = false
     @State private var budgetTarget: CategoryBudgetTarget?
     @State private var budgetText = ""
     @State private var showingCustomCategory = false
@@ -105,14 +105,12 @@ struct OnboardingView: View {
             }
         }
         .preferredColorScheme(.dark)
-        .sheet(isPresented: $showingCSVSheet) {
-            OnboardingCSVImportSheet(
-                currencyCode: draft.currencyCode,
-                onImportAndFinish: {
+        .sheet(isPresented: $showingBackupSheet) {
+            BackupImportSheet(
+                hasExistingData: false,
+                primaryActionTitle: "Restore & open bilo",
+                onRestored: { _ in
                     onComplete()
-                },
-                onImportAndContinue: {
-                    advance(to: .payday)
                 }
             )
         }
@@ -163,17 +161,17 @@ struct OnboardingView: View {
         HStack {
             if step == .welcome {
                 Button {
-                    showingCSVSheet = true
+                    showingBackupSheet = true
                 } label: {
-                    Text("Import CSV")
+                    Text("Import backup")
                         .font(.cabin(size: 13, weight: .medium))
                         .foregroundStyle(Palette.muted.opacity(0.55))
-                        .padding(.vertical, 6)
+                        .frame(minHeight: 44, alignment: .leading)
                         .padding(.trailing, 12)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier("onboarding.importCSVButton")
+                .accessibilityIdentifier("onboarding.importBackupButton")
             } else {
                 Button {
                     goBack()
@@ -181,7 +179,7 @@ struct OnboardingView: View {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(Palette.ink.opacity(0.58))
-                        .frame(width: 34, height: 34, alignment: .leading)
+                        .frame(width: 44, height: 44, alignment: .leading)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -196,14 +194,14 @@ struct OnboardingView: View {
                 Text("Skip")
                     .font(.cabin(size: 13, weight: .medium))
                     .foregroundStyle(Palette.muted.opacity(0.45))
-                    .padding(.vertical, 6)
+                    .frame(minHeight: 44, alignment: .trailing)
                     .padding(.leading, 12)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("onboarding.skipButton")
         }
-        .frame(height: 36)
+        .frame(height: 44)
     }
 
     @ViewBuilder
@@ -287,20 +285,20 @@ struct OnboardingView: View {
     private func subtlePrimaryButton(_ title: String, disabled: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.cabin(size: 15, weight: .semibold))
+                .font(.cabin(size: 17, weight: .semibold))
                 .foregroundStyle(disabled ? Palette.muted : Palette.ink)
                 .frame(maxWidth: .infinity)
-                .frame(height: 50)
+                .frame(height: 54)
                 .background(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
+                    Capsule()
                         .fill(Color.white.opacity(disabled ? 0.04 : 0.09))
                         .overlay(
-                            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                            Capsule()
                                 .strokeBorder(Color.white.opacity(disabled ? 0.06 : 0.14), lineWidth: 1)
                         )
                 )
         }
-        .buttonStyle(.biloSpring(scale: 0.98))
+        .buttonStyle(.biloSpring(scale: 0.96))
         .disabled(disabled)
     }
 

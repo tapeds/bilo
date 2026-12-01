@@ -7,17 +7,25 @@ struct SettingsSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var preferences: [FinancePreferences]
     @Query private var workspaces: [FinanceWorkspace]
+    @Query private var accounts: [FinanceAccount]
+    @Query private var categories: [FinanceCategory]
+    @Query private var transactions: [FinanceTransaction]
+    @Query private var bills: [FinanceBill]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
     @AppStorage(UpcomingBillsWindow.storageKey) private var upcomingWindowDays: Int = UpcomingBillsWindow.defaultDays
 
     @State private var showingWorkspaceManager = false
     @State private var showingResetAlert = false
-    @State private var showingCSVExporter = false
-    @State private var showingCSVImporter = false
-    @State private var exportDocument = CSVTransactionDocument()
-    @State private var csvStatusAlertTitle = ""
-    @State private var csvStatusAlertMessage = ""
-    @State private var showingCSVStatusAlert = false
+    @State private var showingBackupExporter = false
+    @State private var showingBackupImporter = false
+    @State private var exportDocument = FinanceBackupDocument()
+    @State private var backupStatusAlertTitle = ""
+    @State private var backupStatusAlertMessage = ""
+    @State private var showingBackupStatusAlert = false
+
+    private var hasExistingData: Bool {
+        !accounts.isEmpty || !categories.isEmpty || !transactions.isEmpty || !bills.isEmpty
+    }
 
     private var activeWorkspace: FinanceWorkspace? {
         WorkspaceManager.resolveActiveWorkspace(from: workspaces, activeIdString: activeWorkspaceIdString)
@@ -123,27 +131,34 @@ struct SettingsSheet: View {
                 .biloCard(cornerRadius: 16)
 
                 Button {
-                    exportDocument = CSVTransactionDocument(csvText: TransactionCSVService.exportCSV(from: modelContext))
-                    showingCSVExporter = true
+                    do {
+                        let data = try FinanceBackupService.exportBackupData(from: modelContext)
+                        exportDocument = FinanceBackupDocument(data: data)
+                        showingBackupExporter = true
+                    } catch {
+                        backupStatusAlertTitle = "Export Failed"
+                        backupStatusAlertMessage = error.localizedDescription
+                        showingBackupStatusAlert = true
+                    }
                 } label: {
                     settingsRow(
-                        "Export transactions (CSV)",
+                        "Export backup",
                         icon: "square.and.arrow.up"
                     )
                 }
                 .buttonStyle(.biloSpring(scale: 0.98))
-                .accessibilityIdentifier("settings.exportCSVButton")
+                .accessibilityIdentifier("settings.exportBackupButton")
 
                 Button {
-                    showingCSVImporter = true
+                    showingBackupImporter = true
                 } label: {
                     settingsRow(
-                        "Import transactions (CSV)",
+                        "Import backup",
                         icon: "square.and.arrow.down"
                     )
                 }
                 .buttonStyle(.biloSpring(scale: 0.98))
-                .accessibilityIdentifier("settings.importCSVButton")
+                .accessibilityIdentifier("settings.importBackupButton")
 
                 Button {
                     showingResetAlert = true
@@ -195,29 +210,30 @@ struct SettingsSheet: View {
             } message: {
                 Text("This will permanently delete all transactions, accounts, categories, and bills, and reset preferences to default. This action cannot be undone.")
             }
-            .alert(csvStatusAlertTitle, isPresented: $showingCSVStatusAlert) {
+            .alert(backupStatusAlertTitle, isPresented: $showingBackupStatusAlert) {
                 Button("OK", role: .cancel) { }
             } message: {
-                Text(csvStatusAlertMessage)
+                Text(backupStatusAlertMessage)
             }
             .fileExporter(
-                isPresented: $showingCSVExporter,
+                isPresented: $showingBackupExporter,
                 document: exportDocument,
-                contentType: .commaSeparatedText,
-                defaultFilename: TransactionCSVService.defaultExportFilename()
+                contentType: .json,
+                defaultFilename: FinanceBackupService.defaultExportFilename()
             ) { result in
                 if case .failure(let error) = result {
-                    csvStatusAlertTitle = "Export Failed"
-                    csvStatusAlertMessage = error.localizedDescription
-                    showingCSVStatusAlert = true
+                    backupStatusAlertTitle = "Export Failed"
+                    backupStatusAlertMessage = error.localizedDescription
+                    showingBackupStatusAlert = true
                 }
             }
-            .fileImporter(
-                isPresented: $showingCSVImporter,
-                allowedContentTypes: [.commaSeparatedText, .plainText],
-                allowsMultipleSelection: false
-            ) { result in
-                handleCSVImport(result)
+            .sheet(isPresented: $showingBackupImporter) {
+                BackupImportSheet(
+                    hasExistingData: hasExistingData,
+                    onRestored: { summary in
+                        presentImportSummary(summary)
+                    }
+                )
             }
             .sheet(isPresented: $showingWorkspaceManager) {
                 ManageWorkspacesSheet()
@@ -286,53 +302,35 @@ struct SettingsSheet: View {
         )
     }
 
-    private func handleCSVImport(_ result: Result<[URL], Error>) {
-        switch result {
-        case .failure(let error):
-            csvStatusAlertTitle = "Import Failed"
-            csvStatusAlertMessage = error.localizedDescription
-            showingCSVStatusAlert = true
-        case .success(let urls):
-            guard let url = urls.first else { return }
-            let didStartAccessing = url.startAccessingSecurityScopedResource()
-            defer {
-                if didStartAccessing {
-                    url.stopAccessingSecurityScopedResource()
-                }
-            }
-
-            do {
-                let data = try Data(contentsOf: url)
-                guard let csvText = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1) else {
-                    csvStatusAlertTitle = "Import Failed"
-                    csvStatusAlertMessage = "Could not decode the selected CSV file."
-                    showingCSVStatusAlert = true
-                    return
-                }
-
-                let summary = TransactionCSVService.importCSV(csvText, into: modelContext)
-                csvStatusAlertTitle = "Import Complete"
-                var lines = ["Imported \(summary.importedCount) transaction\(summary.importedCount == 1 ? "" : "s")."]
-                if summary.skippedCount > 0 {
-                    lines.append("Skipped \(summary.skippedCount) duplicate or invalid row\(summary.skippedCount == 1 ? "" : "s").")
-                }
-                if summary.createdWorkspacesCount > 0 {
-                    lines.append("Created \(summary.createdWorkspacesCount) new workspace\(summary.createdWorkspacesCount == 1 ? "" : "s").")
-                }
-                if summary.createdAccountsCount > 0 {
-                    lines.append("Created \(summary.createdAccountsCount) new account\(summary.createdAccountsCount == 1 ? "" : "s").")
-                }
-                if summary.createdCategoriesCount > 0 {
-                    lines.append("Created \(summary.createdCategoriesCount) new categor\(summary.createdCategoriesCount == 1 ? "y" : "ies").")
-                }
-                csvStatusAlertMessage = lines.joined(separator: "\n")
-                showingCSVStatusAlert = true
-            } catch {
-                csvStatusAlertTitle = "Import Failed"
-                csvStatusAlertMessage = error.localizedDescription
-                showingCSVStatusAlert = true
-            }
+    private func presentImportSummary(_ summary: BackupImportSummary) {
+        backupStatusAlertTitle = summary.mode == .replace ? "Backup Restored" : "Backup Merged"
+        var lines: [String] = []
+        if summary.workspacesCount > 0 {
+            lines.append("\(summary.workspacesCount) workspace\(summary.workspacesCount == 1 ? "" : "s")")
         }
+        if summary.accountsCount > 0 {
+            lines.append("\(summary.accountsCount) account\(summary.accountsCount == 1 ? "" : "s")")
+        }
+        if summary.categoriesCount > 0 {
+            lines.append("\(summary.categoriesCount) categor\(summary.categoriesCount == 1 ? "y" : "ies")")
+        }
+        if summary.billsCount > 0 {
+            lines.append("\(summary.billsCount) bill\(summary.billsCount == 1 ? "" : "s")")
+        }
+        if summary.transactionsCount > 0 {
+            lines.append("\(summary.transactionsCount) transaction\(summary.transactionsCount == 1 ? "" : "s")")
+        }
+        if summary.splitsCount > 0 {
+            lines.append("\(summary.splitsCount) split\(summary.splitsCount == 1 ? "" : "s")")
+        }
+        if summary.budgetShiftsCount > 0 {
+            lines.append("\(summary.budgetShiftsCount) budget shift\(summary.budgetShiftsCount == 1 ? "" : "s")")
+        }
+        if summary.skippedTransactionsCount > 0 {
+            lines.append("Skipped \(summary.skippedTransactionsCount) duplicate transaction\(summary.skippedTransactionsCount == 1 ? "" : "s").")
+        }
+        backupStatusAlertMessage = lines.isEmpty ? "No new data was added." : lines.joined(separator: "\n")
+        showingBackupStatusAlert = true
     }
 
     private func settingsRow(_ title: String, detail: String = "", icon: String) -> some View {

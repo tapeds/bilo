@@ -18,27 +18,6 @@ struct OnboardingCoordinatorTests {
         #expect(OnboardingCoordinator.shouldShowOnboarding(hasCompletedFlag: false, hasExistingData: false, isUITesting: true) == false)
     }
 
-    @Test func csvPreviewCountsValidFailedAndSampleRows() {
-        let csv = """
-        date,title,amount,type,account,to_account,category,is_recurring,workspace
-        2026-11-01,Kopi,28000,Expense,GoPay,,Food & dining,false,Default
-        2026-11-02,Grab,45000,Expense,GoPay,,Transport,false,Default
-        bad-date,Broken,1000,Expense,Cash,,Others,false,Default
-        2026-11-03,Salary,12000000,Income,BCA,,Salary,false,Default
-        2026-11-04,Lunch,55000,Expense,GoPay,,Food & dining,false,Default
-        2026-11-05,Zero,0,Expense,Cash,,Others,false,Default
-        """
-
-        let preview = TransactionCSVService.previewCSV(csv, sampleLimit: 3)
-        #expect(preview.totalRowsParsed == 6)
-        #expect(preview.validCount == 4)
-        #expect(preview.failedCount == 2)
-        #expect(preview.sampleRows.count == 3)
-        #expect(preview.sampleRows[0].title == "Kopi")
-        #expect(preview.sampleRows[1].title == "Grab")
-        #expect(preview.sampleRows[2].title == "Salary")
-    }
-
     @Test func commitSavesCurrencyPaydayCategoriesAndAccounts() throws {
         let container = try makeContainer()
         let context = container.mainContext
