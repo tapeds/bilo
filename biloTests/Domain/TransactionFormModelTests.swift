@@ -92,6 +92,24 @@ struct TransactionFormModelTests {
         #expect(draft?.targetAccountName == "Cash")
     }
 
+    @Test func syncAccountsPrefersLastUsedAccountWhenNoDraftHintExists() {
+        var form = TransactionFormModel()
+        form.syncAccounts(
+            availableNames: ["BCA", "Cash", "GoPay"],
+            fallbackHint: nil,
+            preferredAccountName: "GoPay"
+        )
+        #expect(form.accountName == "GoPay")
+
+        var draftForm = TransactionFormModel()
+        draftForm.syncAccounts(
+            availableNames: ["BCA", "Cash", "GoPay"],
+            fallbackHint: "BCA",
+            preferredAccountName: "GoPay"
+        )
+        #expect(draftForm.accountName == "BCA")
+    }
+
     @Test func linkedBillFrequencyResolvesByBillIdEvenAfterBillRename() throws {
         let container = try makeContainer()
         let context = container.mainContext

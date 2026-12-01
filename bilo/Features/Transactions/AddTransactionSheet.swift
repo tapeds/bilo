@@ -12,7 +12,8 @@ private struct OverspendPromptPayload: Identifiable {
 struct AddTransactionSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Query private var savedFinanceCategories: [FinanceCategory]
-    @Query private var savedAccounts: [FinanceAccount]
+    @Query(sort: \FinanceAccount.name) private var savedAccounts: [FinanceAccount]
+    @Query(sort: \FinanceTransaction.date, order: .reverse) private var savedTransactions: [FinanceTransaction]
     @Query private var preferences: [FinancePreferences]
     @Query private var workspaces: [FinanceWorkspace]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
@@ -162,11 +163,19 @@ struct AddTransactionSheet: View {
             )
         }
         .onAppear {
-            form.syncAccounts(availableNames: scopedAccounts.map(\.name), fallbackHint: draft?.notificationSource)
+            form.syncAccounts(
+                availableNames: scopedAccounts.map(\.name),
+                fallbackHint: draft?.notificationSource,
+                preferredAccountName: preferredLastUsedAccountName
+            )
             form.syncInitialCategory(availableExpenseCategoryNames: scopedFinanceCategories.map(\.name), draft: draft)
         }
         .onChange(of: scopedAccounts.map(\.name)) { _, names in
-            form.syncAccounts(availableNames: names, fallbackHint: draft?.notificationSource)
+            form.syncAccounts(
+                availableNames: names,
+                fallbackHint: draft?.notificationSource,
+                preferredAccountName: preferredLastUsedAccountName
+            )
         }
         .onChange(of: form.accountName) { _, newAccount in
             form.selectAccount(newAccount, availableNames: scopedAccounts.map(\.name))
@@ -578,7 +587,28 @@ struct AddTransactionSheet: View {
             cycleStartDate: cycleStartDate,
             draftId: draft?.id
         )
+        saveLastUsedAccountName(txDraft.accountName)
         dismiss()
+    }
+
+    private var lastUsedAccountStorageKey: String {
+        "lastUsedAccountName.\(targetWorkspace?.id.uuidString ?? "default")"
+    }
+
+    private var preferredLastUsedAccountName: String? {
+        if let saved = UserDefaults.standard.string(forKey: lastUsedAccountStorageKey), !saved.isEmpty {
+            return saved
+        }
+        return savedTransactions
+            .scoped(to: targetWorkspace)
+            .first(where: { $0.isRegularExpense || $0.isRegularIncome || $0.transactionType == .transfer })?
+            .accountName
+    }
+
+    private func saveLastUsedAccountName(_ accountName: String) {
+        let trimmed = accountName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        UserDefaults.standard.set(trimmed, forKey: lastUsedAccountStorageKey)
     }
 
     private var formattedAmount: String {

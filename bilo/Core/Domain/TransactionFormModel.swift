@@ -125,11 +125,16 @@ struct TransactionFormModel: Equatable {
         }
     }
 
-    mutating func syncAccounts(availableNames: [String], fallbackHint: String? = nil) {
+    mutating func syncAccounts(
+        availableNames: [String],
+        fallbackHint: String? = nil,
+        preferredAccountName: String? = nil
+    ) {
         guard !availableNames.isEmpty else { return }
         if !availableNames.contains(accountName) {
             if let matched = matchedAccountName(for: accountName, in: availableNames)
-                ?? matchedAccountName(for: fallbackHint ?? "", in: availableNames) {
+                ?? matchedAccountName(for: fallbackHint ?? "", in: availableNames)
+                ?? matchedAccountName(for: preferredAccountName ?? "", in: availableNames) {
                 accountName = matched
             } else {
                 accountName = availableNames[0]
