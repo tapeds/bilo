@@ -69,4 +69,27 @@ struct ConsolidatedHelpersTests {
         let nextYear = yearly.nextDueDate(calendar: calendar)!
         #expect(calendar.component(.year, from: nextYear) == 2027)
     }
+
+    @Test func numericKeypadAuxiliaryKeyAdaptsByCurrency() {
+        for code in ["IDR", "idr", "JPY", "KRW"] {
+            #expect(NumericKeypadAuxiliaryKey.forCurrency(code, allowsDecimal: true) == .tripleZero)
+            #expect(NumericKeypadAuxiliaryKey.forCurrency(code, allowsDecimal: false) == .tripleZero)
+        }
+        for code in ["USD", "EUR", "SGD"] {
+            #expect(NumericKeypadAuxiliaryKey.forCurrency(code, allowsDecimal: true) == .decimal)
+            #expect(NumericKeypadAuxiliaryKey.forCurrency(code, allowsDecimal: false) == .none)
+        }
+    }
+
+    @Test func numericKeypadTripleZeroAndBackspaceBehavior() {
+        #expect(NumericKeypad.applyKey("000", to: "0", allowsDecimal: false, maxDigits: 12) == "0")
+        #expect(NumericKeypad.applyKey("000", to: "25", allowsDecimal: false, maxDigits: 12) == "25000")
+        #expect(NumericKeypad.applyKey("000", to: "25000", allowsDecimal: false, maxDigits: 12) == "25000000")
+        #expect(NumericKeypad.applyKey("000", to: "123456789", allowsDecimal: false, maxDigits: 12) == "123456789000")
+        #expect(NumericKeypad.applyKey("000", to: "1234567890", allowsDecimal: false, maxDigits: 12) == "1234567890")
+        #expect(NumericKeypad.applyKey("000", to: "12.5", allowsDecimal: true, maxDigits: 12) == "12.5")
+        #expect(NumericKeypad.applyKey("delete.left", to: "25000", allowsDecimal: false, maxDigits: 12) == "2500")
+        #expect(NumericKeypad.applyKey("delete.left", to: "5", allowsDecimal: false, maxDigits: 12) == "0")
+        #expect(NumericKeypad.applyKey("delete.left", to: "", allowsDecimal: false, maxDigits: 12) == "0")
+    }
 }

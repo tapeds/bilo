@@ -227,12 +227,53 @@ struct DatePickerCard: View {
     }
 }
 
+enum NumericKeypadAuxiliaryKey: Equatable {
+    case none
+    case decimal
+    case tripleZero
+
+    var symbol: String {
+        switch self {
+        case .none: ""
+        case .decimal: "."
+        case .tripleZero: "000"
+        }
+    }
+
+    static func forCurrency(_ code: String, allowsDecimal: Bool) -> Self {
+        let zeroDecimalCurrencies: Set<String> = ["IDR", "JPY", "KRW"]
+        if zeroDecimalCurrencies.contains(code.uppercased()) {
+            return .tripleZero
+        }
+        return allowsDecimal ? .decimal : .none
+    }
+}
+
 struct NumericKeypad: View {
-    let allowsDecimal: Bool
+    let auxiliaryKey: NumericKeypadAuxiliaryKey
     let onKey: (String) -> Void
 
+    init(auxiliaryKey: NumericKeypadAuxiliaryKey, onKey: @escaping (String) -> Void) {
+        self.auxiliaryKey = auxiliaryKey
+        self.onKey = onKey
+    }
+
+    init(currencyCode: String, allowsDecimal: Bool, onKey: @escaping (String) -> Void) {
+        self.auxiliaryKey = .forCurrency(currencyCode, allowsDecimal: allowsDecimal)
+        self.onKey = onKey
+    }
+
     private var keys: [String] {
-        ["1", "2", "3", "4", "5", "6", "7", "8", "9", allowsDecimal ? "." : "", "0", "delete.left"]
+        ["1", "2", "3", "4", "5", "6", "7", "8", "9", auxiliaryKey.symbol, "0", "delete.left"]
+    }
+
+    private func accessibilityLabel(for key: String) -> String {
+        switch key {
+        case "delete.left": "Delete last digit"
+        case "000": "Triple zero"
+        case ".": "Decimal point"
+        default: key
+        }
     }
 
     var body: some View {
@@ -245,6 +286,10 @@ struct NumericKeypad: View {
                         Group {
                             if key == "delete.left" {
                                 Image(systemName: "delete.left").font(.system(size: 23, weight: .medium))
+                            } else if key == "000" {
+                                Text(key)
+                                    .font(.cabin(size: 22, weight: .medium))
+                                    .tracking(-0.5)
                             } else {
                                 Text(key).font(.cabin(size: 29, weight: .medium))
                             }
@@ -255,7 +300,7 @@ struct NumericKeypad: View {
                         .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                     }
                     .buttonStyle(.biloSpring(scale: 0.94))
-                    .accessibilityLabel(key == "delete.left" ? "Delete last digit" : key)
+                    .accessibilityLabel(accessibilityLabel(for: key))
                 }
             }
         }
@@ -268,6 +313,7 @@ struct NumericKeypad: View {
         maxDigits: Int = 12
     ) -> String {
         if key == "delete.left" {
+            guard !current.isEmpty else { return "0" }
             var next = current
             next.removeLast()
             return next.isEmpty ? "0" : next
@@ -275,6 +321,10 @@ struct NumericKeypad: View {
         if key == "." {
             guard allowsDecimal, !current.contains(".") else { return current }
             return current + "."
+        }
+        if key == "000" {
+            guard current != "0", !current.contains(".") else { return current }
+            return current.count + 3 <= maxDigits ? current + "000" : current
         }
         if allowsDecimal, let dotIndex = current.firstIndex(of: "."), current.distance(from: dotIndex, to: current.endIndex) > 2 {
             return current

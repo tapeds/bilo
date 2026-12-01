@@ -50,14 +50,18 @@ struct BalanceEntrySheet: View {
                 .foregroundStyle(Palette.muted)
             Text("\(currencySymbol) \(formattedAmount)")
                 .font(.cabin(size: 49, weight: .semibold))
+                .monospacedDigit()
                 .tracking(-1.2)
-                .lineLimit(1).minimumScaleFactor(0.55)
+                .lineLimit(1)
+                .minimumScaleFactor(0.35)
+                .allowsTightening(true)
+                .frame(maxWidth: .infinity, minHeight: 60)
                 .contentTransition(.numericText())
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
             Spacer(minLength: 18)
 
-            NumericKeypad(allowsDecimal: false) { key in
+            NumericKeypad(currencyCode: currencyCode, allowsDecimal: false) { key in
                 withAnimation(.biloData) {
                     amount = NumericKeypad.applyKey(key, to: amount, allowsDecimal: false, maxDigits: 15)
                 }

@@ -197,17 +197,27 @@ struct AddTransactionSheet: View {
 
             Text("\(currencySymbol) \(formattedAmount)")
                 .font(.cabin(size: 55, weight: .semibold))
+                .monospacedDigit()
                 .tracking(-1.5)
-                .lineLimit(1).minimumScaleFactor(0.55)
+                .lineLimit(1)
+                .minimumScaleFactor(0.35)
+                .allowsTightening(true)
+                .frame(maxWidth: .infinity, minHeight: 68)
                 .contentTransition(.numericText())
                 .padding(.horizontal, 16)
                 .accessibilityLabel("Amount: \(formattedAmount) \(currencyCode)")
 
             Spacer(minLength: 14)
 
-            NumericKeypad(allowsDecimal: true) { key in
+            let keypadAllowsDecimal = NumericKeypadAuxiliaryKey.forCurrency(currencyCode, allowsDecimal: true) == .decimal
+            NumericKeypad(currencyCode: currencyCode, allowsDecimal: true) { key in
                 withAnimation(.biloSelection) {
-                    form.amountText = NumericKeypad.applyKey(key, to: form.amountText, allowsDecimal: true, maxDigits: 12)
+                    form.amountText = NumericKeypad.applyKey(
+                        key,
+                        to: form.amountText,
+                        allowsDecimal: keypadAllowsDecimal,
+                        maxDigits: 12
+                    )
                 }
             }
             .padding(.horizontal, 16)
@@ -335,7 +345,12 @@ struct AddTransactionSheet: View {
             } label: {
                 Text("\(currencySymbol) \(formattedAmount)")
                     .font(.cabin(size: 35, weight: .semibold))
+                    .monospacedDigit()
                     .tracking(-0.8)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.45)
+                    .allowsTightening(true)
+                    .padding(.horizontal, 16)
             }
             .buttonStyle(.biloSpring(scale: 0.96))
             .padding(.top, 20).padding(.bottom, 17)
