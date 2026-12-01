@@ -35,6 +35,13 @@ struct CSVImportSummary: Equatable {
     var createdCategoriesCount: Int = 0
 }
 
+struct CSVImportPreview: Equatable {
+    let totalRowsParsed: Int
+    let validCount: Int
+    let failedCount: Int
+    let sampleRows: [ImportedTransactionRow]
+}
+
 enum TransactionCSVService {
     static let headers = [
         "date",
@@ -139,16 +146,34 @@ enum TransactionCSVService {
         return rows.joined(separator: "\n")
     }
 
+    static func previewCSV(_ csvText: String, sampleLimit: Int = 3) -> CSVImportPreview {
+        let parsed = parseImportRows(csvText)
+        return CSVImportPreview(
+            totalRowsParsed: parsed.totalRowsParsed,
+            validCount: parsed.rows.count,
+            failedCount: parsed.failedCount,
+            sampleRows: Array(parsed.rows.prefix(max(0, sampleLimit)))
+        )
+    }
+
     @MainActor
     @discardableResult
     static func importCSV(_ csvText: String, into context: ModelContext) -> CSVImportSummary {
-        var summary = CSVImportSummary()
-
-        let strippedText = csvText.hasPrefix("\u{FEFF}") ? String(csvText.dropFirst()) : csvText
-        let parsedRows = parseCSVRows(strippedText)
-        guard !parsedRows.isEmpty else { return summary }
+        let parsed = parseImportRows(csvText)
+        guard parsed.totalRowsParsed > 0 else { return CSVImportSummary() }
 
         let defaultWorkspace = WorkspaceManager.ensureDefaultWorkspace(in: context)
+        return FinanceLedger(modelContext: context).importTransactions(
+            parsed.rows,
+            initialSkippedCount: parsed.failedCount,
+            defaultWorkspace: defaultWorkspace
+        )
+    }
+
+    private static func parseImportRows(_ csvText: String) -> (rows: [ImportedTransactionRow], failedCount: Int, totalRowsParsed: Int) {
+        let strippedText = csvText.hasPrefix("\u{FEFF}") ? String(csvText.dropFirst()) : csvText
+        let parsedRows = parseCSVRows(strippedText)
+        guard !parsedRows.isEmpty else { return ([], 0, 0) }
 
         let firstRowLower = parsedRows[0].map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
         let hasHeader = firstRowLower.contains("date") && firstRowLower.contains("amount")
@@ -156,16 +181,18 @@ enum TransactionCSVService {
         let columnIndexMap = Dictionary(columnNames.enumerated().map { ($1, $0) }, uniquingKeysWith: { _, last in last })
         let startRowIndex = hasHeader ? 1 : 0
 
-        guard startRowIndex < parsedRows.count else { return summary }
+        guard startRowIndex < parsedRows.count else { return ([], 0, 0) }
 
         var parsedImportRows: [ImportedTransactionRow] = []
-        var skippedCount = 0
+        var failedCount = 0
+        var totalRowsParsed = 0
 
         for rowIndex in startRowIndex..<parsedRows.count {
             let row = parsedRows[rowIndex]
             if row.allSatisfy({ $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) {
                 continue
             }
+            totalRowsParsed += 1
 
             func value(for column: String) -> String {
                 guard let idx = columnIndexMap[column], idx < row.count else { return "" }
@@ -186,7 +213,7 @@ enum TransactionCSVService {
                   let amount = parseAmount(rawAmount),
                   amount > 0,
                   let normalizedType = normalizeType(rawType) else {
-                skippedCount += 1
+                failedCount += 1
                 continue
             }
 
@@ -234,12 +261,7 @@ enum TransactionCSVService {
             )
         }
 
-        summary = FinanceLedger(modelContext: context).importTransactions(
-            parsedImportRows,
-            initialSkippedCount: skippedCount,
-            defaultWorkspace: defaultWorkspace
-        )
-        return summary
+        return (parsedImportRows, failedCount, totalRowsParsed)
     }
 
     static func escapeCSVField(_ field: String) -> String {

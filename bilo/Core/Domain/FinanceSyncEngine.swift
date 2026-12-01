@@ -78,6 +78,7 @@ struct FinanceSyncEngine {
     ) {
         userDefaults.set(defaultWorkspaceId.uuidString, forKey: WorkspaceManager.activeWorkspaceKey)
         userDefaults.set(UpcomingBillsWindow.defaultDays, forKey: UpcomingBillsWindow.storageKey)
+        userDefaults.set(false, forKey: OnboardingStorage.completedKey)
         do {
             try modelContext.save()
         } catch {

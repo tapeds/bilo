@@ -17,6 +17,7 @@ struct MainTabView: View {
     @Query(sort: \FinanceWorkspace.createdAt) private var allWorkspaces: [FinanceWorkspace]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
     @AppStorage(UpcomingBillsWindow.storageKey) private var upcomingWindowDays: Int = UpcomingBillsWindow.defaultDays
+    @AppStorage(OnboardingStorage.completedKey) private var hasCompletedOnboarding: Bool = false
     @State private var showingSettings = false
     @State private var showingBudgets = false
     @State private var showingSplits = false
@@ -43,8 +44,39 @@ struct MainTabView: View {
         WorkspaceManager.resolveActiveWorkspace(from: allWorkspaces, activeIdString: activeWorkspaceIdString)
     }
 
+    private var hasExistingUserData: Bool {
+        !accounts.isEmpty || !categories.isEmpty || !transactions.isEmpty || !bills.isEmpty
+    }
+
+    private var shouldShowOnboarding: Bool {
+        OnboardingCoordinator.shouldShowOnboarding(
+            hasCompletedFlag: hasCompletedOnboarding,
+            hasExistingData: hasExistingUserData,
+            isUITesting: ProcessInfo.processInfo.arguments.contains("--ui-testing")
+        )
+    }
+
     var body: some View {
-        mainInterface
+        ZStack {
+            if shouldShowOnboarding {
+                OnboardingView {
+                    withAnimation(.biloTab) {
+                        hasCompletedOnboarding = true
+                    }
+                    syncWidgetSnapshot()
+                }
+                .transition(.opacity)
+            } else {
+                mainInterface
+                    .transition(.opacity)
+            }
+        }
+        .animation(.biloTab, value: shouldShowOnboarding)
+        .onAppear {
+            if hasExistingUserData && !hasCompletedOnboarding {
+                hasCompletedOnboarding = true
+            }
+        }
     }
 
     private var mainInterface: some View {

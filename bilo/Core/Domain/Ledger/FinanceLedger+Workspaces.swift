@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-struct ImportedTransactionRow {
+struct ImportedTransactionRow: Equatable {
     let date: Date
     let title: String
     let amount: Double
