@@ -180,14 +180,19 @@ struct SettingsSheet: View {
                 .buttonStyle(.biloSpring(scale: 0.98))
                 .accessibilityIdentifier("settings.resetAllDataButton")
 
-                Text("Inspired by Basil from Swapnil Bapat")
-                    .font(.cabin(size: 12, weight: .medium))
-                    .foregroundStyle(Palette.muted)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 16)
-                    .padding(.bottom, 8)
-                    .accessibilityIdentifier("settings.inspirationFooter")
+                VStack(spacing: 4) {
+                    Text("bilo by Farrell Matthew Lim")
+                        .font(.cabin(size: 13, weight: .semibold))
+                        .foregroundStyle(Palette.ink.opacity(0.75))
+                    Text("Inspired by Basil from Swapnil Bapat")
+                        .font(.cabin(size: 12, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                }
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+                .padding(.top, 16)
+                .padding(.bottom, 8)
+                .accessibilityIdentifier("settings.inspirationFooter")
             }
             }
             .padding(16)
