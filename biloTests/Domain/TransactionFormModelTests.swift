@@ -150,4 +150,52 @@ struct TransactionFormModelTests {
         #expect(plan.remainingDeficit == 300_000)
         #expect(!plan.isFullyCovered)
     }
+
+    @Test func draftPreselectsMatchedCategoryAndSourceAccountAndKeepsTitleEmpty() {
+        let expenseDraft = DraftExpense(
+            title: "Coffee",
+            amount: 35_000,
+            type: "Expense",
+            accountName: "",
+            notificationSource: "myBCA",
+            notificationBody: "You spent IDR 35,000 at Coffee."
+        )
+
+        var expenseForm = TransactionFormModel(draft: expenseDraft)
+        #expect(expenseForm.title.isEmpty)
+        expenseForm.syncAccounts(availableNames: ["Cash", "BCA", "GoPay"], fallbackHint: expenseDraft.notificationSource)
+        expenseForm.syncInitialCategory(
+            availableExpenseCategoryNames: ["Food & dining", "Coffee", "Transport"],
+            draft: expenseDraft
+        )
+        #expect(expenseForm.accountName == "BCA")
+        #expect(expenseForm.categoryName == "Coffee")
+
+        let incomeDraft = DraftExpense(
+            title: "",
+            amount: 5_000_000,
+            type: "Income",
+            notificationSource: "Gift",
+            notificationBody: "You received IDR 5,000,000."
+        )
+        var incomeForm = TransactionFormModel(draft: incomeDraft)
+        incomeForm.syncInitialCategory(
+            availableExpenseCategoryNames: ["Food & dining"],
+            draft: incomeDraft
+        )
+        #expect(incomeForm.categoryName == "Gift")
+
+        let unmatchedDraft = DraftExpense(
+            title: "Random Shop",
+            amount: 20_000,
+            type: "Expense",
+            notificationBody: "You spent IDR 20,000 at Random Shop."
+        )
+        var unmatchedForm = TransactionFormModel(draft: unmatchedDraft)
+        unmatchedForm.syncInitialCategory(
+            availableExpenseCategoryNames: ["Transport", "Shopping"],
+            draft: unmatchedDraft
+        )
+        #expect(unmatchedForm.categoryName == "Transport")
+    }
 }

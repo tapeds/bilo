@@ -162,11 +162,11 @@ struct AddTransactionSheet: View {
             )
         }
         .onAppear {
-            form.syncAccounts(availableNames: scopedAccounts.map(\.name))
-            form.syncInitialCategory(availableExpenseCategoryNames: scopedFinanceCategories.map(\.name))
+            form.syncAccounts(availableNames: scopedAccounts.map(\.name), fallbackHint: draft?.notificationSource)
+            form.syncInitialCategory(availableExpenseCategoryNames: scopedFinanceCategories.map(\.name), draft: draft)
         }
         .onChange(of: scopedAccounts.map(\.name)) { _, names in
-            form.syncAccounts(availableNames: names)
+            form.syncAccounts(availableNames: names, fallbackHint: draft?.notificationSource)
         }
         .onChange(of: form.accountName) { _, newAccount in
             form.selectAccount(newAccount, availableNames: scopedAccounts.map(\.name))

@@ -110,7 +110,11 @@ enum NotificationTransactionParser {
         try! NSRegularExpression(pattern: #"\s+\d{1,2}:\d{2}.*$"#)
     ]
 
-    static func parse(_ notificationText: String, titleOverride: String? = nil) -> ParsedNotificationExpense? {
+    private static let categoryStopWords: Set<String> = [
+        "and", "or", "the", "of", "in", "to", "for", "dan", "atau", "di", "ke", "dari"
+    ]
+
+    static func parse(_ notificationText: String, source: String? = nil, titleOverride: String? = nil) -> ParsedNotificationExpense? {
         let normalized = notificationText
             .replacingOccurrences(of: "\r\n", with: "\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
@@ -148,7 +152,7 @@ enum NotificationTransactionParser {
             finalMerchant = extractMerchant(from: normalized) ?? ""
         }
 
-        let accountHint = extractAccountHint(from: normalized)
+        let accountHint = extractAccountHint(from: source) ?? extractAccountHint(from: normalized)
 
         return ParsedNotificationExpense(
             amount: amount,
@@ -156,6 +160,66 @@ enum NotificationTransactionParser {
             merchantName: finalMerchant,
             detectedAccountHint: accountHint
         )
+    }
+
+    static func matchCategory(signals: [String?], availableCategories: [String]) -> String? {
+        let categories = availableCategories
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        guard !categories.isEmpty else { return nil }
+
+        for rawSignal in signals {
+            guard let signal = rawSignal?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !signal.isEmpty else {
+                continue
+            }
+
+            if let exact = categories.first(where: { $0.localizedCaseInsensitiveCompare(signal) == .orderedSame }) {
+                return exact
+            }
+
+            let phraseMatches = categories.filter { containsWholePhrase($0, in: signal) }
+            if let bestPhrase = bestLongestMatch(from: phraseMatches) {
+                return bestPhrase
+            }
+
+            let tokenMatches = categories.filter { category in
+                let tokens = significantTokens(for: category)
+                return tokens.contains { containsWholePhrase($0, in: signal) }
+            }
+            if let bestToken = bestLongestMatch(from: tokenMatches) {
+                return bestToken
+            }
+        }
+
+        return nil
+    }
+
+    private static func bestLongestMatch(from matches: [String]) -> String? {
+        matches.max { lhs, rhs in
+            lhs.count < rhs.count
+        }
+    }
+
+    private static func significantTokens(for category: String) -> [String] {
+        let rawTokens = category
+            .lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+
+        let qualifying = rawTokens.filter { token in
+            token.count >= 3 && !categoryStopWords.contains(token)
+        }
+        if !qualifying.isEmpty {
+            return qualifying
+        }
+        return rawTokens.filter { !categoryStopWords.contains($0) }
+    }
+
+    private static func containsWholePhrase(_ phrase: String, in text: String) -> Bool {
+        let escaped = NSRegularExpression.escapedPattern(for: phrase.lowercased())
+        let pattern = "(?:^|[^a-z0-9])\(escaped)(?:$|[^a-z0-9])"
+        return text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
     }
 
     private static func containsKeyword(_ keyword: String, in text: String) -> Bool {
@@ -260,7 +324,10 @@ enum NotificationTransactionParser {
         return result
     }
 
-    private static func extractAccountHint(from text: String) -> String? {
+    private static func extractAccountHint(from text: String?) -> String? {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
+            return nil
+        }
         let lowercased = text.lowercased()
         return knownAccounts.first { containsKeyword($0.lowercased(), in: lowercased) }
     }

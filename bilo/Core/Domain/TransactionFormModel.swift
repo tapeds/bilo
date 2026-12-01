@@ -125,15 +125,11 @@ struct TransactionFormModel: Equatable {
         }
     }
 
-    mutating func syncAccounts(availableNames: [String]) {
+    mutating func syncAccounts(availableNames: [String], fallbackHint: String? = nil) {
         guard !availableNames.isEmpty else { return }
         if !availableNames.contains(accountName) {
-            if !accountName.isEmpty,
-               let matched = availableNames.first(where: {
-                   $0.localizedCaseInsensitiveCompare(accountName) == .orderedSame ||
-                   $0.localizedCaseInsensitiveContains(accountName) ||
-                   accountName.localizedCaseInsensitiveContains($0)
-               }) {
+            if let matched = matchedAccountName(for: accountName, in: availableNames)
+                ?? matchedAccountName(for: fallbackHint ?? "", in: availableNames) {
                 accountName = matched
             } else {
                 accountName = availableNames[0]
@@ -144,6 +140,16 @@ struct TransactionFormModel: Equatable {
         }
     }
 
+    private func matchedAccountName(for hint: String, in availableNames: [String]) -> String? {
+        let cleaned = hint.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else { return nil }
+        return availableNames.first {
+            $0.localizedCaseInsensitiveCompare(cleaned) == .orderedSame ||
+            $0.localizedCaseInsensitiveContains(cleaned) ||
+            cleaned.localizedCaseInsensitiveContains($0)
+        }
+    }
+
     mutating func selectAccount(_ newAccount: String, availableNames: [String]) {
         accountName = newAccount
         if targetAccountName == newAccount {
@@ -151,7 +157,20 @@ struct TransactionFormModel: Equatable {
         }
     }
 
-    mutating func syncInitialCategory(availableExpenseCategoryNames: [String]) {
+    mutating func syncInitialCategory(
+        availableExpenseCategoryNames: [String],
+        availableIncomeCategoryNames: [String] = CategoryStyle.fallbackIncomeCategories.map(\.name),
+        draft: DraftExpense? = nil
+    ) {
+        if let draft,
+           let matched = draft.resolvedCategoryName(
+               expenseCategories: availableExpenseCategoryNames,
+               incomeCategories: availableIncomeCategoryNames
+           ) {
+            categoryName = matched
+            return
+        }
+
         if type == .income {
             categoryName = Self.defaultIncomeCategory
         } else if !availableExpenseCategoryNames.isEmpty && !availableExpenseCategoryNames.contains(categoryName) {

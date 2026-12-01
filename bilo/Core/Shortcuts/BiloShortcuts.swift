@@ -24,14 +24,23 @@ struct CreateExpenseFromNotificationIntent: AppIntent {
     )
     var notificationBody: String
 
+    @Parameter(
+        title: "Notification Source",
+        description: "Optional app name or notification title (e.g. 'myBCA', 'Gojek', or 'Food')."
+    )
+    var notificationSource: String?
+
     static var parameterSummary: some ParameterSummary {
-        Summary("Create draft from \(\.$notificationBody)")
+        Summary("Create draft from \(\.$notificationBody)") {
+            \.$notificationSource
+        }
     }
 
     init() {}
 
-    init(notificationBody: String) {
+    init(notificationBody: String, notificationSource: String? = nil) {
         self.notificationBody = notificationBody
+        self.notificationSource = notificationSource
     }
 
     @MainActor
@@ -41,6 +50,7 @@ struct CreateExpenseFromNotificationIntent: AppIntent {
 
         _ = DraftExpenseStore.shared.addDraftFromNotification(
             notificationBody,
+            notificationSource: notificationSource,
             date: .now,
             workspaceId: activeWorkspaceId
         )

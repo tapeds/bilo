@@ -6,6 +6,7 @@ struct DraftExpenseReviewDropdown: View {
 
     @Query private var preferences: [FinancePreferences]
     @Query private var workspaces: [FinanceWorkspace]
+    @Query private var savedCategories: [FinanceCategory]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
 
     @State private var isExpanded: Bool
@@ -21,6 +22,10 @@ struct DraftExpenseReviewDropdown: View {
 
     private var scopedDrafts: [DraftExpense] {
         draftStore.drafts(for: activeWorkspace)
+    }
+
+    private var scopedCategoryNames: [String] {
+        savedCategories.scoped(to: activeWorkspace).map(\.name)
     }
 
     private var currencyCode: String {
@@ -105,6 +110,10 @@ struct DraftExpenseReviewDropdown: View {
         let displayTitle = draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "Untitled draft"
             : draft.title
+        let matchedCategory = draft.resolvedCategoryName(expenseCategories: scopedCategoryNames)
+        let subtitle = [draft.type, matchedCategory, formatDraftDate(draft.date)]
+            .compactMap { $0 }
+            .joined(separator: " · ")
 
         return Button {
             reviewingDraft = draft
@@ -130,7 +139,7 @@ struct DraftExpenseReviewDropdown: View {
                         .foregroundStyle(Palette.ink)
                         .lineLimit(1)
 
-                    Text("\(draft.type) · \(formatDraftDate(draft.date))")
+                    Text(subtitle)
                         .font(.cabin(size: 12, weight: .medium))
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)

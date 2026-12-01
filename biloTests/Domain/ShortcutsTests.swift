@@ -150,4 +150,103 @@ struct ShortcutsTests {
 
         store.clearAll()
     }
+
+    @Test func categoryMatchingFollowsPriorityAndTieBreaking() {
+        let categories = ["Food & dining", "Transport", "Bills & Utilities", "Miscellaneous", "Fast food", "TV"]
+
+        #expect(
+            NotificationTransactionParser.matchCategory(
+                signals: [nil, "Jago - Transport", "Food", "You spent IDR 25,000 at Food."],
+                availableCategories: categories
+            ) == "Transport"
+        )
+
+        #expect(
+            NotificationTransactionParser.matchCategory(
+                signals: ["", "myBCA", "Miscellaneous", "You spent IDR 33,000.00 at Miscellaneous."],
+                availableCategories: categories
+            ) == "Miscellaneous"
+        )
+
+        #expect(
+            NotificationTransactionParser.matchCategory(
+                signals: ["", nil, "Food", "You spent IDR 33,000.00 at Food."],
+                availableCategories: categories
+            ) == "Food & dining"
+        )
+
+        #expect(
+            NotificationTransactionParser.matchCategory(
+                signals: ["", nil, "", "You paid IDR 50,000 for electricity & water."],
+                availableCategories: categories
+            ) == nil
+        )
+
+        #expect(
+            NotificationTransactionParser.matchCategory(
+                signals: ["", nil, "", "You paid IDR 100,000 for TV subscription."],
+                availableCategories: categories
+            ) == "TV"
+        )
+
+        #expect(
+            NotificationTransactionParser.matchCategory(
+                signals: ["", nil, "", "You paid IDR 100,000 for activity pass."],
+                availableCategories: categories
+            ) == nil
+        )
+    }
+
+    @Test func intentCapturesNotificationSourceForAccountAndCategoryMatching() async throws {
+        let store = DraftExpenseStore.shared
+        store.clearAll()
+
+        let intent = CreateExpenseFromNotificationIntent(
+            notificationBody: "You spent IDR 45,000.00 at Warung Makan.",
+            notificationSource: "Jago - Food"
+        )
+        _ = try await intent.perform()
+
+        let draft = try #require(store.drafts.first)
+        #expect(draft.accountName == "Jago")
+        #expect(draft.notificationSource == "Jago - Food")
+        #expect(draft.notificationBody == "You spent IDR 45,000.00 at Warung Makan.")
+        #expect(
+            draft.resolvedCategoryName(expenseCategories: ["Food & dining", "Transport"]) == "Food & dining"
+        )
+
+        store.clearAll()
+    }
+
+    @Test func incomeDraftResolvesAgainstIncomeCategories() {
+        let draft = DraftExpense(
+            title: "Freelance",
+            amount: 2_500_000,
+            type: "Income",
+            notificationSource: "BCA",
+            notificationBody: "You received IDR 2,500,000 from Freelance project."
+        )
+
+        #expect(draft.resolvedCategoryName(expenseCategories: ["Food & dining"]) == "Freelance")
+    }
+
+    @Test func legacyDraftJsonDecodesWithoutNotificationSourceOrBody() throws {
+        let json = """
+        {
+          "id": "11111111-1111-1111-1111-111111111111",
+          "title": "Miscellaneous",
+          "amount": 33000,
+          "type": "Expense",
+          "accountName": "BCA",
+          "categoryName": "",
+          "date": 0
+        }
+        """
+        let data = try #require(json.data(using: .utf8))
+        let decoded = try JSONDecoder().decode(DraftExpense.self, from: data)
+        #expect(decoded.title == "Miscellaneous")
+        #expect(decoded.notificationSource == nil)
+        #expect(decoded.notificationBody == nil)
+        #expect(decoded.resolvedCategoryName(expenseCategories: ["Food & dining", "Miscellaneous"]) == "Miscellaneous")
+    }
 }

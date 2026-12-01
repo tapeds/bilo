@@ -11,6 +11,8 @@ struct DraftExpense: Identifiable, Codable, Equatable, Sendable {
     var categoryName: String
     var date: Date
     var workspaceId: UUID?
+    var notificationSource: String?
+    var notificationBody: String?
 
     init(
         id: UUID = UUID(),
@@ -20,7 +22,9 @@ struct DraftExpense: Identifiable, Codable, Equatable, Sendable {
         accountName: String = "",
         categoryName: String = "",
         date: Date = .now,
-        workspaceId: UUID? = nil
+        workspaceId: UUID? = nil,
+        notificationSource: String? = nil,
+        notificationBody: String? = nil
     ) {
         self.id = id
         self.title = title
@@ -30,10 +34,12 @@ struct DraftExpense: Identifiable, Codable, Equatable, Sendable {
         self.categoryName = categoryName
         self.date = date
         self.workspaceId = workspaceId
+        self.notificationSource = notificationSource
+        self.notificationBody = notificationBody
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, amount, type, accountName, categoryName, date, workspaceId
+        case id, title, amount, type, accountName, categoryName, date, workspaceId, notificationSource, notificationBody
     }
 
     init(from decoder: Decoder) throws {
@@ -46,6 +52,29 @@ struct DraftExpense: Identifiable, Codable, Equatable, Sendable {
         categoryName = try container.decodeIfPresent(String.self, forKey: .categoryName) ?? ""
         date = try container.decodeIfPresent(Date.self, forKey: .date) ?? .now
         workspaceId = try container.decodeIfPresent(UUID.self, forKey: .workspaceId)
+        notificationSource = try container.decodeIfPresent(String.self, forKey: .notificationSource)
+        notificationBody = try container.decodeIfPresent(String.self, forKey: .notificationBody)
+    }
+
+    func resolvedCategoryName(
+        expenseCategories: [String],
+        incomeCategories: [String] = CategoryStyle.fallbackIncomeCategories.map(\.name)
+    ) -> String? {
+        let transactionType = TransactionType(rawOrDefault: type)
+        let pool: [String]
+        switch transactionType {
+        case .expense:
+            pool = expenseCategories.isEmpty ? CategoryStyle.fallbackExpenseCategories.map(\.name) : expenseCategories
+        case .income:
+            pool = incomeCategories
+        case .transfer, .reimbursement, .creditPayment:
+            return nil
+        }
+
+        return NotificationTransactionParser.matchCategory(
+            signals: [categoryName, notificationSource, title, notificationBody],
+            availableCategories: pool
+        )
     }
 }
 
@@ -96,18 +125,25 @@ final class DraftExpenseStore: ObservableObject {
     @discardableResult
     func addDraftFromNotification(
         _ notificationText: String,
+        notificationSource: String? = nil,
         titleOverride: String? = nil,
         accountName: String? = nil,
         categoryName: String? = nil,
         date: Date = .now,
         workspaceId: UUID? = nil
     ) -> DraftExpense? {
-        guard let parsed = NotificationTransactionParser.parse(notificationText, titleOverride: titleOverride) else {
+        guard let parsed = NotificationTransactionParser.parse(
+            notificationText,
+            source: notificationSource,
+            titleOverride: titleOverride
+        ) else {
             return nil
         }
 
         let resolvedAccount = accountName?.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedCategory = categoryName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedSource = notificationSource?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanedBody = notificationText.trimmingCharacters(in: .whitespacesAndNewlines)
 
         let draft = DraftExpense(
             title: parsed.merchantName,
@@ -116,7 +152,9 @@ final class DraftExpenseStore: ObservableObject {
             accountName: (resolvedAccount?.isEmpty == false ? resolvedAccount : parsed.detectedAccountHint) ?? "",
             categoryName: resolvedCategory ?? "",
             date: date,
-            workspaceId: workspaceId
+            workspaceId: workspaceId,
+            notificationSource: cleanedSource?.isEmpty == false ? cleanedSource : nil,
+            notificationBody: cleanedBody.isEmpty ? nil : cleanedBody
         )
         return addDraft(draft)
     }
