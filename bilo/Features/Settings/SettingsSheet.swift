@@ -130,6 +130,14 @@ struct SettingsSheet: View {
                 .padding(14)
                 .biloCard(cornerRadius: 16)
 
+                NavigationLink {
+                    NotificationShortcutGuideView()
+                } label: {
+                    settingsRow("Notification shortcut", icon: "bell.badge")
+                }
+                .buttonStyle(.biloSpring(scale: 0.98))
+                .accessibilityIdentifier("settings.notificationShortcutButton")
+
                 Button {
                     do {
                         let data = try FinanceBackupService.exportBackupData(from: modelContext)
@@ -194,11 +202,35 @@ struct SettingsSheet: View {
                 .padding(.bottom, 8)
                 .accessibilityIdentifier("settings.inspirationFooter")
             }
+            .padding(.horizontal, 16)
+            .padding(.top, 16)
+            .padding(.bottom, 32)
             }
-            .padding(16)
+            .overlay {
+                VStack(spacing: 0) {
+                    LinearGradient(
+                        colors: [Palette.paper, Palette.paper.opacity(0.86), Palette.paper.opacity(0)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 88)
+
+                    Spacer()
+
+                    LinearGradient(
+                        colors: [Palette.paper.opacity(0), Palette.paper.opacity(0.92), Palette.paper],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 56)
+                }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            }
             .background(Palette.paper.ignoresSafeArea())
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") { dismiss() }
@@ -354,4 +386,10 @@ struct SettingsSheet: View {
         .padding(13)
         .biloCard(cornerRadius: 16)
     }
+}
+
+#Preview {
+    SettingsSheet()
+        .modelContainer(for: FinanceSchema.models, inMemory: true)
+        .preferredColorScheme(.dark)
 }
