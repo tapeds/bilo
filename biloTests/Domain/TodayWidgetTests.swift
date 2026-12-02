@@ -42,18 +42,18 @@ struct TodayWidgetTests {
     }
 
     @Test func formatterFormatsCurrencyAndNumbers() {
-        #expect(MoneyFormatter.formatCompactCurrency(0, code: "IDR") == "Rp 0")
-        #expect(MoneyFormatter.formatCompactCurrency(850, code: "USD") == "$ 850")
-        #expect(MoneyFormatter.formatCompactCurrency(15_000, code: "IDR") == "Rp 15k")
-        #expect(MoneyFormatter.formatCompactCurrency(340_000, code: "IDR") == "Rp 340k")
-        #expect(MoneyFormatter.formatCompactCurrency(1_500_000, code: "IDR") == "Rp 1.5m")
-        #expect(MoneyFormatter.formatCompactCurrency(25_000_000, code: "IDR") == "Rp 25m")
-        #expect(MoneyFormatter.formatCompactCurrency(2_500_000_000, code: "IDR") == "Rp 2.5b")
+        #expect(MoneyFormatter.formatCompactCurrency(0, code: "IDR") == "Rp0")
+        #expect(MoneyFormatter.formatCompactCurrency(850, code: "USD") == "$850")
+        #expect(MoneyFormatter.formatCompactCurrency(15_000, code: "IDR") == "Rp15K")
+        #expect(MoneyFormatter.formatCompactCurrency(340_000, code: "IDR") == "Rp340K")
+        #expect(MoneyFormatter.formatCompactCurrency(1_500_000, code: "IDR") == "Rp1.5M")
+        #expect(MoneyFormatter.formatCompactCurrency(25_000_000, code: "IDR") == "Rp25M")
+        #expect(MoneyFormatter.formatCompactCurrency(2_500_000_000, code: "IDR") == "Rp2.5B")
     }
 
     @Test func formatterHandlesNegativeNumbers() {
-        #expect(MoneyFormatter.formatCompactCurrency(-50_000, code: "IDR") == "−Rp 50k")
-        #expect(MoneyFormatter.formatCompactCurrency(-1_200_000, code: "USD") == "−$ 1.2m")
+        #expect(MoneyFormatter.formatCompactCurrency(-50_000, code: "IDR") == "−Rp50K")
+        #expect(MoneyFormatter.formatCompactCurrency(-1_200_000, code: "USD") == "−$1.2M")
     }
 
     @Test func pacePercentageCalculations() {

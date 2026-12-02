@@ -156,7 +156,7 @@ struct PayCreditSheet: View {
                                     .padding(.vertical, 11)
 
                                     if idx < categoryBreakdown.count - 1 {
-                                        Divider().overlay(Palette.line)
+                                        Rectangle().fill(Palette.hairline).frame(height: 1)
                                     }
                                 }
                             }

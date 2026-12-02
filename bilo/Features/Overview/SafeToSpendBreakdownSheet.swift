@@ -82,8 +82,8 @@ struct SafeToSpendBreakdownSheet: View {
                     Button("Done") {
                         dismiss()
                     }
-                    .font(.cabin(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
+                    .font(.cabin(size: 16, weight: .semibold))
+                    .foregroundStyle(Palette.system)
                 }
             }
             .sheet(isPresented: $showingManageCategories) {
@@ -99,15 +99,16 @@ struct SafeToSpendBreakdownSheet: View {
     private var cycleSummaryCard: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("DAILY ALLOWANCE")
-                        .font(.cabin(size: 11, weight: .bold))
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Daily allowance")
+                        .font(.cabin(size: 13, weight: .semibold))
                         .foregroundStyle(Palette.muted)
-                        .tracking(0.6)
 
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(formatCurrency(safePerDay))
-                            .font(.cabin(size: 26, weight: .bold))
+                            .font(.cabin(size: 34, weight: .bold))
+                            .monospacedDigit()
+                            .tracking(-0.8)
                             .foregroundStyle(Palette.ink)
                         Text("/ day")
                             .font(.cabin(size: 13, weight: .medium))
@@ -117,17 +118,11 @@ struct SafeToSpendBreakdownSheet: View {
 
                 Spacer()
 
-                HStack(spacing: 4) {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 11, weight: .semibold))
-                    Text("\(daysRemaining) \(daysRemaining == 1 ? "day" : "days") left")
-                        .font(.cabin(size: 12, weight: .semibold))
-                }
-                .foregroundStyle(Palette.muted)
+                Text("\(daysRemaining) \(daysRemaining == 1 ? "day" : "days") left")
+                    .font(.cabin(size: 12, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.muted)
             }
-
-            Divider()
-                .overlay(Palette.line.opacity(0.5))
 
             let overallStatus = SafeToSpendStatus.evaluate(
                 totalBudget: totalBudget,
@@ -143,72 +138,75 @@ struct SafeToSpendBreakdownSheet: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text("Spent today: \(formatCurrency(spentToday))")
-                        .font(.cabin(size: 13, weight: .semibold))
+                        .font(.cabin(size: 13, weight: .medium))
+                        .monospacedDigit()
                         .foregroundStyle(isOverLimit ? Palette.coral : Palette.ink)
 
                     Spacer()
 
                     if isOverLimit {
                         Text("\(formatCompact(spentToday - safePerDay)) over limit")
-                            .font(.cabin(size: 12, weight: .bold))
+                            .font(.cabin(size: 12, weight: .semibold))
+                            .monospacedDigit()
                             .foregroundStyle(Palette.coral)
                     } else if safePerDay > 0 {
-                        Text("\(formatCompact(max(safePerDay - spentToday, 0))) remaining today")
+                        Text("\(formatCompact(max(safePerDay - spentToday, 0))) left today")
                             .font(.cabin(size: 12, weight: .medium))
+                            .monospacedDigit()
                             .foregroundStyle(overallStatus == .atLimit ? Palette.yellow : Palette.muted)
                     }
                 }
 
-                LinearProgressBar(progress: progressFraction, tint: overallStatus.color, height: 6, trackOpacity: 0.4)
+                LinearProgressBar(progress: progressFraction, tint: overallStatus.color, height: 5, trackOpacity: 0.45)
             }
 
             if totalBudget > 0 {
-                HStack {
+                HStack(spacing: 4) {
                     Text("Tracked cycle pool:")
                         .font(.cabin(size: 12, weight: .medium))
                         .foregroundStyle(Palette.muted)
                     Text(formatCurrency(totalBudget))
                         .font(.cabin(size: 12, weight: .semibold))
+                        .monospacedDigit()
                         .foregroundStyle(Palette.ink)
                 }
             }
+
+            Rectangle()
+                .fill(Palette.hairline)
+                .frame(height: 1)
+                .padding(.top, 2)
         }
-        .padding(16)
-        .biloCard(cornerRadius: 18)
+        .padding(.top, 4)
     }
 
     private var trackedCategoriesSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("TRACKED DAILY CATEGORIES (\(items.count))")
-                    .font(.cabin(size: 11, weight: .bold))
-                    .foregroundStyle(Palette.muted)
-                    .tracking(0.6)
-
-                Spacer()
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Tracked categories (\(items.count))")
+                .font(.cabin(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+                .padding(.horizontal, 4)
 
             if items.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "tray")
-                        .font(.system(size: 24))
-                        .foregroundStyle(Palette.muted)
-                    Text("No categories tracked yet")
-                        .font(.cabin(size: 14, weight: .semibold))
-                        .foregroundStyle(Palette.ink)
-                    Text("Turn on tracking below for discretionary spending like Food or Transit to get daily limits.")
-                        .font(.cabin(size: 12, weight: .regular))
-                        .foregroundStyle(Palette.muted)
-                        .multilineTextAlignment(.center)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 24)
-                .padding(.horizontal, 16)
-                .biloCard(cornerRadius: 16)
+                EmptyStateCard(
+                    icon: "tray",
+                    message: "No categories tracked yet",
+                    subtitle: "Turn on tracking below for discretionary spending like Food or Transit to get daily limits."
+                )
             } else {
-                ForEach(items) { item in
-                    categoryBreakdownRow(item)
+                VStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        if index > 0 {
+                            Rectangle()
+                                .fill(Palette.hairline)
+                                .frame(height: 1)
+                                .padding(.leading, 48)
+                        }
+                        categoryBreakdownRow(item)
+                    }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .biloCard(cornerRadius: 14)
             }
         }
     }
@@ -226,23 +224,20 @@ struct SafeToSpendBreakdownSheet: View {
         }()
         let todayProgress = FinanceMath.progressFraction(item.spentToday, of: item.safePerDay)
 
-        return VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                ZStack {
-                    Circle()
-                        .fill(item.color.opacity(0.18))
-                        .frame(width: 36, height: 36)
-                    Image(systemName: item.icon)
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(item.color)
-                }
+        return VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 12) {
+                Image(systemName: item.icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(item.color)
+                    .frame(width: 22)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name)
-                        .font(.cabin(size: 15, weight: .semibold))
+                        .font(.cabin(size: 15, weight: .medium))
                         .foregroundStyle(Palette.ink)
                     Text("\(formatCompact(item.remainingBudget)) left of \(formatCompact(item.totalBudget)) cycle")
-                        .font(.cabin(size: 12, weight: .regular))
+                        .font(.cabin(size: 12, weight: .medium))
+                        .monospacedDigit()
                         .foregroundStyle(Palette.muted)
                 }
 
@@ -251,7 +246,8 @@ struct SafeToSpendBreakdownSheet: View {
                 VStack(alignment: .trailing, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 2) {
                         Text(formatCurrency(item.safePerDay))
-                            .font(.cabin(size: 16, weight: .bold))
+                            .font(.cabin(size: 15, weight: .semibold))
+                            .monospacedDigit()
                             .foregroundStyle(Palette.ink)
                         Text("/ day")
                             .font(.cabin(size: 11, weight: .medium))
@@ -260,7 +256,8 @@ struct SafeToSpendBreakdownSheet: View {
 
                     if isOverToday {
                         Text("\(formatCompact(item.spentToday - item.safePerDay)) over today")
-                            .font(.cabin(size: 11, weight: .bold))
+                            .font(.cabin(size: 11, weight: .semibold))
+                            .monospacedDigit()
                             .foregroundStyle(Palette.coral)
                     } else if catStatus == .exhausted {
                         Text("Budget exhausted")
@@ -269,6 +266,7 @@ struct SafeToSpendBreakdownSheet: View {
                     } else if item.spentToday > 0 {
                         Text("\(formatCompact(item.spentToday)) spent today")
                             .font(.cabin(size: 11, weight: .medium))
+                            .monospacedDigit()
                             .foregroundStyle(catStatus == .atLimit ? Palette.yellow : Palette.muted)
                     } else {
                         Text("No spend today")
@@ -281,24 +279,21 @@ struct SafeToSpendBreakdownSheet: View {
             LinearProgressBar(
                 progress: todayProgress,
                 tint: (isOverToday || catStatus == .exhausted) ? Palette.coral : (catStatus == .atLimit ? Palette.yellow : item.color),
-                height: 5,
+                height: 4,
                 trackOpacity: 0.4
             )
+            .padding(.leading, 34)
         }
-        .padding(14)
-        .biloCard(cornerRadius: 16)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
     }
 
     private var quickManageSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("SAFE TO SPEND INCLUSION")
-                    .font(.cabin(size: 11, weight: .bold))
-                    .foregroundStyle(Palette.muted)
-                    .tracking(0.6)
-
-                Spacer()
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Include in safe to spend")
+                .font(.cabin(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+                .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
                 if budgetedCategories.isEmpty {
@@ -311,14 +306,16 @@ struct SafeToSpendBreakdownSheet: View {
                         quickManageRow(for: cat)
 
                         if cat.persistentModelID != budgetedCategories.last?.persistentModelID {
-                            Divider()
-                                .overlay(Palette.line.opacity(0.35))
-                                .padding(.leading, 40)
+                            Rectangle()
+                                .fill(Palette.hairline)
+                                .frame(height: 1)
+                                .padding(.leading, 48)
                         }
                     }
                 }
             }
-            .biloCard(cornerRadius: 16)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .biloCard(cornerRadius: 14)
 
             if !unbudgetedCategories.isEmpty {
                 Text("Categories without a budget cannot be tracked in daily Safe-to-Spend.")
@@ -332,21 +329,18 @@ struct SafeToSpendBreakdownSheet: View {
     private func quickManageRow(for cat: FinanceCategory) -> some View {
         let catColor = CategoryStyle.color(named: cat.colorName, categoryName: cat.name)
         return HStack(spacing: 12) {
-            Circle()
-                .fill(catColor)
-                .frame(width: 8, height: 8)
-
             Image(systemName: cat.icon)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Palette.ink)
-                .frame(width: 20)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(catColor)
+                .frame(width: 22)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(cat.name)
-                    .font(.cabin(size: 14, weight: .semibold))
+                    .font(.cabin(size: 14, weight: .medium))
                     .foregroundStyle(Palette.ink)
                 Text("Budget: \(formatCurrency(cat.budget))")
-                    .font(.cabin(size: 12, weight: .regular))
+                    .font(.cabin(size: 12, weight: .medium))
+                    .monospacedDigit()
                     .foregroundStyle(Palette.muted)
             }
 

@@ -13,6 +13,9 @@ struct BudgetsSheet: View {
 
     var workspaceId: UUID? = nil
 
+    @State private var editingCategory: FinanceCategory?
+    @State private var showingManageCategories = false
+
     private var targetWorkspace: FinanceWorkspace? {
         if let workspaceId {
             return workspaces.first { $0.id == workspaceId }
@@ -35,13 +38,11 @@ struct BudgetsSheet: View {
     private var cycleRule: CycleRule { snapshot.cycleRule }
     private var currencyCode: String { snapshot.currencyCode }
     private var cycleStart: Date { snapshot.cycleStart }
-    private var nextCycle: Date { snapshot.nextCycle }
     private var spentByCategory: [String: Int] { snapshot.spendingSummary.spentByCategory }
     private var totalBudget: Int { snapshot.totalBudget }
     private var totalSpent: Int { snapshot.spendingSummary.totalExpenses }
     private var remainingBudget: Int { max(totalBudget - totalSpent, 0) }
     private var overBudgetCount: Int { snapshot.overBudgetCount }
-    private var upcomingBills: Int { snapshot.upcomingBillsInCycle }
     private var budgetHealth: BudgetHealth { snapshot.budgetHealth }
 
     private func effectiveBudget(for category: FinanceCategory) -> Int {
@@ -91,8 +92,12 @@ struct BudgetsSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-                VStack(spacing: 20) {
-                    cycleSummaryCard
+                VStack(spacing: 18) {
+                    cycleSummaryHero
+
+                    Rectangle()
+                        .fill(Palette.hairline)
+                        .frame(height: 1)
 
                     categoriesSection
                 }
@@ -104,6 +109,13 @@ struct BudgetsSheet: View {
             .navigationTitle("Insights")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Manage") {
+                        showingManageCategories = true
+                    }
+                    .font(.cabin(size: 16, weight: .medium))
+                    .foregroundStyle(Palette.muted)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Done") {
                         dismiss()
@@ -112,13 +124,22 @@ struct BudgetsSheet: View {
                     .foregroundStyle(Palette.system)
                 }
             }
+            .sheet(isPresented: $showingManageCategories) {
+                NavigationStack {
+                    ManageCategoriesView(workspaceId: targetWorkspace?.id)
+                }
+                .presentationBackground(Palette.paper)
+            }
+            .sheet(item: $editingCategory) { cat in
+                CategoryEditorSheet(category: cat, workspaceId: targetWorkspace?.id)
+            }
         }
         .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
         .presentationBackground(Palette.paper)
     }
 
-    private var cycleSummaryCard: some View {
+    private var cycleSummaryHero: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
                 Text(FinanceMonthCycle.title(for: cycleStart, rule: cycleRule))
@@ -130,20 +151,22 @@ struct BudgetsSheet: View {
                         Image(systemName: paceBadgeIcon)
                             .font(.system(size: 11, weight: .semibold))
                         Text(paceBadgeTitle)
-                            .font(.cabin(size: 12, weight: .medium))
+                            .font(.cabin(size: 12, weight: .semibold))
                     }
                     .foregroundStyle(paceStatusColor)
                 }
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(formattedBalance(totalSpent))
-                    .font(.cabin(size: 30, weight: .bold))
-                    .tracking(-0.6)
+                    .font(.cabin(size: 36, weight: .bold))
+                    .monospacedDigit()
+                    .tracking(-0.8)
                     .foregroundStyle(Palette.ink)
                     .contentTransition(.numericText())
-                Text("of \(formattedBalance(totalBudget)) total planned")
+                Text("of \(formattedBalance(totalBudget)) planned")
                     .font(.cabin(size: 13, weight: .medium))
+                    .monospacedDigit()
                     .foregroundStyle(Palette.muted)
                     .contentTransition(.numericText())
             }
@@ -153,50 +176,49 @@ struct BudgetsSheet: View {
                 LinearProgressBar(
                     progress: summaryProgress,
                     tint: paceStatusColor,
-                    height: 6,
-                    trackOpacity: 0.40
+                    height: 5,
+                    trackOpacity: 0.45
                 )
                 .animation(.biloData, value: summaryProgress)
 
                 HStack {
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text("Remaining")
-                            .font(.cabin(size: 11, weight: .bold))
+                            .font(.cabin(size: 11, weight: .medium))
                             .foregroundStyle(Palette.muted)
                         Text(formattedBalance(remainingBudget))
                             .font(.cabin(size: 16, weight: .semibold))
+                            .monospacedDigit()
                             .foregroundStyle(paceStatusColor)
                             .contentTransition(.numericText())
                     }
                     Spacer()
-                    VStack(alignment: .trailing, spacing: 3) {
+                    VStack(alignment: .trailing, spacing: 2) {
                         Text("Usage")
-                            .font(.cabin(size: 11, weight: .bold))
+                            .font(.cabin(size: 11, weight: .medium))
                             .foregroundStyle(Palette.muted)
                         Text("\(Int(round(Double(totalSpent) / Double(max(totalBudget, 1)) * 100)))%")
                             .font(.cabin(size: 16, weight: .semibold))
+                            .monospacedDigit()
                             .foregroundStyle(paceStatusColor)
                             .contentTransition(.numericText())
                     }
                 }
-                .padding(.top, 2)
             } else {
-                Text("Set category budgets in Settings to track monthly limits.")
+                Text("Tap Manage or any category below to set monthly limits.")
                     .font(.cabin(size: 13, weight: .medium))
                     .foregroundStyle(Palette.muted)
-                    .padding(.vertical, 4)
             }
         }
-        .padding(18)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .biloCard(cornerRadius: 22)
     }
 
     private var categoriesSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack {
                 Text("Categories")
-                    .font(.cabin(size: 14, weight: .semibold))
+                    .font(.cabin(size: 13, weight: .semibold))
                     .foregroundStyle(Palette.muted)
                 Spacer()
                 let budgetedCount = scopedCategories.filter { $0.budget > 0 || effectiveBudget(for: $0) > 0 }.count
@@ -206,17 +228,30 @@ struct BudgetsSheet: View {
                         .foregroundStyle(Palette.muted)
                 }
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 4)
 
             if scopedCategories.isEmpty {
                 EmptyStateCard(icon: "tag", message: "No categories yet")
             } else {
                 let map = spentByCategory
-                VStack(spacing: 11) {
-                    ForEach(scopedCategories) { category in
-                        categoryRow(category: category, spent: map[category.name] ?? 0)
+                VStack(spacing: 0) {
+                    ForEach(Array(scopedCategories.enumerated()), id: \.element.persistentModelID) { index, category in
+                        if index > 0 {
+                            Rectangle()
+                                .fill(Palette.hairline)
+                                .frame(height: 1)
+                                .padding(.leading, 48)
+                        }
+                        Button {
+                            editingCategory = category
+                        } label: {
+                            categoryRow(category: category, spent: map[category.name] ?? 0)
+                        }
+                        .buttonStyle(.biloRow)
                     }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .biloCard(cornerRadius: 14)
             }
         }
     }
@@ -233,32 +268,17 @@ struct BudgetsSheet: View {
         let overTint = isUncoveredOver ? Palette.coral : Palette.yellow
         let tint = categoryColor(category)
 
-        return VStack(spacing: 10) {
+        return VStack(spacing: 9) {
             HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [tint.opacity(0.24), tint.opacity(0.12)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 11, style: .continuous)
-                                .strokeBorder(tint.opacity(0.22), lineWidth: 1)
-                        )
-                        .frame(width: 36, height: 36)
+                Image(systemName: category.icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 22)
 
-                    Image(systemName: category.icon)
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(tint)
-                }
-
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text(category.name)
-                            .font(.cabin(size: 15, weight: .semibold))
+                            .font(.cabin(size: 15, weight: .medium))
                             .foregroundStyle(Palette.ink)
 
                         if adjustment != 0 {
@@ -270,6 +290,7 @@ struct BudgetsSheet: View {
                                     .font(.system(size: 9, weight: .bold))
                                 Text("\(sign)\(compact)")
                                     .font(.cabin(size: 11, weight: .semibold))
+                                    .monospacedDigit()
                             }
                             .foregroundStyle(isIncoming ? Palette.accent : Palette.muted)
                         }
@@ -278,10 +299,12 @@ struct BudgetsSheet: View {
                     if hasBudget {
                         Text("\(formattedBalance(spent)) of \(formattedBalance(targetBudget))")
                             .font(.cabin(size: 12, weight: .medium))
+                            .monospacedDigit()
                             .foregroundStyle(Palette.muted)
                     } else {
                         Text("Spent \(formattedBalance(spent))")
                             .font(.cabin(size: 12, weight: .medium))
+                            .monospacedDigit()
                             .foregroundStyle(Palette.muted)
                     }
                 }
@@ -289,13 +312,14 @@ struct BudgetsSheet: View {
                 Spacer()
 
                 if hasBudget {
-                    VStack(alignment: .trailing, spacing: 3) {
+                    VStack(alignment: .trailing, spacing: 2) {
                         Text("\(Int(round(progress * 100)))%")
-                            .font(.cabin(size: 14, weight: .bold))
+                            .font(.cabin(size: 14, weight: .semibold))
+                            .monospacedDigit()
                             .foregroundStyle(isOver ? overTint : Palette.ink)
                         if isOver {
                             Text("Over")
-                                .font(.cabin(size: 10, weight: .bold))
+                                .font(.cabin(size: 11, weight: .semibold))
                                 .foregroundStyle(overTint)
                         }
                     }
@@ -310,14 +334,14 @@ struct BudgetsSheet: View {
                 LinearProgressBar(
                     progress: progress,
                     tint: isOver ? overTint : tint,
-                    height: 5,
-                    trackOpacity: 0.35
+                    height: 4,
+                    trackOpacity: 0.40
                 )
                 .animation(.biloData, value: progress)
-                .padding(.leading, 48)
+                .padding(.leading, 34)
             }
         }
-        .padding(14)
-        .biloCard(cornerRadius: 18)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
     }
 }

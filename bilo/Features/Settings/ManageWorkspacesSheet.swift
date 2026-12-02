@@ -30,22 +30,25 @@ struct ManageWorkspacesSheet: View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 22) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text("YOUR WORKSPACES")
-                            .font(.cabin(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Your workspaces")
+                            .font(.cabin(size: 12, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
+                            .padding(.horizontal, 4)
 
                         VStack(spacing: 0) {
                             ForEach(sortedWorkspaces) { workspace in
                                 workspaceRow(workspace)
-                                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
                                 if workspace.id != sortedWorkspaces.last?.id {
-                                    Divider()
-                                        .background(Palette.line)
-                                        .padding(.leading, 64)
+                                    Rectangle()
+                                        .fill(Palette.hairline)
+                                        .frame(height: 1)
+                                        .padding(.leading, 48)
                                 }
                             }
                         }
-                        .biloCard(cornerRadius: 18)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .biloCard(cornerRadius: 14)
                         .animation(.biloData, value: sortedWorkspaces.map(\.id))
                         .animation(.biloSelection, value: activeWorkspaceIdString)
                     }
@@ -115,16 +118,13 @@ struct ManageWorkspacesSheet: View {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: workspace.icon)
-                        .font(.system(size: 18, weight: .semibold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(color)
-                        .frame(width: 40, height: 40)
-                        .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                        .frame(width: 22)
 
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(workspace.name)
-                            .font(.cabin(size: 16, weight: .semibold))
-                            .foregroundStyle(Palette.ink)
-                    }
+                    Text(workspace.name)
+                        .font(.cabin(size: 15, weight: .medium))
+                        .foregroundStyle(Palette.ink)
                 }
             }
             .buttonStyle(.plain)
@@ -154,10 +154,10 @@ struct ManageWorkspacesSheet: View {
                     editingWorkspace = workspace
                 } label: {
                     Image(systemName: "pencil")
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(Palette.muted)
                         .frame(width: 32, height: 32)
-                        .background(Palette.line.opacity(0.5), in: Circle())
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Edit \(workspace.name)")
@@ -167,16 +167,17 @@ struct ManageWorkspacesSheet: View {
                     showingDeleteAlert = true
                 } label: {
                     Image(systemName: "trash")
-                        .font(.system(size: 13, weight: .semibold))
+                        .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(Palette.coral)
                         .frame(width: 32, height: 32)
-                        .background(Palette.coral.opacity(0.12), in: Circle())
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Delete \(workspace.name)")
             }
         }
-        .padding(14)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
     }
 
     private func currencySelector(for workspace: FinanceWorkspace) -> some View {

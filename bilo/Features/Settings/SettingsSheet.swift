@@ -53,158 +53,120 @@ struct SettingsSheet: View {
     var body: some View {
         NavigationStack {
             ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 12) {
-                Button {
-                    showingWorkspaceManager = true
-                } label: {
-                    settingsRow("Workspace management", detail: activeWorkspace?.name ?? "Default", icon: "square.grid.2x2")
-                }
-                .buttonStyle(.biloSpring(scale: 0.98))
+                VStack(alignment: .leading, spacing: 22) {
+                    settingsGroup("Workspace & budget") {
+                        Button {
+                            showingWorkspaceManager = true
+                        } label: {
+                            settingsRow("Workspace management", detail: activeWorkspace?.name ?? "Default", icon: "square.grid.2x2")
+                        }
+                        .buttonStyle(.biloRow)
 
-                NavigationLink {
-                    ManageCategoriesView()
-                } label: {
-                    settingsRow("Category management", icon: "slider.horizontal.3")
-                }
-                .buttonStyle(.biloSpring(scale: 0.98))
+                        rowDivider
 
-                currencyPickerSection
+                        NavigationLink {
+                            ManageCategoriesView()
+                        } label: {
+                            settingsRow("Category management", icon: "slider.horizontal.3")
+                        }
+                        .buttonStyle(.biloRow)
 
-                if let active = activeWorkspace {
-                    NavigationLink {
-                        MonthlyCycleSettingsView(workspace: active)
+                        rowDivider
+
+                        currencyPickerRow
+
+                        if let active = activeWorkspace {
+                            rowDivider
+
+                            NavigationLink {
+                                MonthlyCycleSettingsView(workspace: active)
+                            } label: {
+                                settingsRow("Monthly cycle", detail: monthlyCycleSummary, icon: "calendar")
+                            }
+                            .buttonStyle(.biloRow)
+                            .accessibilityIdentifier("settings.monthlyCycleButton")
+                        }
+                    }
+
+                    settingsGroup("Bills & automation") {
+                        upcomingBillsRow
+
+                        rowDivider
+
+                        NavigationLink {
+                            NotificationShortcutGuideView()
+                        } label: {
+                            settingsRow("Notification shortcut", icon: "bell.badge")
+                        }
+                        .buttonStyle(.biloRow)
+                        .accessibilityIdentifier("settings.notificationShortcutButton")
+                    }
+
+                    settingsGroup("Data") {
+                        Button {
+                            do {
+                                let data = try FinanceBackupService.exportBackupData(from: modelContext)
+                                exportDocument = FinanceBackupDocument(data: data)
+                                showingBackupExporter = true
+                            } catch {
+                                backupStatusAlertTitle = "Export Failed"
+                                backupStatusAlertMessage = error.localizedDescription
+                                showingBackupStatusAlert = true
+                            }
+                        } label: {
+                            settingsRow("Export backup", icon: "square.and.arrow.up")
+                        }
+                        .buttonStyle(.biloRow)
+                        .accessibilityIdentifier("settings.exportBackupButton")
+
+                        rowDivider
+
+                        Button {
+                            showingBackupImporter = true
+                        } label: {
+                            settingsRow("Import backup", icon: "square.and.arrow.down")
+                        }
+                        .buttonStyle(.biloRow)
+                        .accessibilityIdentifier("settings.importBackupButton")
+                    }
+
+                    Button {
+                        showingResetAlert = true
                     } label: {
-                        HStack(spacing: 13) {
-                            Image(systemName: "calendar")
-                                .font(.system(size: 16, weight: .medium))
-                                .foregroundStyle(Palette.system)
-                                .frame(width: 36, height: 36)
-                                .background(Palette.accent.opacity(0.24), in: RoundedRectangle(cornerRadius: 12))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Monthly cycle")
-                                    .font(.cabin(size: 15, weight: .semibold))
-                                    .foregroundStyle(Palette.ink)
-                                HStack(spacing: 4) {
-                                    Text(monthlyCycleSummary)
-                                        .font(.cabin(size: 12, weight: .semibold))
-                                        .foregroundStyle(Palette.system)
-                                        .lineLimit(1)
-                                    Text("· \(active.name)")
-                                        .font(.cabin(size: 12, weight: .medium))
-                                        .foregroundStyle(Palette.muted)
-                                        .lineLimit(1)
-                                }
-                            }
+                        HStack(spacing: 12) {
+                            Image(systemName: "trash")
+                                .font(.system(size: 15, weight: .medium))
+                                .foregroundStyle(Palette.coral)
+                                .frame(width: 22)
+                            Text("Reset all data")
+                                .font(.cabin(size: 15, weight: .medium))
+                                .foregroundStyle(Palette.coral)
                             Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(Palette.muted)
                         }
-                        .padding(13)
-                        .biloCard(cornerRadius: 16)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 50)
+                        .biloCard(cornerRadius: 14)
                     }
-                    .buttonStyle(.biloSpring(scale: 0.98))
-                    .accessibilityIdentifier("settings.monthlyCycleButton")
-                }
+                    .buttonStyle(.biloRow)
+                    .accessibilityIdentifier("settings.resetAllDataButton")
 
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Upcoming bills").font(.cabin(size: 14, weight: .semibold)).foregroundStyle(Palette.muted)
-                    HStack {
-                        Text("Show bills due in").font(.cabin(size: 14, weight: .semibold)).foregroundStyle(Palette.ink)
-                        Spacer()
-                        Picker(
-                            "Show bills due in",
-                            selection: Binding(
-                                get: { UpcomingBillsWindow.normalizedDays(upcomingWindowDays) },
-                                set: { upcomingWindowDays = UpcomingBillsWindow.normalizedDays($0) }
-                            )
-                        ) {
-                            ForEach(UpcomingBillsWindow.presetOptions, id: \.self) { days in
-                                Text("Next \(days) days").tag(days)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(Palette.system)
+                    VStack(spacing: 4) {
+                        Text("bilo by Farrell Matthew Lim")
+                            .font(.cabin(size: 13, weight: .semibold))
+                            .foregroundStyle(Palette.ink.opacity(0.75))
+                        Text("Inspired by Basil from Swapnil Bapat")
+                            .font(.cabin(size: 12, weight: .medium))
+                            .foregroundStyle(Palette.muted)
                     }
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 8)
+                    .padding(.bottom, 8)
+                    .accessibilityIdentifier("settings.inspirationFooter")
                 }
-                .padding(14)
-                .biloCard(cornerRadius: 16)
-
-                NavigationLink {
-                    NotificationShortcutGuideView()
-                } label: {
-                    settingsRow("Notification shortcut", icon: "bell.badge")
-                }
-                .buttonStyle(.biloSpring(scale: 0.98))
-                .accessibilityIdentifier("settings.notificationShortcutButton")
-
-                Button {
-                    do {
-                        let data = try FinanceBackupService.exportBackupData(from: modelContext)
-                        exportDocument = FinanceBackupDocument(data: data)
-                        showingBackupExporter = true
-                    } catch {
-                        backupStatusAlertTitle = "Export Failed"
-                        backupStatusAlertMessage = error.localizedDescription
-                        showingBackupStatusAlert = true
-                    }
-                } label: {
-                    settingsRow(
-                        "Export backup",
-                        icon: "square.and.arrow.up"
-                    )
-                }
-                .buttonStyle(.biloSpring(scale: 0.98))
-                .accessibilityIdentifier("settings.exportBackupButton")
-
-                Button {
-                    showingBackupImporter = true
-                } label: {
-                    settingsRow(
-                        "Import backup",
-                        icon: "square.and.arrow.down"
-                    )
-                }
-                .buttonStyle(.biloSpring(scale: 0.98))
-                .accessibilityIdentifier("settings.importBackupButton")
-
-                Button {
-                    showingResetAlert = true
-                } label: {
-                    HStack(spacing: 13) {
-                        Image(systemName: "trash")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(Palette.coral)
-                            .frame(width: 36, height: 36)
-                            .background(Palette.coral.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
-                        Text("Reset all data")
-                            .font(.cabin(size: 15, weight: .semibold))
-                            .foregroundStyle(Palette.coral)
-                        Spacer()
-                    }
-                    .padding(13)
-                    .biloCard(cornerRadius: 16)
-                }
-                .buttonStyle(.biloSpring(scale: 0.98))
-                .accessibilityIdentifier("settings.resetAllDataButton")
-
-                VStack(spacing: 4) {
-                    Text("bilo by Farrell Matthew Lim")
-                        .font(.cabin(size: 13, weight: .semibold))
-                        .foregroundStyle(Palette.ink.opacity(0.75))
-                    Text("Inspired by Basil from Swapnil Bapat")
-                        .font(.cabin(size: 12, weight: .medium))
-                        .foregroundStyle(Palette.muted)
-                }
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: .infinity)
+                .padding(.horizontal, 16)
                 .padding(.top, 16)
-                .padding(.bottom, 8)
-                .accessibilityIdentifier("settings.inspirationFooter")
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 16)
-            .padding(.bottom, 32)
+                .padding(.bottom, 32)
             }
             .biloSheetEdgeFade()
             .navigationTitle("Settings")
@@ -262,7 +224,29 @@ struct SettingsSheet: View {
         .presentationBackground(Palette.paper)
     }
 
-    private var currencyPickerSection: some View {
+    private func settingsGroup<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.cabin(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+                .padding(.horizontal, 4)
+
+            VStack(spacing: 0) {
+                content()
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .biloCard(cornerRadius: 14)
+        }
+    }
+
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(Palette.hairline)
+            .frame(height: 1)
+            .padding(.leading, 48)
+    }
+
+    private var currencyPickerRow: some View {
         Menu {
             ForEach(WorkspaceManager.availableCurrencies, id: \.self) { code in
                 Button {
@@ -276,37 +260,70 @@ struct SettingsSheet: View {
                 }
             }
         } label: {
-            HStack(spacing: 13) {
+            HStack(spacing: 12) {
                 Image(systemName: "banknote")
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Palette.system)
-                    .frame(width: 36, height: 36)
-                    .background(Palette.accent.opacity(0.24), in: RoundedRectangle(cornerRadius: 12))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Currency")
-                        .font(.cabin(size: 15, weight: .semibold))
-                        .foregroundStyle(Palette.ink)
-                    HStack(spacing: 4) {
-                        Text(currencyCode)
-                            .font(.cabin(size: 12, weight: .semibold))
-                            .foregroundStyle(Palette.system)
-                        if let active = activeWorkspace {
-                            Text("· \(active.name)")
-                                .font(.cabin(size: 12, weight: .medium))
-                                .foregroundStyle(Palette.muted)
-                        }
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Palette.muted)
+                    .frame(width: 22)
+                Text("Currency")
+                    .font(.cabin(size: 15, weight: .medium))
+                    .foregroundStyle(Palette.ink)
+                Spacer()
+                HStack(spacing: 4) {
+                    Text(currencyCode)
+                        .font(.cabin(size: 14, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Palette.muted.opacity(0.6))
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 50)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.biloRow)
+        .accessibilityIdentifier("settings.currencyPicker")
+    }
+
+    private var upcomingBillsRow: some View {
+        let normalizedDays = UpcomingBillsWindow.normalizedDays(upcomingWindowDays)
+        return Menu {
+            ForEach(UpcomingBillsWindow.presetOptions, id: \.self) { days in
+                Button {
+                    upcomingWindowDays = UpcomingBillsWindow.normalizedDays(days)
+                } label: {
+                    if normalizedDays == days {
+                        Label("Next \(days) days", systemImage: "checkmark")
+                    } else {
+                        Text("Next \(days) days")
                     }
                 }
-                Spacer()
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
             }
-            .padding(13)
-            .biloCard(cornerRadius: 16)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "clock")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(Palette.muted)
+                    .frame(width: 22)
+                Text("Upcoming bills")
+                    .font(.cabin(size: 15, weight: .medium))
+                    .foregroundStyle(Palette.ink)
+                Spacer()
+                HStack(spacing: 4) {
+                    Text("Next \(normalizedDays) days")
+                        .font(.cabin(size: 14, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Palette.muted.opacity(0.6))
+                }
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 50)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("settings.currencyPicker")
+        .buttonStyle(.biloRow)
     }
 
     private func updateCurrency(_ code: String) {
@@ -350,20 +367,28 @@ struct SettingsSheet: View {
     }
 
     private func settingsRow(_ title: String, detail: String = "", icon: String) -> some View {
-        HStack(spacing: 13) {
-            Image(systemName: icon).font(.system(size: 16, weight: .medium)).foregroundStyle(Palette.system)
-                .frame(width: 36, height: 36).background(Palette.accent.opacity(0.24), in: RoundedRectangle(cornerRadius: 12))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.cabin(size: 15, weight: .semibold)).foregroundStyle(Palette.ink)
-                if !detail.isEmpty {
-                    Text(detail).font(.cabin(size: 12, weight: .medium)).foregroundStyle(Palette.muted)
-                }
-            }
+        HStack(spacing: 12) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Palette.muted)
+                .frame(width: 22)
+            Text(title)
+                .font(.cabin(size: 15, weight: .medium))
+                .foregroundStyle(Palette.ink)
             Spacer()
-            Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
+            if !detail.isEmpty {
+                Text(detail)
+                    .font(.cabin(size: 14, weight: .medium))
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+            }
+            Image(systemName: "chevron.right")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Palette.muted.opacity(0.6))
         }
-        .padding(13)
-        .biloCard(cornerRadius: 16)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 50)
+        .contentShape(Rectangle())
     }
 }
 

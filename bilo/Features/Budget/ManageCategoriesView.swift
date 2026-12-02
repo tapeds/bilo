@@ -48,50 +48,40 @@ struct ManageCategoriesView: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack {
-                    Text("All Categories (\(scopedCategories.count))")
-                        .font(.cabin(size: 13, weight: .semibold))
-                        .foregroundStyle(Palette.muted)
-                    Spacer()
-                }
-                .padding(.horizontal, 2)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("All categories (\(scopedCategories.count))")
+                    .font(.cabin(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.muted)
+                    .padding(.horizontal, 4)
 
                 if scopedCategories.isEmpty {
                     EmptyStateCard(icon: "tag", message: "No categories yet")
                 } else {
-                    VStack(spacing: 10) {
-                        ForEach(scopedCategories) { category in
+                    VStack(spacing: 0) {
+                        ForEach(Array(scopedCategories.enumerated()), id: \.element.persistentModelID) { index, category in
+                            if index > 0 {
+                                Rectangle()
+                                    .fill(Palette.hairline)
+                                    .frame(height: 1)
+                                    .padding(.leading, 48)
+                            }
+
                             Button {
                                 editingCategory = category
                             } label: {
-                                HStack(spacing: 14) {
-                                    ZStack {
-                                        Circle()
-                                            .fill(
-                                                LinearGradient(
-                                                    colors: [categoryColor(category).opacity(0.24), categoryColor(category).opacity(0.12)],
-                                                    startPoint: .topLeading,
-                                                    endPoint: .bottomTrailing
-                                                )
-                                            )
-                                            .overlay(
-                                                Circle().strokeBorder(categoryColor(category).opacity(0.28), lineWidth: 1)
-                                            )
-                                            .frame(width: 44, height: 44)
-
-                                        Image(systemName: category.icon)
-                                            .font(.system(size: 18, weight: .semibold))
-                                            .foregroundStyle(categoryColor(category))
-                                    }
+                                HStack(spacing: 12) {
+                                    Image(systemName: category.icon)
+                                        .font(.system(size: 16, weight: .semibold))
+                                        .foregroundStyle(categoryColor(category))
+                                        .frame(width: 22)
 
                                     let adjustment = netShift(for: category)
                                     let effective = effectiveBudget(for: category)
                                     let hasBudget = category.budget > 0 || effective > 0
-                                    VStack(alignment: .leading, spacing: 3) {
+                                    VStack(alignment: .leading, spacing: 2) {
                                         HStack(spacing: 6) {
                                             Text(category.name)
-                                                .font(.cabin(size: 16, weight: .semibold))
+                                                .font(.cabin(size: 15, weight: .medium))
                                                 .foregroundStyle(Palette.ink)
 
                                             if adjustment != 0 {
@@ -103,29 +93,33 @@ struct ManageCategoriesView: View {
                                                         .font(.system(size: 9, weight: .bold))
                                                     Text("\(sign)\(compact)")
                                                         .font(.cabin(size: 11, weight: .semibold))
+                                                        .monospacedDigit()
                                                 }
                                                 .foregroundStyle(isIncoming ? Palette.accent : Palette.muted)
                                             }
                                         }
 
                                         if hasBudget {
-                                            HStack(spacing: 6) {
+                                            HStack(spacing: 5) {
                                                 if adjustment != 0 {
                                                     Text("Budget: \(formattedBalance(category.budget)) · \(formattedBalance(effective)) this cycle")
-                                                        .font(.cabin(size: 13, weight: .medium))
+                                                        .font(.cabin(size: 12, weight: .medium))
+                                                        .monospacedDigit()
                                                         .foregroundStyle(Palette.muted)
                                                 } else {
                                                     Text("Budget: \(formattedBalance(category.budget))")
-                                                        .font(.cabin(size: 13, weight: .medium))
+                                                        .font(.cabin(size: 12, weight: .medium))
+                                                        .monospacedDigit()
                                                         .foregroundStyle(Palette.muted)
                                                 }
 
                                                 if category.trackInSafeToSpend {
-                                                    Text("• Safe to spend")
+                                                    Text("· Safe to spend")
                                                         .font(.cabin(size: 11, weight: .semibold))
                                                         .foregroundStyle(Palette.accent)
                                                 }
                                             }
+                                            .lineLimit(1)
                                         } else {
                                             Text("No budget set")
                                                 .font(.cabin(size: 12, weight: .medium))
@@ -136,17 +130,19 @@ struct ManageCategoriesView: View {
                                     Spacer()
 
                                     Image(systemName: "chevron.right")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(Palette.muted)
+                                        .font(.system(size: 11, weight: .semibold))
+                                        .foregroundStyle(Palette.muted.opacity(0.6))
                                 }
-                                .padding(14)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 13)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .biloCard(cornerRadius: 18)
+                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.biloSpring(scale: 0.98))
-                            .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                            .buttonStyle(.biloRow)
                         }
                     }
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .biloCard(cornerRadius: 14)
                     .animation(.biloData, value: scopedCategories.map(\.persistentModelID))
                 }
             }

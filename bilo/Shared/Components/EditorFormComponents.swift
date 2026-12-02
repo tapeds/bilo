@@ -74,8 +74,8 @@ struct DestructiveDeleteButton: View {
             .foregroundStyle(Palette.coral)
             .frame(maxWidth: .infinity)
             .frame(height: 50)
-            .background(Palette.coral.opacity(0.12), in: Capsule())
-            .overlay(Capsule().stroke(Palette.coral.opacity(0.35), lineWidth: 1))
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.coral.opacity(0.28), lineWidth: 1))
         }
         .buttonStyle(.biloSpring(scale: 0.97))
         .padding(.top, 8)
@@ -117,7 +117,7 @@ struct AmountTriggerCard: View {
                 .padding(.horizontal, 14)
                 .frame(height: 54)
                 .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.line.opacity(0.5), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
             }
             .buttonStyle(.biloSpring(scale: 0.98))
         }
@@ -160,8 +160,8 @@ struct SegmentedPillPicker<Option: Hashable>: View {
                         ZStack {
                             if isSelected {
                                 Capsule()
-                                    .fill(tint.opacity(0.24))
-                                    .overlay(Capsule().stroke(tint.opacity(0.7), lineWidth: 1.2))
+                                    .fill(tint.opacity(0.18))
+                                    .overlay(Capsule().strokeBorder(tint.opacity(0.45), lineWidth: 1))
                                     .matchedGeometryEffect(id: pillId, in: namespace)
                             }
                         }
@@ -171,9 +171,9 @@ struct SegmentedPillPicker<Option: Hashable>: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(5)
+        .padding(4)
         .background(Palette.card, in: Capsule())
-        .overlay(Capsule().stroke(Palette.line.opacity(0.45), lineWidth: 1))
+        .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
     }
 }
 
@@ -195,7 +195,7 @@ struct LabeledTextFieldCard: View {
                 .padding(.horizontal, 14)
                 .frame(height: 50)
                 .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.line.opacity(0.5), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
         }
     }
 }
@@ -222,7 +222,7 @@ struct DatePickerCard: View {
             .padding(.horizontal, 14)
             .frame(height: 50)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.line.opacity(0.5), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
         }
     }
 }
@@ -297,7 +297,8 @@ struct NumericKeypad: View {
                         .foregroundStyle(Palette.ink)
                         .frame(maxWidth: .infinity)
                         .frame(height: 57)
-                        .background(Palette.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
                     }
                     .buttonStyle(.biloSpring(scale: 0.94))
                     .accessibilityLabel(accessibilityLabel(for: key))
@@ -344,8 +345,9 @@ struct RoundIconButton: View {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(Palette.ink)
-                .frame(width: 46, height: 46)
+                .frame(width: 44, height: 44)
                 .background(Palette.card, in: Circle())
+                .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 1))
         }
         .buttonStyle(.biloSpring(scale: 0.92))
         .accessibilityLabel(label)

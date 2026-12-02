@@ -84,7 +84,7 @@ struct AccountPickerCard: View {
                 .padding(.horizontal, 14)
                 .frame(height: 50)
                 .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.line.opacity(0.5), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Palette.hairline, lineWidth: 1))
             }
             .buttonStyle(.biloSpring(scale: 0.98))
         }
@@ -107,15 +107,11 @@ struct SplitSummaryRow: View {
                 Image(systemName: "person.2.fill")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(draft.isActive ? Palette.accent : Palette.muted)
-                    .frame(width: 34, height: 34)
-                    .background(
-                        (draft.isActive ? Palette.accent : Palette.line).opacity(0.16),
-                        in: Circle()
-                    )
+                    .frame(width: 22)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(draft.isActive ? "Split with \(draft.participants.count) \(draft.participants.count == 1 ? "person" : "people")" : "Split expense")
-                        .font(.cabin(size: 15, weight: .semibold))
+                        .font(.cabin(size: 15, weight: .medium))
                         .foregroundStyle(Palette.ink)
                     if let splitResult {
                         Text("Your share: \(MoneyFormatter.formatCurrency(splitResult.myShare, code: currencyCode)) · Others owe: \(MoneyFormatter.formatCurrency(splitResult.totalOthersShare, code: currencyCode))")
@@ -132,15 +128,15 @@ struct SplitSummaryRow: View {
                 Spacer()
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Palette.muted.opacity(0.6))
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 11)
+            .padding(.vertical, 13)
             .background(Palette.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(draft.isActive ? Palette.accent.opacity(0.55) : Palette.line.opacity(0.5), lineWidth: 1)
+                    .strokeBorder(draft.isActive ? Palette.accent.opacity(0.45) : Palette.hairline, lineWidth: 1)
             )
         }
         .buttonStyle(.biloSpring(scale: 0.98))
@@ -203,7 +199,7 @@ struct CurrencyPickerMenu: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .background(Palette.cardElevated, in: Capsule())
-            .overlay(Capsule().stroke(Palette.line.opacity(0.55), lineWidth: 1))
+            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
         }
     }
 }

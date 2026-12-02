@@ -99,7 +99,7 @@ struct SplitsOverviewSheet: View {
             }
         }
         .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
         .presentationBackground(Palette.paper)
         .sheet(item: $settleTarget) { target in
             SettleSplitSheet(
@@ -112,26 +112,32 @@ struct SplitsOverviewSheet: View {
 
     private var headerCard: some View {
         let openPeopleCount = ExpenseSplitCalculator.personSummaries(from: scopedSplits).filter { $0.totalOwed >= 0.5 }.count
-        return VStack(alignment: .leading, spacing: 6) {
-            Text("Total owed to you")
-                .font(.cabin(size: 14, weight: .semibold))
-                .foregroundStyle(Palette.muted)
-            Text(MoneyFormatter.formatCurrency(totalOwed, code: currencyCode))
-                .font(.cabin(size: 32, weight: .bold))
-                .tracking(-0.6)
-                .foregroundStyle(Palette.ink)
-                .contentTransition(.numericText())
-            Text(
-                openPeopleCount == 0
-                    ? "Everyone is settled up"
-                    : "\(openPeopleCount) \(openPeopleCount == 1 ? "person owes" : "people owe") you across \(scopedSplits.filter { !$0.isFullySettled }.count) open splits"
-            )
-            .font(.cabin(size: 13, weight: .medium))
-            .foregroundStyle(openPeopleCount == 0 ? Palette.green : Palette.muted)
+        return VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Total owed to you")
+                    .font(.cabin(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.muted)
+                Text(MoneyFormatter.formatCurrency(totalOwed, code: currencyCode))
+                    .font(.cabin(size: 36, weight: .bold))
+                    .monospacedDigit()
+                    .tracking(-0.8)
+                    .foregroundStyle(Palette.ink)
+                    .contentTransition(.numericText())
+                Text(
+                    openPeopleCount == 0
+                        ? "Everyone is settled up"
+                        : "\(openPeopleCount) \(openPeopleCount == 1 ? "person owes" : "people owe") you across \(scopedSplits.filter { !$0.isFullySettled }.count) open splits"
+                )
+                .font(.cabin(size: 13, weight: .medium))
+                .foregroundStyle(openPeopleCount == 0 ? Palette.green : Palette.muted)
+            }
+
+            Rectangle()
+                .fill(Palette.hairline)
+                .frame(height: 1)
         }
-        .padding(18)
+        .padding(.top, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.fluidWash(primary: Palette.yellow, secondary: Palette.accent, cornerRadius: 22))
     }
 
     private var tabPicker: some View {
@@ -150,8 +156,8 @@ struct SplitsOverviewSheet: View {
                             ZStack {
                                 if isSelected {
                                     Capsule()
-                                        .fill(Palette.accent.opacity(0.20))
-                                        .overlay(Capsule().stroke(Palette.accent.opacity(0.6), lineWidth: 1))
+                                        .fill(Palette.accent.opacity(0.18))
+                                        .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.45), lineWidth: 1))
                                         .matchedGeometryEffect(id: "splitsOverviewTab", in: tabNamespace)
                                 }
                             }
@@ -163,7 +169,7 @@ struct SplitsOverviewSheet: View {
         }
         .padding(4)
         .background(Palette.card, in: Capsule())
-        .overlay(Capsule().stroke(Palette.line.opacity(0.45), lineWidth: 1))
+        .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
     }
 
     @ViewBuilder
@@ -190,18 +196,9 @@ struct SplitsOverviewSheet: View {
 
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Circle()
-                    .fill((isSettled ? Palette.green : Palette.yellow).opacity(0.18))
-                    .frame(width: 40, height: 40)
-                    .overlay(
-                        Text(String(person.name.prefix(1)).uppercased())
-                            .font(.cabin(size: 16, weight: .bold))
-                            .foregroundStyle(isSettled ? Palette.green : Palette.yellow)
-                    )
-
                 VStack(alignment: .leading, spacing: 2) {
                     Text(person.name)
-                        .font(.cabin(size: 16, weight: .bold))
+                        .font(.cabin(size: 16, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                     Text(
                         isSettled
@@ -216,7 +213,8 @@ struct SplitsOverviewSheet: View {
 
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(isSettled ? "Paid" : formatMoney(person.totalOwed))
-                        .font(.cabin(size: 18, weight: .bold))
+                        .font(.cabin(size: 17, weight: .semibold))
+                        .monospacedDigit()
                         .foregroundStyle(isSettled ? Palette.green : Palette.ink)
                     if !isSettled {
                         Text("owed")
@@ -232,14 +230,14 @@ struct SplitsOverviewSheet: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(size: 15, weight: .semibold))
                         Text("Settle \(formatMoney(person.totalOwed))")
-                            .font(.cabin(size: 15, weight: .bold))
+                            .font(.cabin(size: 15, weight: .semibold))
                     }
                     .foregroundStyle(Palette.paper)
                     .frame(maxWidth: .infinity)
                     .frame(height: 44)
-                    .background(Palette.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Palette.ink, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
                 .buttonStyle(.biloSpring(scale: 0.97))
             }
@@ -248,9 +246,12 @@ struct SplitsOverviewSheet: View {
                 split.participants.contains { !$0.isSettled && $0.name.localizedCaseInsensitiveCompare(person.name) == .orderedSame }
             }
             if !relevantSplits.isEmpty {
-                Divider().overlay(Palette.line.opacity(0.45))
-                VStack(spacing: 6) {
-                    ForEach(relevantSplits) { split in
+                VStack(spacing: 0) {
+                    ForEach(Array(relevantSplits.enumerated()), id: \.element.id) { index, split in
+                        Rectangle()
+                            .fill(Palette.hairline)
+                            .frame(height: 1)
+
                         if let participant = split.participants.first(where: { $0.name.localizedCaseInsensitiveCompare(person.name) == .orderedSame }) {
                             Button {
                                 guard !participant.isSettled else { return }
@@ -259,7 +260,7 @@ struct SplitsOverviewSheet: View {
                                 HStack(spacing: 10) {
                                     VStack(alignment: .leading, spacing: 1) {
                                         Text(split.transactionTitle)
-                                            .font(.cabin(size: 13, weight: .semibold))
+                                            .font(.cabin(size: 13, weight: .medium))
                                             .foregroundStyle(Palette.ink)
                                         Text(split.date.formatted(.dateTime.month(.abbreviated).day()))
                                             .font(.cabin(size: 11, weight: .medium))
@@ -272,26 +273,27 @@ struct SplitsOverviewSheet: View {
                                             .foregroundStyle(Palette.green)
                                     } else {
                                         Text(formatMoney(participant.remainingAmount))
-                                            .font(.cabin(size: 13, weight: .bold))
+                                            .font(.cabin(size: 13, weight: .semibold))
+                                            .monospacedDigit()
                                             .foregroundStyle(Palette.yellow)
                                         Image(systemName: "chevron.right")
-                                            .font(.system(size: 11, weight: .bold))
-                                            .foregroundStyle(Palette.muted)
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(Palette.muted.opacity(0.6))
                                     }
                                 }
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 8)
-                                .background(Palette.paper.opacity(0.45), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .padding(.vertical, 10)
+                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(.biloSpring(scale: 0.98))
+                            .buttonStyle(.plain)
                             .disabled(participant.isSettled)
                         }
                     }
                 }
             }
         }
-        .padding(14)
-        .biloCard(cornerRadius: 18)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 14)
+        .biloCard(cornerRadius: 14)
     }
 
     @ViewBuilder
@@ -351,10 +353,12 @@ struct SplitsOverviewSheet: View {
                 }
             }
 
-            Divider().overlay(Palette.line.opacity(0.45))
+            VStack(spacing: 0) {
+                ForEach(Array(split.participants.enumerated()), id: \.element.id) { _, p in
+                    Rectangle()
+                        .fill(Palette.hairline)
+                        .frame(height: 1)
 
-            VStack(spacing: 8) {
-                ForEach(split.participants) { p in
                     Button {
                         guard !p.isSettled else { return }
                         settleTarget = .participant(split: split, participant: p)
@@ -362,11 +366,12 @@ struct SplitsOverviewSheet: View {
                         HStack(spacing: 10) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(p.name)
-                                    .font(.cabin(size: 15, weight: .semibold))
+                                    .font(.cabin(size: 14, weight: .medium))
                                     .foregroundStyle(Palette.ink)
                                 if p.paidAmount > 0.5 && !p.isSettled {
                                     Text("Paid \(formatMoney(p.paidAmount)) of \(formatMoney(p.computedAmount))")
                                         .font(.cabin(size: 11, weight: .medium))
+                                        .monospacedDigit()
                                         .foregroundStyle(Palette.green)
                                 }
                             }
@@ -374,39 +379,35 @@ struct SplitsOverviewSheet: View {
                             if p.isSettled {
                                 HStack(spacing: 4) {
                                     Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 13))
+                                        .font(.system(size: 12))
                                     Text("Paid")
-                                        .font(.cabin(size: 13, weight: .semibold))
+                                        .font(.cabin(size: 12, weight: .semibold))
                                 }
                                 .foregroundStyle(Palette.green)
                             } else {
                                 HStack(spacing: 8) {
                                     Text(formatMoney(p.remainingAmount))
-                                        .font(.cabin(size: 14, weight: .bold))
+                                        .font(.cabin(size: 14, weight: .semibold))
+                                        .monospacedDigit()
                                         .foregroundStyle(Palette.yellow)
-                                    HStack(spacing: 4) {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .font(.system(size: 13, weight: .bold))
-                                        Text("Settle")
-                                            .font(.cabin(size: 13, weight: .bold))
-                                    }
-                                    .foregroundStyle(Palette.paper)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 8)
-                                    .background(Palette.accent, in: Capsule())
+                                    Text("Settle")
+                                        .font(.cabin(size: 12, weight: .semibold))
+                                        .foregroundStyle(Palette.paper)
+                                        .padding(.horizontal, 12)
+                                        .padding(.vertical, 6)
+                                        .background(Palette.ink, in: Capsule())
                                 }
                             }
                         }
-                        .padding(.horizontal, 12)
                         .padding(.vertical, 10)
-                        .background(Palette.paper.opacity(0.5), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.biloSpring(scale: 0.98))
+                    .buttonStyle(.biloRow)
                     .disabled(p.isSettled)
                 }
             }
         }
         .padding(14)
-        .biloCard(cornerRadius: 18)
+        .biloCard(cornerRadius: 14)
     }
 }

@@ -59,7 +59,7 @@ struct BackupImportSheet: View {
                         entitySummaryGrid(preview)
 
                         if !preview.sampleTransactions.isEmpty {
-                            Divider().overlay(Color.white.opacity(0.08))
+                            Rectangle().fill(Palette.hairline).frame(height: 1)
 
                             VStack(spacing: 10) {
                                 ForEach(Array(preview.sampleTransactions.enumerated()), id: \.offset) { _, row in
@@ -85,7 +85,7 @@ struct BackupImportSheet: View {
                         }
                     }
                     .padding(16)
-                    .biloCard(cornerRadius: 16)
+                    .biloCard(cornerRadius: 14)
 
                     if hasExistingData {
                         VStack(alignment: .leading, spacing: 8) {

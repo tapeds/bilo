@@ -12,11 +12,6 @@ public struct TodayExpenseWidgetView: View {
         SafeToSpendStatus.evaluateWidget(spentToday: snapshot.spentToday, safePerDay: snapshot.safePerDay)
     }
 
-    private var isOverPace: Bool {
-        if case .overToday = status { return true }
-        return false
-    }
-
     private var ambientColors: Palette.AmbientColors {
         switch status {
         case .overToday, .exhausted:
@@ -59,16 +54,16 @@ public struct TodayExpenseWidgetView: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text("TODAY")
-                .font(.cabin(size: 11, weight: .bold))
+            Text("Today")
+                .font(.cabin(size: 12, weight: .semibold))
                 .foregroundStyle(Palette.muted)
-                .tracking(0.8)
 
             Spacer(minLength: 6)
 
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(formattedSpent)
                     .font(.cabin(size: 28, weight: .bold))
+                    .monospacedDigit()
                     .tracking(-0.8)
                     .foregroundStyle(Palette.ink)
                     .lineLimit(1)
@@ -76,7 +71,8 @@ public struct TodayExpenseWidgetView: View {
 
                 if snapshot.safePerDay > 0 {
                     Text("/ \(formattedSafe)")
-                        .font(.cabin(size: 13, weight: .semibold))
+                        .font(.cabin(size: 12, weight: .semibold))
+                        .monospacedDigit()
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)
                 }
@@ -88,25 +84,20 @@ public struct TodayExpenseWidgetView: View {
                 GeometryReader { proxy in
                     ZStack(alignment: .leading) {
                         Capsule()
-                            .fill(Palette.line.opacity(0.38))
+                            .fill(Palette.line.opacity(0.55))
 
                         if progress > 0 {
                             Capsule()
                                 .fill(tint)
-                                .frame(width: max(proxy.size.width * progress, 6))
-                                .shadow(
-                                    color: tint.opacity(isOverPace ? 0.35 : 0.20),
-                                    radius: 4,
-                                    x: 0,
-                                    y: 1
-                                )
+                                .frame(width: max(proxy.size.width * progress, 5))
                         }
                     }
                 }
-                .frame(height: 6)
+                .frame(height: 5)
 
                 Text(percentageText)
-                    .font(.cabin(size: 11, weight: .bold))
+                    .font(.cabin(size: 11, weight: .semibold))
+                    .monospacedDigit()
                     .foregroundStyle(tint)
             }
         }
@@ -121,64 +112,20 @@ public struct TodayExpenseWidgetView: View {
     @ViewBuilder
     private var widgetCardBackground: some View {
         ZStack {
-            Palette.paper.opacity(0.68)
-
-            GeometryReader { proxy in
-                let w = proxy.size.width
-                let h = proxy.size.height
-
-                ZStack {
-                    Circle()
-                        .fill(ambientColors.primary)
-                        .frame(width: w * 0.95, height: w * 0.95)
-                        .offset(x: -w * 0.22, y: -h * 0.28)
-                        .blur(radius: 42)
-                        .opacity(0.22)
-
-                    Circle()
-                        .fill(ambientColors.secondary)
-                        .frame(width: w * 0.88, height: w * 0.88)
-                        .offset(x: w * 0.26, y: -h * 0.12)
-                        .blur(radius: 48)
-                        .opacity(0.18)
-                }
-            }
-
-            Color.white.opacity(0.03)
-
-            LinearGradient(
-                colors: [
-                    ambientColors.primary.opacity(0.14),
-                    ambientColors.secondary.opacity(0.06),
-                    Color.clear
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            Palette.paper
 
             LinearGradient(
                 stops: [
-                    .init(color: Color.white.opacity(0.10), location: 0.0),
-                    .init(color: Color.white.opacity(0.02), location: 0.35),
-                    .init(color: Color.clear, location: 0.70)
+                    .init(color: ambientColors.primary.opacity(0.11), location: 0.0),
+                    .init(color: ambientColors.secondary.opacity(0.04), location: 0.45),
+                    .init(color: Color.clear, location: 1.0)
                 ],
-                startPoint: .top,
+                startPoint: .topLeading,
                 endPoint: .bottom
             )
 
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(
-                    LinearGradient(
-                        stops: [
-                            .init(color: Color.white.opacity(0.24), location: 0.0),
-                            .init(color: Color.white.opacity(0.08), location: 0.40),
-                            .init(color: Color.white.opacity(0.02), location: 1.0)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1
-                )
+                .strokeBorder(Palette.hairline, lineWidth: 1)
         }
     }
 }

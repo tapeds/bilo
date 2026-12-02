@@ -54,7 +54,7 @@ struct AdjustCycleDateSheet: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(14)
-                    .biloCard(cornerRadius: 16)
+                    .biloCard(cornerRadius: 14)
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Pick payday / cycle start")
@@ -70,7 +70,7 @@ struct AdjustCycleDateSheet: View {
                         .tint(Palette.accent)
                     }
                     .padding(14)
-                    .biloCard(cornerRadius: 16)
+                    .biloCard(cornerRadius: 14)
 
                     if isOverridden {
                         Button(role: .destructive) {
@@ -84,7 +84,7 @@ struct AdjustCycleDateSheet: View {
                                 Spacer()
                             }
                             .padding(14)
-                            .biloCard(cornerRadius: 16)
+                            .biloCard(cornerRadius: 14)
                         }
                         .buttonStyle(.biloSpring(scale: 0.98))
                         .accessibilityIdentifier("cycleOverride.resetButton")
@@ -187,7 +187,7 @@ struct MonthlyCycleSettingsView: View {
                         .background(Palette.accent.opacity(0.18), in: RoundedRectangle(cornerRadius: 12))
                 }
                 .padding(14)
-                .biloCard(cornerRadius: 16)
+                .biloCard(cornerRadius: 14)
 
                 VStack(alignment: .leading, spacing: 14) {
                     Text("Default schedule")
@@ -206,7 +206,7 @@ struct MonthlyCycleSettingsView: View {
                         .tint(Palette.accent)
                     }
 
-                    Divider().overlay(Palette.line)
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text("If on weekend")
@@ -240,7 +240,7 @@ struct MonthlyCycleSettingsView: View {
                     }
                 }
                 .padding(16)
-                .biloCard(cornerRadius: 16)
+                .biloCard(cornerRadius: 14)
 
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -284,17 +284,17 @@ struct MonthlyCycleSettingsView: View {
                         }
                     }
 
-                    Divider().overlay(Palette.line)
+                    Rectangle().fill(Palette.hairline).frame(height: 1)
 
                     ForEach(monthsInSelectedYear, id: \.self) { cm in
                         cycleRow(for: cm)
                         if cm != monthsInSelectedYear.last {
-                            Divider().overlay(Palette.line.opacity(0.6))
+                            Rectangle().fill(Palette.hairline).frame(height: 1)
                         }
                     }
                 }
                 .padding(14)
-                .biloCard(cornerRadius: 16)
+                .biloCard(cornerRadius: 14)
             }
             .padding(.horizontal, 16)
             .padding(.top, 16)

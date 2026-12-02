@@ -11,6 +11,7 @@ private struct OverspendPromptPayload: Identifiable {
 
 struct AddTransactionSheet: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var savedFinanceCategories: [FinanceCategory]
     @Query(sort: \FinanceAccount.name) private var savedAccounts: [FinanceAccount]
     @Query(sort: \FinanceTransaction.date, order: .reverse) private var savedTransactions: [FinanceTransaction]
@@ -29,6 +30,7 @@ struct AddTransactionSheet: View {
     @State private var overspendPayload: OverspendPromptPayload? = nil
     @State private var splitDraft = ExpenseSplitDraft()
     @State private var showingSplitSheet = false
+    @State private var showingDiscardDraftConfirmation = false
     @Namespace private var pickerNamespace
 
     init(workspaceId: UUID? = nil, draft: DraftExpense? = nil) {
@@ -85,18 +87,22 @@ struct AddTransactionSheet: View {
             if showingDetails {
                 detailsStep
                     .transition(
-                        .asymmetric(
-                            insertion: .move(edge: .trailing).combined(with: .opacity),
-                            removal: .move(edge: .trailing).combined(with: .opacity)
-                        )
+                        reduceMotion
+                            ? .opacity
+                            : .asymmetric(
+                                insertion: .move(edge: .trailing).combined(with: .opacity),
+                                removal: .move(edge: .trailing).combined(with: .opacity)
+                            )
                     )
             } else {
                 amountStep
                     .transition(
-                        .asymmetric(
-                            insertion: .move(edge: .leading).combined(with: .opacity),
-                            removal: .move(edge: .leading).combined(with: .opacity)
-                        )
+                        reduceMotion
+                            ? .opacity
+                            : .asymmetric(
+                                insertion: .move(edge: .leading).combined(with: .opacity),
+                                removal: .move(edge: .leading).combined(with: .opacity)
+                            )
                     )
             }
         }
@@ -123,7 +129,7 @@ struct AddTransactionSheet: View {
             )
             .presentationDetents([.large])
             .presentationBackground(Palette.paper)
-            .presentationDragIndicator(.visible)
+            .presentationDragIndicator(.hidden)
         }
         .sheet(isPresented: $showingSplitSheet) {
             SplitEditorSheet(
@@ -240,15 +246,7 @@ struct AddTransactionSheet: View {
                     .font(.cabin(size: 19, weight: .semibold))
                     .foregroundStyle(Palette.paper)
                     .frame(maxWidth: .infinity).frame(height: 56)
-                    .background(
-                        LinearGradient(
-                            colors: [Palette.system, Palette.system.opacity(0.88)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        in: Capsule()
-                    )
-                    .shadow(color: Color.white.opacity(0.18), radius: 10, y: 3)
+                    .background(Palette.system, in: Capsule())
             }
             .buttonStyle(.biloSpring(scale: 0.96))
             .disabled(!form.isAmountValid)
@@ -329,20 +327,28 @@ struct AddTransactionSheet: View {
                 Spacer()
                 if let draft {
                     Button {
-                        withAnimation(.biloData) {
-                            DraftExpenseStore.shared.removeDraft(id: draft.id)
-                        }
-                        dismiss()
+                        showingDiscardDraftConfirmation = true
                     } label: {
                         Image(systemName: "trash").font(.system(size: 17, weight: .medium))
                             .foregroundStyle(Palette.coral)
-                            .frame(width: 46, height: 46)
-                            .biloCard(cornerRadius: 23, strokeOpacity: 0.18)
+                            .frame(width: 44, height: 44)
+                            .biloCard(cornerRadius: 22)
                     }
                     .buttonStyle(.biloSpring(scale: 0.92))
                     .accessibilityLabel("Discard draft")
+                    .confirmationDialog("Discard this draft?", isPresented: $showingDiscardDraftConfirmation, titleVisibility: .visible) {
+                        Button("Discard draft", role: .destructive) {
+                            withAnimation(.biloData) {
+                                DraftExpenseStore.shared.removeDraft(id: draft.id)
+                            }
+                            dismiss()
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("This draft will be permanently removed from your review queue.")
+                    }
                 } else {
-                    Color.clear.frame(width: 46, height: 46)
+                    Color.clear.frame(width: 44, height: 44)
                 }
             }
             .padding(.horizontal, 16).padding(.top, 14)
@@ -402,13 +408,16 @@ struct AddTransactionSheet: View {
             }
             .biloScrollEdgeFade()
 
+            let canSave = form.isAmountValid && (form.type != .transfer || !form.targetAccountName.isEmpty)
             Button { saveTransaction() } label: {
                 Text("Save").font(.cabin(size: 18, weight: .semibold)).foregroundStyle(Palette.paper)
                     .frame(maxWidth: .infinity).frame(height: 58)
                     .background(Palette.system, in: Capsule())
-                    .overlay(Capsule().stroke(Palette.system.opacity(0.55), lineWidth: 1))
             }
             .buttonStyle(.biloSpring(scale: 0.96))
+            .disabled(!canSave)
+            .opacity(canSave ? 1.0 : 0.45)
+            .animation(.biloSelection, value: canSave)
             .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 18)
             .background(Palette.paper)
         }
@@ -501,6 +510,12 @@ struct AddTransactionSheet: View {
                     .padding(.horizontal, 14)
                     .frame(height: 48)
                     .biloCard(cornerRadius: 14)
+                }
+                if scopedAccounts.count < 2 {
+                    Text("Add a second account to record a transfer.")
+                        .font(.cabin(size: 12, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                        .padding(.top, 2)
                 }
             }
         }

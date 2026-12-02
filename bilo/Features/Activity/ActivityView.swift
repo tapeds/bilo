@@ -21,38 +21,51 @@ struct ActivityView: View {
             accountFilter: accountFilter
         )
 
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 18) {
             monthSelector(feed: feed)
-            totalsCard(spent: feed.spent, received: feed.received)
+            totalsStrip(spent: feed.spent, received: feed.received)
             filterBar(feed: feed)
             if feed.dayGroups.isEmpty {
                 EmptyStateCard(icon: "arrow.left.arrow.right", message: "No activity yet")
-                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
+                    .transition(.opacity)
             } else {
-                VStack(alignment: .leading, spacing: 19) {
+                VStack(alignment: .leading, spacing: 18) {
                     ForEach(feed.dayGroups) { group in
-                        VStack(alignment: .leading, spacing: 4) {
+                        VStack(alignment: .leading, spacing: 8) {
                             HStack {
                                 Text(group.date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))
-                                    .font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.muted)
+                                    .font(.cabin(size: 13, weight: .semibold))
+                                    .foregroundStyle(Palette.muted)
                                 Spacer()
                                 Text("− \(group.dailyExpenses, format: .currency(code: snapshot.currencyCode).precision(.fractionLength(0)))")
-                                    .font(.cabin(size: 14, weight: .semibold))
-                                    .foregroundStyle(Palette.ink)
+                                    .font(.cabin(size: 13, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Palette.muted)
                                     .contentTransition(.numericText())
                             }
-                            .padding(.bottom, 5)
-                            ForEach(group.entries) { entry in
-                                Button {
-                                    editingTransaction = entry.transaction
-                                } label: {
-                                    ActivityEntryRow(entry: entry)
+                            .padding(.horizontal, 4)
+
+                            VStack(spacing: 0) {
+                                ForEach(Array(group.entries.enumerated()), id: \.element.id) { index, entry in
+                                    if index > 0 {
+                                        Rectangle()
+                                            .fill(Palette.hairline)
+                                            .frame(height: 1)
+                                            .padding(.leading, 48)
+                                    }
+
+                                    Button {
+                                        editingTransaction = entry.transaction
+                                    } label: {
+                                        ActivityEntryRow(entry: entry)
+                                    }
+                                    .buttonStyle(.biloRow)
                                 }
-                                .buttonStyle(.biloSpring(scale: 0.98))
-                                .transition(.opacity.combined(with: .scale(scale: 0.98)))
                             }
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .biloCard(cornerRadius: 14)
                         }
-                        .transition(.opacity.combined(with: .offset(y: 4)))
+                        .transition(.opacity)
                     }
                 }
             }
@@ -79,11 +92,12 @@ struct ActivityView: View {
                             Image(systemName: "chevron.down")
                                 .font(.system(size: 12, weight: .bold))
                         }
-                        .font(.cabin(size: 17, weight: .semibold))
+                        .font(.cabin(size: 16, weight: .semibold))
                         .foregroundStyle(Palette.ink)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                         .background(Palette.card, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
                     }
                     .accessibilityIdentifier("activity.yearFilter")
 
@@ -108,10 +122,11 @@ struct ActivityView: View {
                                 systemImage: "calendar.badge.clock"
                             )
                             .font(.cabin(size: 14, weight: .semibold))
-                            .foregroundStyle(Palette.system)
+                            .foregroundStyle(Palette.ink)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 10)
-                            .background(Palette.accent.opacity(0.22), in: Capsule())
+                            .background(Palette.card, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
                         }
                         .buttonStyle(.biloSpring(scale: 0.96))
                         .accessibilityIdentifier("activity.adjustCycleStartButton")
@@ -156,13 +171,12 @@ struct ActivityView: View {
         HStack {
             Button { shiftMonth(-1, from: feed.cycleMonth) } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Palette.ink)
-                    .frame(width: 38, height: 38)
-                    .biloCard(cornerRadius: 19, strokeOpacity: 0.18)
+                    .frame(width: 44, height: 44)
+                    .biloCard(cornerRadius: 22)
             }
             .buttonStyle(.biloSpring(scale: 0.92))
-            .frame(height: 38)
             .accessibilityLabel("Previous activity cycle")
 
             Spacer(minLength: 8)
@@ -176,22 +190,21 @@ struct ActivityView: View {
                     Text(feed.compactCycleTitle)
                         .font(.cabin(size: 13, weight: .semibold))
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .minimumScaleFactor(0.75)
                         .foregroundStyle(Palette.ink)
                         .contentTransition(.numericText())
                         .animation(.biloSelection, value: feed.compactCycleTitle)
                     if snapshot.cycleRule.hasOverride(for: feed.cycleMonth) {
                         Circle()
-                            .fill(Palette.system)
-                            .frame(width: 5, height: 5)
+                            .fill(Palette.ink)
+                            .frame(width: 4, height: 4)
                     }
                 }
-                .padding(.horizontal, 14)
-                .frame(height: 38)
-                .biloCard(cornerRadius: 19, strokeOpacity: 0.18)
+                .padding(.horizontal, 16)
+                .frame(height: 44)
+                .biloCard(cornerRadius: 22)
             }
             .buttonStyle(.biloSpring(scale: 0.96))
-            .frame(height: 38)
             .accessibilityLabel("Choose activity month cycle. Current cycle: \(FinanceMonthCycle.title(for: feed.cycleStart, rule: snapshot.cycleRule, includeYear: true))")
             .accessibilityIdentifier("activity.datePicker")
 
@@ -199,30 +212,36 @@ struct ActivityView: View {
 
             Button { shiftMonth(1, from: feed.cycleMonth) } label: {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(Palette.ink)
-                    .frame(width: 38, height: 38)
-                    .biloCard(cornerRadius: 19, strokeOpacity: 0.18)
+                    .frame(width: 44, height: 44)
+                    .biloCard(cornerRadius: 22)
             }
             .buttonStyle(.biloSpring(scale: 0.92))
-            .frame(height: 38)
             .accessibilityLabel("Next activity cycle")
         }
-        .padding(.horizontal, 2)
     }
 
-    private func totalsCard(spent: Double, received: Double) -> some View {
-        HStack(spacing: 0) {
-            ActivityTotal(title: "Spent", amount: spent, symbol: "arrow.up.right", color: Palette.coral, currencyCode: snapshot.currencyCode)
-            Rectangle().fill(Palette.line).frame(width: 1, height: 37).padding(.horizontal, 14)
-            ActivityTotal(title: "Received", amount: received, symbol: "arrow.down.left", color: Palette.green, currencyCode: snapshot.currencyCode)
+    private func totalsStrip(spent: Double, received: Double) -> some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 0) {
+                ActivityTotal(title: "Spent", amount: spent, symbol: "arrow.up.right", color: Palette.coral, currencyCode: snapshot.currencyCode)
+                Rectangle()
+                    .fill(Palette.hairline)
+                    .frame(width: 1, height: 34)
+                    .padding(.horizontal, 14)
+                ActivityTotal(title: "Received", amount: received, symbol: "arrow.down.left", color: Palette.green, currencyCode: snapshot.currencyCode)
+            }
+            .padding(.horizontal, 4)
+
+            Rectangle()
+                .fill(Palette.hairline)
+                .frame(height: 1)
         }
-        .padding(17)
-        .biloCard(cornerRadius: 18)
     }
 
     private func filterBar(feed: ActivityFeedProjection) -> some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 8) {
             filterMenu(title: categoryFilter, options: feed.categories, isCategory: true) { selection in
                 withAnimation(.biloSelection) { categoryFilter = selection }
             }
@@ -238,13 +257,19 @@ struct ActivityView: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: isCategory ? "tag" : "creditcard")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Palette.muted)
                 Text(title).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Palette.muted)
             }
-            .font(.cabin(size: 14, weight: .medium))
+            .font(.cabin(size: 13, weight: .medium))
             .foregroundStyle(Palette.ink)
-            .padding(.horizontal, 11).padding(.vertical, 10)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
             .background(Palette.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
             .animation(.biloSelection, value: title)
         }
         .accessibilityIdentifier(isCategory ? "activity.categoryFilter" : "activity.accountFilter")
@@ -270,16 +295,25 @@ private struct ActivityTotal: View {
     let currencyCode: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.cabin(size: 12, weight: .semibold)).foregroundStyle(Palette.muted)
+        VStack(alignment: .leading, spacing: 5) {
+            Text(title)
+                .font(.cabin(size: 12, weight: .medium))
+                .foregroundStyle(Palette.muted)
             HStack(spacing: 6) {
-                Image(systemName: symbol).font(.system(size: 11, weight: .bold)).foregroundStyle(color)
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(color)
                 Text(MoneyFormatter.formatCurrency(amount, code: currencyCode))
-                    .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.7)
+                    .font(.cabin(size: 19, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .contentTransition(.numericText())
                     .animation(.biloData, value: amount)
             }
-        }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -288,28 +322,16 @@ private struct ActivityEntryRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [entry.tint.opacity(0.24), entry.tint.opacity(0.12)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            .strokeBorder(entry.tint.opacity(0.20), lineWidth: 1)
-                    )
-                    .frame(width: 39, height: 39)
+            Image(systemName: entry.symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(entry.tint)
+                .frame(width: 22)
 
-                Image(systemName: entry.symbol)
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(entry.tint)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(entry.title).font(.cabin(size: 16, weight: .semibold)).foregroundStyle(Palette.ink)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.title)
+                    .font(.cabin(size: 15, weight: .medium))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
                 let subtitle = entry.category.isEmpty
                     ? entry.account
                     : (entry.account.isEmpty ? entry.category : "\(entry.category) · \(entry.account)")
@@ -335,10 +357,12 @@ private struct ActivityEntryRow: View {
                             .foregroundStyle(entry.splitIsSettled ? Palette.green : Palette.yellow)
                     }
                 }
-                .font(.cabin(size: 13, weight: .medium))
+                .font(.cabin(size: 12, weight: .medium))
                 .lineLimit(1)
             }
-            Spacer(minLength: 5)
+
+            Spacer(minLength: 8)
+
             VStack(alignment: .trailing, spacing: 2) {
                 let prefix = switch entry.kind {
                 case .income, .reimbursement: "+"
@@ -356,18 +380,22 @@ private struct ActivityEntryRow: View {
                      ? MoneyFormatter.formatCurrency(displayAmount, code: entry.currencyCode)
                      : "\(prefix) \(MoneyFormatter.formatCurrency(displayAmount, code: entry.currencyCode))")
                     .font(.cabin(size: 14, weight: .semibold))
+                    .monospacedDigit()
                     .foregroundStyle(amountColor)
-                    .lineLimit(1).minimumScaleFactor(0.75)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
 
                 if entry.isSplit {
                     Text("Paid \(MoneyFormatter.formatCompactCurrency(entry.amount, code: entry.currencyCode))")
                         .font(.cabin(size: 11, weight: .medium))
+                        .monospacedDigit()
                         .foregroundStyle(Palette.muted)
                 }
             }
         }
-        .padding(13)
-        .biloCard(cornerRadius: 18)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 13)
+        .contentShape(Rectangle())
     }
 }
 

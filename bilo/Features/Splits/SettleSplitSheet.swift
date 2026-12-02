@@ -112,7 +112,7 @@ struct SettleSplitSheet: View {
                         }
                         .padding(.horizontal, 14)
                         .frame(height: 56)
-                        .biloCard(cornerRadius: 16)
+                        .biloCard(cornerRadius: 14)
 
                         if parsedAmount > target.maxAmount + 0.5 {
                             Text("Amount exceeds remaining balance owed.")
@@ -191,7 +191,7 @@ struct SettleSplitSheet: View {
             )
         }
         .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
         .presentationBackground(Palette.paper)
         .onAppear {
             amountText = String(target.maxAmount.roundedInt)

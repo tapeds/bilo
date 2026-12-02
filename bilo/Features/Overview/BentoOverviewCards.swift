@@ -64,129 +64,147 @@ struct SafeToSpendBentoCard: View {
         )
     }
 
-    private var paceColor: Color { overallStatus.color }
-    private var statusIcon: String { overallStatus.icon }
-    private var statusText: String { overallStatus.label(currencyCode: currencyCode) }
+    private var activeAmount: Int {
+        currentCategory?.safePerDay ?? safePerDay
+    }
+
+    private var activeStatusIcon: String {
+        if let cat = currentCategory {
+            return SafeToSpendStatus.evaluate(
+                totalBudget: cat.totalBudget,
+                safePerDay: cat.safePerDay,
+                spentToday: cat.spentToday,
+                remainingBudget: cat.remainingBudget
+            ).icon
+        }
+        return overallStatus.icon
+    }
+
+    private var activeStatusColor: Color {
+        if let cat = currentCategory {
+            return SafeToSpendStatus.evaluate(
+                totalBudget: cat.totalBudget,
+                safePerDay: cat.safePerDay,
+                spentToday: cat.spentToday,
+                remainingBudget: cat.remainingBudget
+            ).color
+        }
+        return overallStatus.color
+    }
+
+    private var activeStatusText: String {
+        if let cat = currentCategory {
+            let catStatus = SafeToSpendStatus.evaluate(
+                totalBudget: cat.totalBudget,
+                safePerDay: cat.safePerDay,
+                spentToday: cat.spentToday,
+                remainingBudget: cat.remainingBudget
+            )
+            return switch catStatus {
+            case .overToday(let over):
+                "\(formatCompact(over, code: currencyCode)) over daily"
+            case .exhausted:
+                "Budget exhausted"
+            default:
+                "\(formatCompact(cat.remainingBudget, code: currencyCode)) left of \(formatCompact(cat.totalBudget, code: currencyCode))"
+            }
+        }
+        return overallStatus.label(currencyCode: currencyCode)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 5) {
-                if let cat = currentCategory {
-                    Image(systemName: cat.icon)
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(cat.color)
-                    Text(cat.name)
-                        .font(.cabin(size: 13, weight: .semibold))
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                } else {
-                    Text("Safe to spend")
-                        .font(.cabin(size: 13, weight: .semibold))
-                        .foregroundStyle(Palette.muted)
+        Button {
+            showingBreakdownSheet = true
+        } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    if let cat = currentCategory {
+                        Image(systemName: cat.icon)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(cat.color)
+                        Text("Safe to spend · \(cat.name)")
+                            .font(.cabin(size: 13, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(1)
+                    } else {
+                        Text("Safe to spend today")
+                            .font(.cabin(size: 13, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
+                    }
+
+                    Spacer()
+
+                    if totalPages > 1 {
+                        HStack(spacing: 4) {
+                            ForEach(0..<totalPages, id: \.self) { idx in
+                                Circle()
+                                    .fill(idx == clampedIndex ? Palette.ink : Palette.muted.opacity(0.35))
+                                    .frame(width: idx == clampedIndex ? 5 : 4, height: idx == clampedIndex ? 5 : 4)
+                            }
+                        }
+                        .animation(.biloSelection, value: clampedIndex)
+                    } else {
+                        Text("Track")
+                            .font(.cabin(size: 12, weight: .semibold))
+                            .foregroundStyle(Palette.accent)
+                    }
                 }
 
-                Spacer()
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        Text(formatCurrency(activeAmount, code: currencyCode))
+                            .font(.cabin(size: 24, weight: .bold))
+                            .monospacedDigit()
+                            .tracking(-0.4)
+                            .foregroundStyle(Palette.ink)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.72)
+                            .contentTransition(.numericText())
+                            .animation(.biloData, value: activeAmount)
 
-                if totalPages > 1 {
-                    HStack(spacing: 3) {
-                        ForEach(0..<totalPages, id: \.self) { idx in
-                            Circle()
-                                .fill(idx == clampedIndex ? Palette.ink : Palette.muted.opacity(0.35))
-                                .frame(width: idx == clampedIndex ? 5 : 4, height: idx == clampedIndex ? 5 : 4)
-                        }
+                        Text("/ day")
+                            .font(.cabin(size: 12, weight: .medium))
+                            .foregroundStyle(Palette.muted)
                     }
-                    .animation(.biloSelection, value: clampedIndex)
-                } else {
-                    Button {
-                        showingBreakdownSheet = true
-                    } label: {
-                        HStack(spacing: 3) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 8, weight: .bold))
-                            Text("Track")
-                                .font(.cabin(size: 10, weight: .semibold))
+
+                    Spacer(minLength: 6)
+
+                    if currentCategory != nil || overallStatus != .noBudget {
+                        HStack(spacing: 4) {
+                            Image(systemName: activeStatusIcon)
+                                .font(.system(size: 10, weight: .bold))
+                            Text(activeStatusText)
+                                .font(.cabin(size: 12, weight: .semibold))
+                                .lineLimit(1)
+                                .contentTransition(.numericText())
                         }
-                        .foregroundStyle(Palette.accent)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Palette.accent.opacity(0.12))
-                        .clipShape(Capsule())
+                        .foregroundStyle(activeStatusColor)
+                        .animation(.biloData, value: activeStatusText)
                     }
-                    .buttonStyle(.plain)
                 }
             }
-
-            VStack(alignment: .leading, spacing: 4) {
-                if let cat = currentCategory {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(formatCurrency(cat.safePerDay, code: currencyCode))
-                            .font(.cabin(size: 20, weight: .bold))
-                            .foregroundStyle(Palette.ink)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.68)
-                            .contentTransition(.numericText())
-                            .animation(.biloData, value: cat.safePerDay)
-                        Text("/ day")
-                            .font(.cabin(size: 11, weight: .medium))
-                            .foregroundStyle(Palette.muted)
-                    }
-
-                    let catStatus = SafeToSpendStatus.evaluate(
-                        totalBudget: cat.totalBudget,
-                        safePerDay: cat.safePerDay,
-                        spentToday: cat.spentToday,
-                        remainingBudget: cat.remainingBudget
-                    )
-                    let catText: String = switch catStatus {
-                    case .overToday(let over):
-                        "\(formatCompact(over, code: currencyCode)) over daily"
-                    case .exhausted:
-                        "Budget exhausted"
-                    default:
-                        "\(formatCompact(cat.remainingBudget, code: currencyCode)) left of \(formatCompact(cat.totalBudget, code: currencyCode))"
-                    }
-
-                    HStack(spacing: 4) {
-                        Image(systemName: catStatus.icon)
-                            .font(.system(size: 10, weight: .bold))
-                        Text(catText)
-                            .font(.cabin(size: 11, weight: .medium))
-                            .lineLimit(1)
-                            .contentTransition(.numericText())
-                    }
-                    .foregroundStyle(catStatus.color)
-                    .animation(.biloData, value: catText)
-                } else {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(formatCurrency(safePerDay, code: currencyCode))
-                            .font(.cabin(size: 20, weight: .bold))
-                            .foregroundStyle(Palette.ink)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.68)
-                            .contentTransition(.numericText())
-                            .animation(.biloData, value: safePerDay)
-                        Text("/ day")
-                            .font(.cabin(size: 11, weight: .medium))
-                            .foregroundStyle(Palette.muted)
-                    }
-
-                    HStack(spacing: 4) {
-                        Image(systemName: statusIcon)
-                            .font(.system(size: 10, weight: .bold))
-                        Text(statusText)
-                            .font(.cabin(size: 11, weight: .medium))
-                            .lineLimit(1)
-                            .contentTransition(.numericText())
-                    }
-                    .foregroundStyle(paceColor)
-                    .animation(.biloData, value: statusText)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .biloCard(cornerRadius: 14)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.biloSpring(scale: 0.99))
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(totalPages > 1 ? "Tap for breakdown or swipe to switch tracked categories" : "Tap for safe to spend breakdown")
+        .accessibilityAdjustableAction { direction in
+            guard totalPages > 1 else { return }
+            withAnimation(.biloTab) {
+                switch direction {
+                case .increment:
+                    selectedIndex = (clampedIndex + 1) % totalPages
+                case .decrement:
+                    selectedIndex = (clampedIndex - 1 + totalPages) % totalPages
+                @unknown default:
+                    break
                 }
             }
         }
-        .padding(15)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .biloCard(cornerRadius: 18)
-        .contentShape(Rectangle())
         .highPriorityGesture(
             DragGesture(minimumDistance: 15)
                 .onEnded { value in
@@ -202,9 +220,6 @@ struct SafeToSpendBentoCard: View {
                     }
                 }
         )
-        .onTapGesture {
-            showingBreakdownSheet = true
-        }
         .onChange(of: categories) { _, _ in
             if selectedIndex >= totalPages {
                 selectedIndex = max(totalPages - 1, 0)
@@ -266,50 +281,53 @@ struct UpcomingBillsBentoCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                HStack(spacing: 5) {
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
                     Text("Upcoming · \(windowDays)d")
-                        .font(.cabin(size: 13, weight: .semibold))
-                        .foregroundStyle(Palette.muted)
+                        .font(.cabin(size: 14, weight: .semibold))
+                        .foregroundStyle(Palette.ink)
+                    if billCount > 0 {
+                        Text("\(billCount) due")
+                            .font(.cabin(size: 12, weight: .medium))
+                            .foregroundStyle(Palette.muted)
+                    }
                 }
-                Spacer()
-                Text("\(billCount) due")
-                    .font(.cabin(size: 11, weight: .medium))
-                    .foregroundStyle(Palette.muted)
-            }
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(formatCurrency(totalDue, code: currencyCode))
-                    .font(.cabin(size: 20, weight: .bold))
-                    .foregroundStyle(Palette.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.68)
-                    .contentTransition(.numericText())
-                    .animation(.biloData, value: totalDue)
 
                 if let nextTitle = resolvedEarliestTitle, let nextDate = resolvedEarliestDueDate {
                     HStack(spacing: 4) {
                         Text("Next: \(nextTitle)")
-                            .font(.cabin(size: 11, weight: .medium))
+                            .font(.cabin(size: 12, weight: .medium))
                             .foregroundStyle(Palette.muted)
                             .lineLimit(1)
                         Text("· \(formatDueDate(nextDate))")
-                            .font(.cabin(size: 11, weight: .semibold))
+                            .font(.cabin(size: 12, weight: .semibold))
                             .foregroundStyle(isEarliestOverdue ? Palette.coral : Palette.accent)
                             .lineLimit(1)
                     }
                 } else {
                     Text("No bills due soon")
-                        .font(.cabin(size: 11, weight: .medium))
+                        .font(.cabin(size: 12, weight: .medium))
                         .foregroundStyle(Palette.muted)
                         .lineLimit(1)
                 }
             }
+
+            Spacer(minLength: 8)
+
+            Text(formatCurrency(totalDue, code: currencyCode))
+                .font(.cabin(size: 16, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(totalDue > 0 ? Palette.ink : Palette.muted)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .contentTransition(.numericText())
+                .animation(.biloData, value: totalDue)
         }
-        .padding(15)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .biloCard(cornerRadius: 18)
+        .contentShape(Rectangle())
     }
 }
 
@@ -338,41 +356,53 @@ struct CashFlowBentoCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Cash flow")
-                .font(.cabin(size: 13, weight: .semibold))
-                .foregroundStyle(Palette.muted)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Cash flow")
+                        .font(.cabin(size: 14, weight: .semibold))
+                        .foregroundStyle(Palette.ink)
 
-            Text(netAmountText)
-                .font(.cabin(size: 20, weight: .bold))
-                .foregroundStyle(netAmountColor)
-                .lineLimit(1)
-                .minimumScaleFactor(0.68)
-                .contentTransition(.numericText())
-                .animation(.biloData, value: netAmount)
+                    HStack(spacing: 6) {
+                        Text("In \(formatCompact(income, code: currencyCode))")
+                            .font(.cabin(size: 12, weight: .semibold))
+                            .foregroundStyle(income > 0 ? Palette.green : Palette.muted)
+                            .lineLimit(1)
+                            .contentTransition(.numericText())
+                        Text("·")
+                            .font(.cabin(size: 12, weight: .medium))
+                            .foregroundStyle(Palette.muted.opacity(0.5))
+                        Text("Out \(formatCompact(expenses, code: currencyCode))")
+                            .font(.cabin(size: 12, weight: .semibold))
+                            .foregroundStyle(expenses > 0 ? Palette.coral : Palette.muted)
+                            .lineLimit(1)
+                            .contentTransition(.numericText())
+                    }
+                    .animation(.biloData, value: income)
+                    .animation(.biloData, value: expenses)
+                }
 
-            CashFlowRatioBar(income: income, expenses: expenses)
-                .padding(.top, 2)
+                Spacer(minLength: 8)
 
-            HStack {
-                Text("In \(formatCompact(income, code: currencyCode))")
-                    .font(.cabin(size: 10, weight: .semibold))
-                    .foregroundStyle(income > 0 ? Palette.green : Palette.muted)
+                Text(netAmountText)
+                    .font(.cabin(size: 16, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(netAmountColor)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .contentTransition(.numericText())
-                Spacer(minLength: 4)
-                Text("Out \(formatCompact(expenses, code: currencyCode))")
-                    .font(.cabin(size: 10, weight: .semibold))
-                    .foregroundStyle(expenses > 0 ? Palette.coral : Palette.muted)
-                    .lineLimit(1)
-                    .contentTransition(.numericText())
+                    .animation(.biloData, value: netAmount)
             }
-            .animation(.biloData, value: income)
-            .animation(.biloData, value: expenses)
+
+            if hasActivity {
+                CashFlowRatioBar(income: income, expenses: expenses)
+            }
         }
-        .padding(15)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .biloCard(cornerRadius: 18)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -397,23 +427,11 @@ private struct CashFlowRatioBar: View {
                     .frame(width: proxy.size.width)
             } else if hasIncome && !hasExpenses {
                 Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [Palette.green, Palette.green.opacity(0.75)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
+                    .fill(Palette.green)
                     .frame(width: proxy.size.width)
             } else if !hasIncome && hasExpenses {
                 Capsule()
-                    .fill(
-                        LinearGradient(
-                            colors: [Palette.coral.opacity(0.75), Palette.coral],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
+                    .fill(Palette.coral)
                     .frame(width: proxy.size.width)
             } else {
                 let spacing: CGFloat = 2
@@ -423,28 +441,16 @@ private struct CashFlowRatioBar: View {
 
                 HStack(spacing: spacing) {
                     Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [Palette.green, Palette.green.opacity(0.75)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
+                        .fill(Palette.green)
                         .frame(width: greenWidth)
 
                     Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [Palette.coral.opacity(0.75), Palette.coral],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
+                        .fill(Palette.coral)
                         .frame(width: redWidth)
                 }
             }
         }
-        .frame(height: 5)
+        .frame(height: 3)
         .animation(.biloData, value: inFraction)
         .animation(.biloData, value: hasIncome)
         .animation(.biloData, value: hasExpenses)
@@ -457,133 +463,66 @@ struct NetWorthBentoCard: View {
     let currencyCode: String
     var history: [Int] = []
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Net worth")
-                    .font(.cabin(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
-                Spacer()
-                Text("\(accountCount) \(accountCount == 1 ? "account" : "accounts")")
-                    .font(.cabin(size: 11, weight: .medium))
-                    .foregroundStyle(Palette.muted)
-                    .contentTransition(.numericText())
-            }
-
-            Text(formatCurrency(totalAssets, code: currencyCode))
-                .font(.cabin(size: 20, weight: .bold))
-                .foregroundStyle(Palette.ink)
-                .lineLimit(1)
-                .minimumScaleFactor(0.68)
-                .contentTransition(.numericText())
-                .animation(.biloData, value: totalAssets)
-
-            SparklineWave(history: history)
-                .padding(.top, 4)
-        }
-        .padding(15)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .biloCard(cornerRadius: 18)
-    }
-}
-
-private struct SparklineWave: View {
-    let history: [Int]
-
     private var trend: NetWorthTrend {
         NetWorthHistoryCalculator.trend(for: history)
     }
 
+    private var trendLabel: String? {
+        switch trend {
+        case .up: return "Trending up"
+        case .down: return "Trending down"
+        case .flat: return nil
+        }
+    }
+
     private var trendColor: Color {
         switch trend {
-        case .up:
-            return Palette.green
-        case .down:
-            return Palette.coral
-        case .flat:
-            return Palette.muted
+        case .up: return Palette.green
+        case .down: return Palette.coral
+        case .flat: return Palette.muted
         }
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            let w = proxy.size.width
-            let h = proxy.size.height
-            let tint = trendColor
-            let points = normalizedPoints(width: w, height: h)
+        HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Net worth")
+                    .font(.cabin(size: 14, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
 
-            if points.count >= 2 && trend != .flat {
-                Path { path in
-                    path.move(to: points[0])
-                    for i in 0..<(points.count - 1) {
-                        let p0 = points[i]
-                        let p1 = points[i + 1]
-                        let dx = p1.x - p0.x
-                        path.addCurve(
-                            to: p1,
-                            control1: CGPoint(x: p0.x + dx * 0.5, y: p0.y),
-                            control2: CGPoint(x: p1.x - dx * 0.5, y: p1.y)
-                        )
+                HStack(spacing: 5) {
+                    Text("\(accountCount) \(accountCount == 1 ? "account" : "accounts")")
+                        .font(.cabin(size: 12, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                        .contentTransition(.numericText())
+
+                    if let trendLabel {
+                        Text("·")
+                            .font(.cabin(size: 12, weight: .medium))
+                            .foregroundStyle(Palette.muted.opacity(0.5))
+                        Text(trendLabel)
+                            .font(.cabin(size: 12, weight: .semibold))
+                            .foregroundStyle(trendColor)
                     }
                 }
-                .stroke(
-                    LinearGradient(
-                        colors: [tint.opacity(0.35), tint],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    ),
-                    style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round)
-                )
-
-                if let lastPoint = points.last {
-                    Circle()
-                        .fill(tint)
-                        .frame(width: 6, height: 6)
-                        .shadow(color: tint == Palette.muted ? Color.clear : tint.opacity(0.8), radius: 4)
-                        .position(lastPoint)
-                }
-            } else {
-                Path { path in
-                    path.move(to: CGPoint(x: 0, y: h * 0.55))
-                    path.addLine(to: CGPoint(x: max(w - 2, 0), y: h * 0.55))
-                }
-                .stroke(Palette.muted.opacity(0.55), style: StrokeStyle(lineWidth: 2, lineCap: .round))
-
-                Circle()
-                    .fill(Palette.muted)
-                    .frame(width: 5, height: 5)
-                    .position(x: max(w - 2, 0), y: h * 0.55)
             }
+
+            Spacer(minLength: 8)
+
+            Text(formatCurrency(totalAssets, code: currencyCode))
+                .font(.cabin(size: 16, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(Palette.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .contentTransition(.numericText())
+                .animation(.biloData, value: totalAssets)
         }
-        .frame(height: 26)
-    }
-
-    private func normalizedPoints(width: CGFloat, height: CGFloat) -> [CGPoint] {
-        guard !history.isEmpty else { return [] }
-
-        let minVal = history.min() ?? 0
-        let maxVal = history.max() ?? 0
-        let range = maxVal - minVal
-
-        let topPadding: CGFloat = 4
-        let bottomPadding: CGFloat = 4
-        let usableHeight = max(height - topPadding - bottomPadding, 1)
-        let usableWidth = max(width - 4, 1)
-
-        guard range > 0, history.count > 1 else {
-            return [
-                CGPoint(x: 0, y: height * 0.55),
-                CGPoint(x: usableWidth, y: height * 0.55)
-            ]
-        }
-
-        let count = history.count
-        return history.enumerated().map { index, val in
-            let x = (CGFloat(index) / CGFloat(count - 1)) * usableWidth
-            let normalized = CGFloat(val - minVal) / CGFloat(range)
-            let y = height - bottomPadding - (normalized * usableHeight)
-            return CGPoint(x: x, y: y)
-        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -596,11 +535,12 @@ struct TopCategoriesBentoCard: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Top spending")
-                    .font(.cabin(size: 15, weight: .semibold))
+                    .font(.cabin(size: 14, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                 Spacer()
                 Text(formatCurrency(totalExpenses, code: currencyCode))
-                    .font(.cabin(size: 14, weight: .semibold))
+                    .font(.cabin(size: 13, weight: .semibold))
+                    .monospacedDigit()
                     .foregroundStyle(Palette.muted)
                     .contentTransition(.numericText())
                     .animation(.biloData, value: totalExpenses)
@@ -609,47 +549,49 @@ struct TopCategoriesBentoCard: View {
             if items.isEmpty {
                 HStack(spacing: 8) {
                     Image(systemName: "cart")
-                        .font(.system(size: 14))
+                        .font(.system(size: 13))
                         .foregroundStyle(Palette.muted)
                     Text("No expenses logged yet this cycle")
                         .font(.cabin(size: 13, weight: .medium))
                         .foregroundStyle(Palette.muted)
                 }
-                .padding(.vertical, 8)
+                .padding(.vertical, 4)
             } else {
                 CategoryProportionalBar(items: items)
-                    .padding(.bottom, 2)
 
-                VStack(spacing: 8) {
+                VStack(spacing: 9) {
                     ForEach(items.prefix(4)) { item in
                         HStack(spacing: 8) {
                             Image(systemName: item.icon)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 12, weight: .semibold))
                                 .foregroundStyle(item.color)
-                                .frame(width: 14)
+                                .frame(width: 16)
                             Text(item.name)
                                 .font(.cabin(size: 13, weight: .medium))
                                 .foregroundStyle(Palette.ink)
                             Spacer()
-                            HStack(spacing: 6) {
+                            HStack(spacing: 8) {
                                 Text("\(Int(round(item.percentage * 100)))%")
                                     .font(.cabin(size: 12, weight: .semibold))
+                                    .monospacedDigit()
                                     .foregroundStyle(item.color)
                                     .contentTransition(.numericText())
                                 Text(formatCompact(item.amount, code: currencyCode))
                                     .font(.cabin(size: 12, weight: .medium))
+                                    .monospacedDigit()
                                     .foregroundStyle(Palette.muted)
                                     .contentTransition(.numericText())
                             }
                         }
                     }
                 }
-                .padding(.top, 4)
+                .padding(.top, 2)
             }
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .biloCard(cornerRadius: 20)
+        .biloCard(cornerRadius: 14)
         .animation(.biloData, value: totalExpenses)
     }
 }
@@ -662,14 +604,14 @@ private struct CategoryProportionalBar: View {
             let total = proxy.size.width
             HStack(spacing: 2) {
                 ForEach(items.prefix(4), id: \.name) { item in
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
                         .fill(item.color)
-                        .frame(width: max(total * item.percentage - 2, 6))
+                        .frame(width: max(total * item.percentage - 2, 4))
                 }
             }
             .clipShape(Capsule())
             .animation(.biloData, value: items.map(\.amount))
         }
-        .frame(height: 6)
+        .frame(height: 4)
     }
 }

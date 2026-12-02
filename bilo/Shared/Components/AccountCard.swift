@@ -10,48 +10,38 @@ struct AccountCard: View {
 
     var body: some View {
         Button(action: onEdit) {
-            HStack(spacing: 14) {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [tint.opacity(0.24), tint.opacity(0.12)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .overlay(
-                            Circle()
-                                .strokeBorder(tint.opacity(0.25), lineWidth: 1)
-                        )
-                        .frame(width: 44, height: 44)
+            HStack(spacing: 12) {
+                Image(systemName: symbol)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(tint)
+                    .frame(width: 22)
 
-                    Image(systemName: symbol)
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(tint)
-                }
-
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(name)
-                        .font(.cabin(size: 16, weight: .semibold))
+                        .font(.cabin(size: 15, weight: .medium))
                         .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
                     Text(kind)
-                        .font(.cabin(size: 13, weight: .medium))
+                        .font(.cabin(size: 12, weight: .medium))
                         .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
                 }
 
-                Spacer()
+                Spacer(minLength: 8)
 
                 Text(balance)
-                    .font(.cabin(size: 16, weight: .semibold))
+                    .font(.cabin(size: 15, weight: .semibold))
+                    .monospacedDigit()
                     .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
-            .padding(15)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .biloCard(cornerRadius: 18)
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.biloSpring(scale: 0.98))
+        .buttonStyle(.biloRow)
         .accessibilityLabel("\(name), \(kind), balance \(balance)")
         .accessibilityHint("Edit account details")
     }
@@ -88,30 +78,15 @@ struct CreditAccountCard: View {
     var body: some View {
         Button(action: onTap) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack(spacing: 14) {
-                    ZStack {
-                        Circle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [tint.opacity(0.24), tint.opacity(0.12)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            .overlay(
-                                Circle()
-                                    .strokeBorder(tint.opacity(0.25), lineWidth: 1)
-                            )
-                            .frame(width: 44, height: 44)
+                HStack(spacing: 12) {
+                    Image(systemName: CategoryStyle.accountIcon(forKind: account.kind))
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(tint)
+                        .frame(width: 22)
 
-                        Image(systemName: CategoryStyle.accountIcon(forKind: account.kind))
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(tint)
-                    }
-
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(account.name)
-                            .font(.cabin(size: 16, weight: .semibold))
+                            .font(.cabin(size: 15, weight: .medium))
                             .foregroundStyle(Palette.ink)
                             .lineLimit(1)
                         Text(statusText)
@@ -120,17 +95,19 @@ struct CreditAccountCard: View {
                             .lineLimit(1)
                     }
 
-                    Spacer()
+                    Spacer(minLength: 8)
 
-                    VStack(alignment: .trailing, spacing: 3) {
+                    VStack(alignment: .trailing, spacing: 2) {
                         Text(MoneyFormatter.formatCurrency(summary.totalOwed, code: currencyCode))
-                            .font(.cabin(size: 16, weight: .semibold))
+                            .font(.cabin(size: 15, weight: .semibold))
+                            .monospacedDigit()
                             .foregroundStyle(summary.totalOwed > 0 ? Palette.ink : Palette.muted)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                         if let limit = account.creditLimit, limit > 0 {
                             Text("of \(MoneyFormatter.formatCompactCurrency(limit, code: currencyCode))")
                                 .font(.cabin(size: 11, weight: .medium))
+                                .monospacedDigit()
                                 .foregroundStyle(Palette.muted)
                         }
                     }
@@ -148,15 +125,16 @@ struct CreditAccountCard: View {
                                 .frame(width: max(proxy.size.width * ratio, summary.totalOwed > 0 ? 4 : 0))
                         }
                     }
-                    .frame(height: 5)
+                    .frame(height: 4)
+                    .padding(.leading, 34)
                 }
             }
-            .padding(15)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .biloCard(cornerRadius: 18)
-            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.biloSpring(scale: 0.98))
+        .buttonStyle(.biloRow)
         .accessibilityLabel("\(account.name), Credit, owed \(MoneyFormatter.formatCurrency(summary.totalOwed, code: currencyCode)), \(statusText)")
         .accessibilityHint("View credit statement and pay bill")
     }

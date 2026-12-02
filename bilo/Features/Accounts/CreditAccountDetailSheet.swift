@@ -173,7 +173,7 @@ struct CreditAccountDetailSheet: View {
                 }
             }
 
-            Divider().overlay(Palette.line)
+            Rectangle().fill(Palette.hairline).frame(height: 1)
 
             HStack(spacing: 0) {
                 metricColumn(
@@ -181,14 +181,14 @@ struct CreditAccountDetailSheet: View {
                     value: MoneyFormatter.formatCompactCurrency(summary.billedUnpaidAmount, code: currencyCode),
                     color: summary.isOverdue ? Palette.coral : (summary.billedUnpaidAmount > 0 ? Palette.yellow : Palette.muted)
                 )
-                Rectangle().fill(Palette.line).frame(width: 1, height: 28).padding(.horizontal, 10)
+                Rectangle().fill(Palette.hairline).frame(width: 1, height: 28).padding(.horizontal, 10)
                 metricColumn(
                     title: "Unbilled",
                     value: MoneyFormatter.formatCompactCurrency(summary.unbilledAmount, code: currencyCode),
                     color: summary.unbilledAmount > 0 ? Palette.ink : Palette.muted
                 )
                 if summary.futureInstallmentsAmount > 0 {
-                    Rectangle().fill(Palette.line).frame(width: 1, height: 28).padding(.horizontal, 10)
+                    Rectangle().fill(Palette.hairline).frame(width: 1, height: 28).padding(.horizontal, 10)
                     metricColumn(
                         title: "Installments",
                         value: MoneyFormatter.formatCompactCurrency(summary.futureInstallmentsAmount, code: currencyCode),
@@ -198,7 +198,7 @@ struct CreditAccountDetailSheet: View {
             }
         }
         .padding(16)
-        .biloCard(cornerRadius: 20)
+        .biloCard(cornerRadius: 14)
     }
 
     private func metricColumn(title: String, value: String, color: Color) -> some View {

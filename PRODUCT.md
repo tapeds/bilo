@@ -27,15 +27,15 @@ bilo turns a custom payday-anchored monthly cycle, upcoming recurring bills, and
 - **Daily rituals:**
   - Quick glances at the Home Screen Today's Expense widget (which rolls over automatically at midnight) and the Overview tab.
   - Fast manual entry via the in-app Log Transaction flow or the iOS Shortcut (Siri, Action Button, or Back Tap).
-  - Automated capture from bank/payment notifications via iOS Shortcuts (**Create Expense from Notification**), landing silently in the Overview drafts queue with an empty title for quick human review rather than auto-logging into Activity.
+  - Automated capture from bank/payment notifications via iOS Shortcuts (**Create Expense from Notification**, with an in-app setup guide in Settings), landing silently in the Overview drafts queue with an empty title and auto-selected category and account from the notification source for quick human review rather than auto-logging into Activity.
 - **Cycle rhythm:** Custom monthly cycle starting on any day (such as payday), with per-cycle overrides and category budget shifting when an overspend needs to be covered from another category.
 
 ## Capabilities and Constraints
 
-- **Core surfaces:** Four primary tabs — **Overview** (daily & per-category safe-to-spend, cycle progress, pending drafts, owed group splits), **Activity** (expenses, income, transfers), **Bills** (Weekly / Monthly / Yearly recurring payments with configurable lookahead), and **Accounts** (balances, quick adjustments, transfers, and credit account tracking/repayment) — plus Settings, Budgets/Categories, Splits, and the Today's Expense widget.
+- **Core surfaces:** Four primary tabs — **Overview** (daily & per-category safe-to-spend, cycle progress, pending drafts, owed group splits), **Activity** (expenses, income, transfers), **Bills** (Weekly / Monthly / Yearly recurring payments with configurable lookahead), and **Accounts** (balances, quick adjustments, transfers, and credit account tracking/repayment) — plus an interactive **Onboarding** setup flow, **Settings** (including the Notification Shortcut setup guide), Budgets/Categories, Splits, and the Today's Expense widget.
 - **Workspaces:** Multiple isolated workspaces (e.g., travel, side projects) alongside a permanent `"Default"` workspace that is always enabled and cannot be edited or deleted.
 - **Group expense splits:** Equal splits or custom per-person amounts with automatic remainder splitting, owed-balance tracking, and one-tap settlement.
-- **Portability:** CSV import and export from Settings.
+- **Portability:** Full JSON backup and restore from Settings (also available during onboarding).
 - **Platform & persistence constraints:**
   - Native iOS 17+ using SwiftUI, SwiftData, WidgetKit, and App Intents.
   - Strictly local-only persistence: no iCloud / CloudKit, no paid Apple Developer capabilities, no user accounts, and no analytics or telemetry.
@@ -51,7 +51,7 @@ bilo turns a custom payday-anchored monthly cycle, upcoming recurring bills, and
 
 ## Evidence on Hand
 
-- Product documentation and rules: [README.md](README.md), [AGENTS.md](AGENTS.md).
+- Product documentation, domain glossary, and rules: [README.md](README.md), [GLOSSARY.md](GLOSSARY.md), [AGENTS.md](AGENTS.md).
 - App icon asset: `AppIcon.icon`.
 - Working native SwiftUI/SwiftData codebase (`bilo/`, `Shared/`, `biloWidget/`) and unit tests (`biloTests/`).
 - **Not on hand (do not fabricate):** Public App Store listing, user testimonials, external reviews, or third-party benchmarks.

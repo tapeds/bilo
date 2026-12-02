@@ -75,25 +75,26 @@ struct WorkspaceEditorSheet: View {
     private var previewSection: some View {
         HStack(spacing: 14) {
             Image(systemName: selectedIcon)
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(previewColor)
                 .contentTransition(.symbolEffect(.replace))
-                .frame(width: 50, height: 50)
-                .background(previewColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 15))
+                .frame(width: 44, height: 44)
+                .background(Palette.paper, in: Circle())
+                .overlay(Circle().strokeBorder(Palette.hairline, lineWidth: 1))
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Workspace Name" : name)
-                    .font(.cabin(size: 18, weight: .bold))
+                    .font(.cabin(size: 17, weight: .semibold))
                     .foregroundStyle(Palette.ink)
                 Text(selectedCurrency)
-                    .font(.cabin(size: 13, weight: .semibold))
+                    .font(.cabin(size: 13, weight: .medium))
                     .foregroundStyle(previewColor)
                     .contentTransition(.numericText())
             }
             Spacer()
         }
-        .padding(16)
-        .biloCard(cornerRadius: 18)
+        .padding(14)
+        .biloCard(cornerRadius: 14)
         .animation(.biloSelection, value: selectedIcon)
         .animation(.biloSelection, value: selectedColor)
         .animation(.biloSelection, value: selectedCurrency)
@@ -101,8 +102,10 @@ struct WorkspaceEditorSheet: View {
 
     private var nameSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("NAME")
-                .font(.cabin(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
+            Text("Name")
+                .font(.cabin(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+                .padding(.horizontal, 4)
 
             TextField("e.g. Japan trip", text: $name)
                 .font(.cabin(size: 16, weight: .medium))
@@ -116,8 +119,10 @@ struct WorkspaceEditorSheet: View {
 
     private var iconSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("ICON")
-                .font(.cabin(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
+            Text("Icon")
+                .font(.cabin(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+                .padding(.horizontal, 4)
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
                 ForEach(availableIcons, id: \.self) { icon in
@@ -132,22 +137,28 @@ struct WorkspaceEditorSheet: View {
                             .frame(maxWidth: .infinity)
                             .frame(height: 44)
                             .background(
-                                selectedIcon == icon ? previewColor : Palette.line.opacity(0.6),
-                                in: RoundedRectangle(cornerRadius: 12)
+                                selectedIcon == icon ? previewColor : Palette.paper,
+                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(selectedIcon == icon ? Color.clear : Palette.hairline, lineWidth: 1)
                             )
                     }
                     .buttonStyle(.biloSpring(scale: 0.90))
                 }
             }
             .padding(12)
-            .biloCard(cornerRadius: 16)
+            .biloCard(cornerRadius: 14)
         }
     }
 
     private var colorSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("COLOR")
-                .font(.cabin(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
+            Text("Color")
+                .font(.cabin(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+                .padding(.horizontal, 4)
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
                 ForEach(CategoryStyle.colors) { option in
@@ -172,14 +183,16 @@ struct WorkspaceEditorSheet: View {
                 }
             }
             .padding(14)
-            .biloCard(cornerRadius: 16)
+            .biloCard(cornerRadius: 14)
         }
     }
 
     private var currencySection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("CURRENCY")
-                .font(.cabin(size: 12, weight: .bold)).tracking(1.1).foregroundStyle(Palette.muted)
+            Text("Currency")
+                .font(.cabin(size: 12, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+                .padding(.horizontal, 4)
 
             Menu {
                 ForEach(WorkspaceManager.availableCurrencies, id: \.self) { curr in

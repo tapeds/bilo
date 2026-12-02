@@ -11,20 +11,28 @@ struct AccountsView: View {
         let creditAccounts = snapshot.creditAccounts
         let hasCredit = !creditAccounts.isEmpty
 
-        VStack(alignment: .leading, spacing: 16) {
-            totalAssetsCard(hasCredit: hasCredit)
+        VStack(alignment: .leading, spacing: 18) {
+            totalAssetsHero(hasCredit: hasCredit)
+
+            Rectangle()
+                .fill(Palette.hairline)
+                .frame(height: 1)
+
             if snapshot.accounts.isEmpty {
                 EmptyStateCard(icon: "creditcard", message: "No accounts yet")
             } else {
                 if !liquidAccounts.isEmpty {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
                         Text("Your accounts")
-                            .font(.cabin(size: 18, weight: .semibold))
-                            .foregroundStyle(Palette.ink)
-                            .padding(.top, 4)
+                            .font(.cabin(size: 13, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
+                            .padding(.horizontal, 4)
 
-                        VStack(spacing: 11) {
-                            ForEach(liquidAccounts) { account in
+                        VStack(spacing: 0) {
+                            ForEach(Array(liquidAccounts.enumerated()), id: \.element.persistentModelID) { index, account in
+                                if index > 0 {
+                                    rowDivider
+                                }
                                 AccountCard(
                                     name: account.name,
                                     kind: "\(account.kind) · \(snapshot.currencyCode)",
@@ -34,30 +42,34 @@ struct AccountsView: View {
                                 ) {
                                     onEditAccount(account)
                                 }
-                                .transition(.opacity.combined(with: .scale(scale: 0.98)))
                             }
                         }
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .biloCard(cornerRadius: 14)
                         .animation(.biloData, value: liquidAccounts.map(\.persistentModelID))
                     }
                 }
 
                 if hasCredit {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
                         HStack {
                             Text("Credit & PayLater")
-                                .font(.cabin(size: 18, weight: .semibold))
-                                .foregroundStyle(Palette.ink)
+                                .font(.cabin(size: 13, weight: .semibold))
+                                .foregroundStyle(Palette.muted)
                             Spacer()
                             if snapshot.totalCreditOwed > 0 {
                                 Text("\(MoneyFormatter.formatCompactCurrency(snapshot.totalCreditOwed, code: snapshot.currencyCode)) owed")
-                                    .font(.cabin(size: 13, weight: .semibold))
+                                    .font(.cabin(size: 12, weight: .semibold))
                                     .foregroundStyle(Palette.yellow)
                             }
                         }
-                        .padding(.top, 4)
+                        .padding(.horizontal, 4)
 
-                        VStack(spacing: 11) {
-                            ForEach(creditAccounts) { account in
+                        VStack(spacing: 0) {
+                            ForEach(Array(creditAccounts.enumerated()), id: \.element.persistentModelID) { index, account in
+                                if index > 0 {
+                                    rowDivider
+                                }
                                 let summary = CreditAccountCalculator.summarize(
                                     account: account,
                                     transactions: snapshot.transactions
@@ -69,9 +81,10 @@ struct AccountsView: View {
                                 ) {
                                     onInspectCreditAccount(account)
                                 }
-                                .transition(.opacity.combined(with: .scale(scale: 0.98)))
                             }
                         }
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .biloCard(cornerRadius: 14)
                         .animation(.biloData, value: creditAccounts.map(\.persistentModelID))
                     }
                 }
@@ -79,39 +92,49 @@ struct AccountsView: View {
         }
     }
 
-    private func totalAssetsCard(hasCredit: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(hasCredit ? "Net worth" : "Total assets")
-                        .font(.cabin(size: 17, weight: .semibold)).foregroundStyle(Palette.muted)
-                    Text(
-                        snapshot.totalAssets,
-                        format: .currency(code: snapshot.currencyCode)
-                            .locale(MoneyFormatter.locale(for: snapshot.currencyCode))
-                            .precision(.fractionLength(0))
-                    )
-                    .font(.cabin(size: 33, weight: .bold)).tracking(-0.6).foregroundStyle(Palette.ink)
-                    .lineLimit(1).minimumScaleFactor(0.72)
-                    .contentTransition(.numericText())
-                    .animation(.biloData, value: snapshot.totalAssets)
+    private var rowDivider: some View {
+        Rectangle()
+            .fill(Palette.hairline)
+            .frame(height: 1)
+            .padding(.leading, 48)
+    }
 
-                    if hasCredit {
-                        HStack(spacing: 6) {
-                            Text("Assets \(MoneyFormatter.formatCompactCurrency(snapshot.totalLiquidAssets, code: snapshot.currencyCode))")
-                                .foregroundStyle(Palette.muted)
-                            Text("·")
-                                .foregroundStyle(Palette.muted.opacity(0.6))
-                            Text("Credit \(MoneyFormatter.formatCompactCurrency(snapshot.totalCreditOwed, code: snapshot.currencyCode))")
-                                .foregroundStyle(snapshot.totalCreditOwed > 0 ? Palette.yellow : Palette.muted)
-                        }
-                        .font(.cabin(size: 12, weight: .semibold))
-                    }
+    private func totalAssetsHero(hasCredit: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(hasCredit ? "Net worth" : "Total assets")
+                .font(.cabin(size: 14, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+
+            Text(
+                snapshot.totalAssets,
+                format: .currency(code: snapshot.currencyCode)
+                    .locale(MoneyFormatter.locale(for: snapshot.currencyCode))
+                    .precision(.fractionLength(0))
+            )
+            .font(.cabin(size: 40, weight: .bold))
+            .monospacedDigit()
+            .tracking(-1.0)
+            .foregroundStyle(Palette.ink)
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+            .contentTransition(.numericText())
+            .animation(.biloData, value: snapshot.totalAssets)
+
+            if hasCredit {
+                HStack(spacing: 6) {
+                    Text("Assets \(MoneyFormatter.formatCompactCurrency(snapshot.totalLiquidAssets, code: snapshot.currencyCode))")
+                        .foregroundStyle(Palette.muted)
+                    Text("·")
+                        .foregroundStyle(Palette.muted.opacity(0.5))
+                    Text("Credit \(MoneyFormatter.formatCompactCurrency(snapshot.totalCreditOwed, code: snapshot.currencyCode))")
+                        .foregroundStyle(snapshot.totalCreditOwed > 0 ? Palette.yellow : Palette.muted)
                 }
-                Spacer(minLength: 4)
+                .font(.cabin(size: 12, weight: .semibold))
+                .padding(.top, 2)
             }
         }
-        .padding(18)
-        .background(Palette.fluidWash(primary: Palette.accent, secondary: Color.white, cornerRadius: 22))
+        .padding(.top, 4)
+        .padding(.bottom, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

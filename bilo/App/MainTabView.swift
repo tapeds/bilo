@@ -256,8 +256,9 @@ struct MainTabView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     Text(selectedTab.rawValue)
-                        .font(.cabin(size: 20, weight: .bold))
+                        .font(.cabin(size: 24, weight: .bold))
                         .foregroundStyle(Palette.ink)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -267,20 +268,20 @@ struct MainTabView: View {
                 if selectedTab == .overview {
                     Button { showingSettings = true } label: {
                         Image(systemName: "gearshape")
-                            .font(.system(size: 18, weight: .medium))
+                            .font(.system(size: 17, weight: .medium))
                             .foregroundStyle(Palette.ink)
-                            .frame(width: 42, height: 42)
-                            .biloCard(cornerRadius: 21, strokeOpacity: 0.18)
+                            .frame(width: 44, height: 44)
+                            .biloCard(cornerRadius: 22)
                     }
                     .buttonStyle(.biloSpring(scale: 0.92))
                     .accessibilityLabel("Settings")
                 } else if selectedTab == .accounts {
                     Button { showingAddAccount = true } label: {
                         Image(systemName: "plus")
-                            .font(.system(size: 18, weight: .semibold))
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(Palette.ink)
-                            .frame(width: 42, height: 42)
-                            .biloCard(cornerRadius: 21, strokeOpacity: 0.18)
+                            .frame(width: 44, height: 44)
+                            .biloCard(cornerRadius: 22)
                     }
                     .buttonStyle(.biloSpring(scale: 0.92))
                     .accessibilityLabel("Add account")
@@ -291,16 +292,16 @@ struct MainTabView: View {
     }
 
     private func overviewContent(snapshot: WorkspaceSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
-            Button {
-                showingBudgets = true
-            } label: {
-                BudgetCycleCard(
-                    snapshot: snapshot,
-                    fallbackStartDay: preferences.first?.cycleStartDay ?? 1
-                )
-            }
-            .buttonStyle(.biloSpring(scale: 0.99))
+        VStack(alignment: .leading, spacing: 18) {
+            BudgetCycleCard(
+                snapshot: snapshot,
+                fallbackStartDay: preferences.first?.cycleStartDay ?? 1,
+                onOpenBudgets: { showingBudgets = true }
+            )
+
+            Rectangle()
+                .fill(Palette.hairline)
+                .frame(height: 1)
 
             DraftExpenseReviewDropdown()
 
@@ -343,17 +344,17 @@ struct MainTabView: View {
         let obligations = snapshot.upcomingObligations(windowDays: upcomingWindowDays)
 
         return VStack(spacing: 12) {
-            HStack(spacing: 12) {
-                SafeToSpendBentoCard(
-                    safePerDay: safe.safePerDay,
-                    dailyAverage: safe.dailyAverage,
-                    currencyCode: code,
-                    totalBudget: safe.totalBudget,
-                    spentToday: safe.spentToday,
-                    daysRemaining: safe.daysRemaining,
-                    categories: categorySafeItems
-                )
+            SafeToSpendBentoCard(
+                safePerDay: safe.safePerDay,
+                dailyAverage: safe.dailyAverage,
+                currencyCode: code,
+                totalBudget: safe.totalBudget,
+                spentToday: safe.spentToday,
+                daysRemaining: safe.daysRemaining,
+                categories: categorySafeItems
+            )
 
+            VStack(spacing: 0) {
                 Button {
                     withAnimation(.biloTab) {
                         selectedTab = .bills
@@ -369,110 +370,124 @@ struct MainTabView: View {
                         windowDays: obligations.windowDays
                     )
                 }
-                .buttonStyle(.biloSpring(scale: 0.98))
-            }
+                .buttonStyle(.biloRow)
 
-            HStack(spacing: 12) {
-                CashFlowBentoCard(
-                    netAmount: netFlow,
-                    income: income,
-                    expenses: expenses,
-                    currencyCode: code
-                )
+                Rectangle()
+                    .fill(Palette.hairline)
+                    .frame(height: 1)
+                    .padding(.leading, 16)
 
-                NetWorthBentoCard(
-                    totalAssets: assets,
-                    accountCount: snapshot.accounts.count,
-                    currencyCode: code,
-                    history: snapshot.netWorthHistory
-                )
-            }
+                Button {
+                    withAnimation(.biloTab) {
+                        selectedTab = .activity
+                    }
+                } label: {
+                    CashFlowBentoCard(
+                        netAmount: netFlow,
+                        income: income,
+                        expenses: expenses,
+                        currencyCode: code
+                    )
+                }
+                .buttonStyle(.biloRow)
 
-            Button {
-                showingSplits = true
-            } label: {
-                OwedToYouBentoCard(
-                    totalOwed: snapshot.totalOwedToMe,
-                    personSummaries: snapshot.splitPersonSummaries,
-                    unsettledSplitCount: snapshot.unsettledSplitsCount,
-                    currencyCode: code
-                )
-            }
-            .buttonStyle(.biloSpring(scale: 0.99))
+                Rectangle()
+                    .fill(Palette.hairline)
+                    .frame(height: 1)
+                    .padding(.leading, 16)
 
-            Button {
-                showingBudgets = true
-            } label: {
-                TopCategoriesBentoCard(
-                    items: topItems,
-                    totalExpenses: expenses,
-                    currencyCode: code
-                )
+                Button {
+                    withAnimation(.biloTab) {
+                        selectedTab = .accounts
+                    }
+                } label: {
+                    NetWorthBentoCard(
+                        totalAssets: assets,
+                        accountCount: snapshot.accounts.count,
+                        currencyCode: code,
+                        history: snapshot.netWorthHistory
+                    )
+                }
+                .buttonStyle(.biloRow)
             }
-            .buttonStyle(.biloSpring(scale: 0.99))
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .biloCard(cornerRadius: 14)
+
+            if snapshot.totalOwedToMe > 0 {
+                owedToYouButton(snapshot: snapshot, code: code)
+                topSpendingButton(items: topItems, expenses: expenses, code: code)
+            } else {
+                topSpendingButton(items: topItems, expenses: expenses, code: code)
+                owedToYouButton(snapshot: snapshot, code: code)
+            }
         }
     }
 
-    private var bottomBar: some View {
-        HStack(spacing: 0) {
-            tabButton(.overview)
-            tabButton(.activity)
-
-            Button { showingAdd = true } label: {
-                ZStack {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors: [Palette.accent, Palette.accent.opacity(0.82)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                        .overlay(
-                            Circle()
-                                .strokeBorder(Color.white.opacity(0.24), lineWidth: 1)
-                        )
-                        .frame(width: 44, height: 44)
-                        .shadow(color: Palette.accent.opacity(0.38), radius: 8, x: 0, y: 3)
-
-                    Image(systemName: "plus")
-                        .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(Palette.paper)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: 54)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.biloSpring(scale: 0.90))
-            .accessibilityLabel("Add transaction")
-
-            tabButton(.bills)
-            tabButton(.accounts)
+    private func owedToYouButton(snapshot: WorkspaceSnapshot, code: String) -> some View {
+        Button {
+            showingSplits = true
+        } label: {
+            OwedToYouBentoCard(
+                totalOwed: snapshot.totalOwedToMe,
+                personSummaries: snapshot.splitPersonSummaries,
+                unsettledSplitCount: snapshot.unsettledSplitsCount,
+                currencyCode: code
+            )
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 4)
+        .buttonStyle(.biloSpring(scale: 0.99))
+    }
+
+    private func topSpendingButton(items: [TopCategoryItem], expenses: Int, code: String) -> some View {
+        Button {
+            showingBudgets = true
+        } label: {
+            TopCategoriesBentoCard(
+                items: items,
+                totalExpenses: expenses,
+                currencyCode: code
+            )
+        }
+        .buttonStyle(.biloSpring(scale: 0.99))
+    }
+
+    private var bottomBar: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(Palette.hairline)
+                .frame(height: 1)
+
+            HStack(spacing: 0) {
+                tabButton(.overview)
+                tabButton(.activity)
+
+                Button { showingAdd = true } label: {
+                    ZStack {
+                        Circle()
+                            .fill(Palette.ink)
+                            .frame(width: 40, height: 40)
+
+                        Image(systemName: "plus")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(Palette.paper)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 54)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.biloSpring(scale: 0.92))
+                .accessibilityLabel("Add transaction")
+
+                tabButton(.bills)
+                tabButton(.accounts)
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 4)
+            .padding(.bottom, 2)
+        }
         .background(
-            Capsule(style: .continuous)
-                .fill(Palette.cardElevated)
-                .overlay(
-                    Capsule(style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: Color.white.opacity(0.20), location: 0.0),
-                                    .init(color: Color.white.opacity(0.06), location: 0.45),
-                                    .init(color: Color.white.opacity(0.02), location: 1.0)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            ),
-                            lineWidth: 1
-                        )
-                )
-                .shadow(color: Color.black.opacity(0.50), radius: 18, x: 0, y: 8)
+            Palette.paper
+                .ignoresSafeArea(edges: .bottom)
         )
-        .padding(.horizontal, 16)
-        .padding(.bottom, 6)
     }
 
     private func tabButton(_ tab: AppTab) -> some View {
@@ -485,17 +500,16 @@ struct MainTabView: View {
             VStack(spacing: 4) {
                 Image(systemName: tab.icon)
                     .font(.system(size: 18, weight: isSelected ? .semibold : .regular))
-                    .scaleEffect(isSelected ? 1.07 : 1.0)
                 Text(tab.rawValue)
-                    .font(.cabin(size: 10, weight: isSelected ? .semibold : .medium))
+                    .font(.cabin(size: 11, weight: isSelected ? .semibold : .medium))
             }
-            .foregroundStyle(isSelected ? Palette.ink : Palette.muted.opacity(0.70))
+            .foregroundStyle(isSelected ? Palette.ink : Palette.muted.opacity(0.68))
             .animation(.biloSelection, value: isSelected)
             .frame(maxWidth: .infinity)
             .frame(height: 54)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.biloSpring(scale: 0.93))
+        .buttonStyle(.biloSpring(scale: 0.94))
     }
 }
 

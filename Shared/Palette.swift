@@ -24,7 +24,20 @@ enum CabinFont {
             UIFontDescriptor.AttributeName(rawValue: kCTFontVariationAttribute as String): [weightAxis: value]
         ])
         let font = UIFont(descriptor: descriptor, size: size)
-        return font.familyName.hasPrefix("Cabin") ? font : UIFont.systemFont(ofSize: size, weight: .init(rawValue: (value - 400) / 600 * 0.3))
+        let resolved = font.familyName.hasPrefix("Cabin") ? font : UIFont.systemFont(ofSize: size, weight: .init(rawValue: (value - 400) / 600 * 0.3))
+        let metrics = UIFontMetrics(forTextStyle: textStyle(for: size))
+        return metrics.scaledFont(for: resolved, maximumPointSize: size * 1.35)
+    }
+
+    private static func textStyle(for size: CGFloat) -> UIFont.TextStyle {
+        switch size {
+        case 28...: return .largeTitle
+        case 22..<28: return .title2
+        case 18..<22: return .title3
+        case 15..<18: return .body
+        case 13..<15: return .subheadline
+        default: return .caption1
+        }
     }
 }
 
@@ -40,16 +53,17 @@ enum Palette {
         let secondary: Color
     }
 
-    static let paper = Color(red: 0.035, green: 0.035, blue: 0.035)
-    static let card = Color(red: 0.105, green: 0.105, blue: 0.105)
-    static let cardElevated = Color(red: 0.125, green: 0.125, blue: 0.130)
+    static let paper = Color(red: 0.039, green: 0.039, blue: 0.043)
+    static let card = Color(red: 0.082, green: 0.082, blue: 0.090)
+    static let cardElevated = Color(red: 0.110, green: 0.110, blue: 0.120)
     static let ink = Color.white
-    static let muted = Color(red: 0.68, green: 0.68, blue: 0.68)
+    static let muted = Color(red: 0.62, green: 0.62, blue: 0.65)
     static let system = Color.white
     static let green = Color(red: 0.13, green: 0.83, blue: 0.59)
     static let lime = Color(red: 0.76, green: 0.96, blue: 0.25)
     static let yellow = Color(red: 0.96, green: 0.76, blue: 0.20)
-    static let line = Color(red: 0.22, green: 0.22, blue: 0.22)
+    static let line = Color(red: 0.18, green: 0.18, blue: 0.20)
+    static let hairline = Color.white.opacity(0.08)
     static let coral = Color(red: 1.0, green: 0.34, blue: 0.25)
 
     static let accent = green
@@ -159,14 +173,14 @@ enum Palette {
         return rem < 0 ? rem + 1.0 : rem
     }
 
-    static func fluidWash(primary: Color = Palette.accent, secondary: Color = Color.white, cornerRadius: CGFloat = 22) -> some View {
+    static func fluidWash(primary: Color = Palette.accent, secondary: Color = Color.white, cornerRadius: CGFloat = 18) -> some View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             .fill(card)
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(
                         LinearGradient(
-                            colors: [primary.opacity(0.08), secondary.opacity(0.02), Color.clear],
+                            colors: [primary.opacity(0.045), secondary.opacity(0.01), Color.clear],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         )
@@ -174,48 +188,25 @@ enum Palette {
             )
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            stops: [
-                                .init(color: Color.white.opacity(0.18), location: 0.0),
-                                .init(color: Color.white.opacity(0.06), location: 0.45),
-                                .init(color: Color.white.opacity(0.02), location: 1.0)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: 1
-                    )
+                    .strokeBorder(hairline, lineWidth: 1)
             )
-            .shadow(color: Color.black.opacity(0.42), radius: 14, x: 0, y: 7)
     }
 }
 
 struct BiloCardModifier: ViewModifier {
-    var cornerRadius: CGFloat = 18
-    var strokeOpacity: Double = 0.16
+    var cornerRadius: CGFloat = 16
+    var strokeOpacity: Double = 0.08
 
     func body(content: Content) -> some View {
+        let resolvedStroke = min(max(strokeOpacity * 0.5, 0.06), 0.10)
         content
             .background(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .fill(Palette.card)
                     .overlay(
                         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .strokeBorder(
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: Color.white.opacity(strokeOpacity), location: 0.0),
-                                        .init(color: Color.white.opacity(strokeOpacity * 0.4), location: 0.45),
-                                        .init(color: Color.white.opacity(0.02), location: 1.0)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                ),
-                                lineWidth: 1
-                            )
+                            .strokeBorder(Color.white.opacity(resolvedStroke), lineWidth: 1)
                     )
-                    .shadow(color: Color.black.opacity(0.40), radius: 14, x: 0, y: 7)
             )
     }
 }
@@ -310,18 +301,32 @@ extension View {
 }
 
 struct BiloSpringButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var pressedScale: CGFloat = 0.97
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? pressedScale : 1.0)
-            .animation(.spring(response: 0.28, dampingFraction: 0.68), value: configuration.isPressed)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? pressedScale : 1.0)
+            .opacity(configuration.isPressed && reduceMotion ? 0.78 : 1.0)
+            .animation(reduceMotion ? nil : .spring(response: 0.28, dampingFraction: 0.68), value: configuration.isPressed)
     }
 }
 
 extension ButtonStyle where Self == BiloSpringButtonStyle {
     static var biloSpring: BiloSpringButtonStyle { BiloSpringButtonStyle() }
     static func biloSpring(scale: CGFloat) -> BiloSpringButtonStyle { BiloSpringButtonStyle(pressedScale: scale) }
+}
+
+struct BiloRowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background(configuration.isPressed ? Color.white.opacity(0.05) : Color.clear)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+extension ButtonStyle where Self == BiloRowButtonStyle {
+    static var biloRow: BiloRowButtonStyle { BiloRowButtonStyle() }
 }
 
 extension Animation {

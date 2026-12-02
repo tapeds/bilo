@@ -58,21 +58,14 @@ struct CategoryEditorSheet: View {
                     VStack(spacing: 12) {
                         ZStack {
                             Circle()
-                                .fill(
-                                    LinearGradient(
-                                        colors: [selectedColor.opacity(0.28), selectedColor.opacity(0.12)],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                )
+                                .fill(Palette.card)
                                 .overlay(
-                                    Circle().strokeBorder(selectedColor.opacity(0.35), lineWidth: 1.5)
+                                    Circle().strokeBorder(Palette.hairline, lineWidth: 1)
                                 )
-                                .frame(width: 72, height: 72)
-                                .shadow(color: selectedColor.opacity(0.25), radius: 10, y: 4)
+                                .frame(width: 64, height: 64)
 
                             Image(systemName: selectedIcon)
-                                .font(.system(size: 30, weight: .semibold))
+                                .font(.system(size: 28, weight: .semibold))
                                 .foregroundStyle(selectedColor)
                                 .contentTransition(.symbolEffect(.replace))
                         }
@@ -163,7 +156,7 @@ struct CategoryEditorSheet: View {
                             }
                         }
                         .padding(14)
-                        .biloCard(cornerRadius: 16)
+                        .biloCard(cornerRadius: 14)
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
@@ -197,7 +190,7 @@ struct CategoryEditorSheet: View {
                             }
                         }
                         .padding(14)
-                        .biloCard(cornerRadius: 16)
+                        .biloCard(cornerRadius: 14)
                     }
 
                     if let category {

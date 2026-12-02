@@ -37,15 +37,15 @@ public enum MoneyFormatter {
         if absVal >= 1_000_000_000 {
             let formatted = String(format: absVal < 10_000_000_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000_000_000.0)
                 .replacingOccurrences(of: ".0", with: "")
-            return "\(sign)\(formatted)b"
+            return "\(sign)\(formatted)B"
         } else if absVal >= 1_000_000 {
             let formatted = String(format: absVal < 10_000_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000_000.0)
                 .replacingOccurrences(of: ".0", with: "")
-            return "\(sign)\(formatted)m"
+            return "\(sign)\(formatted)M"
         } else if absVal >= 1_000 {
             let formatted = String(format: absVal < 100_000 ? "%.1f" : "%.0f", Double(absVal) / 1_000.0)
                 .replacingOccurrences(of: ".0", with: "")
-            return "\(sign)\(formatted)k"
+            return "\(sign)\(formatted)K"
         } else {
             return "\(sign)\(absVal)"
         }
@@ -55,7 +55,7 @@ public enum MoneyFormatter {
         let sign = value < 0 ? "−" : ""
         let symbol = currencySymbol(for: code)
         let absFormatted = formatCompactNumber(abs(value))
-        return "\(sign)\(symbol) \(absFormatted)"
+        return "\(sign)\(symbol)\(absFormatted)"
     }
 
     public static func formatCompactCurrency(_ value: Double, code: String) -> String {

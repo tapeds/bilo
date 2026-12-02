@@ -14,6 +14,7 @@ private struct AccountSheetTarget: Identifiable {
 
 struct OnboardingView: View {
     @Environment(\.modelContext) private var modelContext
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onComplete: () -> Void
 
     @State private var step: OnboardingStep = .welcome
@@ -286,16 +287,12 @@ struct OnboardingView: View {
         Button(action: action) {
             Text(title)
                 .font(.cabin(size: 17, weight: .semibold))
-                .foregroundStyle(disabled ? Palette.muted : Palette.ink)
+                .foregroundStyle(disabled ? Palette.muted : Palette.paper)
                 .frame(maxWidth: .infinity)
                 .frame(height: 54)
                 .background(
                     Capsule()
-                        .fill(Color.white.opacity(disabled ? 0.04 : 0.09))
-                        .overlay(
-                            Capsule()
-                                .strokeBorder(Color.white.opacity(disabled ? 0.06 : 0.14), lineWidth: 1)
-                        )
+                        .fill(disabled ? Palette.card : Palette.ink)
                 )
         }
         .buttonStyle(.biloSpring(scale: 0.96))
@@ -303,14 +300,14 @@ struct OnboardingView: View {
     }
 
     private func advance(to target: OnboardingStep) {
-        withAnimation(.spring(response: 0.46, dampingFraction: 0.88)) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.46, dampingFraction: 0.88)) {
             step = target
         }
     }
 
     private func goBack() {
         guard let previous = OnboardingStep(rawValue: step.rawValue - 1) else { return }
-        withAnimation(.spring(response: 0.46, dampingFraction: 0.88)) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.15) : .spring(response: 0.46, dampingFraction: 0.88)) {
             step = previous
         }
     }

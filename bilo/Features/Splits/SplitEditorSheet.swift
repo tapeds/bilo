@@ -132,7 +132,7 @@ struct SplitEditorSheet: View {
             )
         }
         .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
         .presentationBackground(Palette.paper)
         .onAppear {
             localDraft = draft
@@ -188,7 +188,7 @@ struct SplitEditorSheet: View {
         }
         .padding(5)
         .background(Palette.card, in: Capsule())
-        .overlay(Capsule().stroke(Palette.line.opacity(0.45), lineWidth: 1))
+        .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
     }
 
     private var peopleSection: some View {
@@ -446,7 +446,7 @@ struct SplitEditorSheet: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .biloCard(cornerRadius: 16)
+        .biloCard(cornerRadius: 14)
     }
 
     private var itemizedSection: some View {
@@ -524,7 +524,7 @@ struct SplitEditorSheet: View {
                     .buttonStyle(.biloSpring(scale: 0.96))
                 }
                 .padding(14)
-                .biloCard(cornerRadius: 18)
+                .biloCard(cornerRadius: 14)
 
                 if !localDraft.items.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -580,7 +580,7 @@ struct SplitEditorSheet: View {
                     }
                 }
                 .padding(14)
-                .biloCard(cornerRadius: 18)
+                .biloCard(cornerRadius: 14)
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Calculated totals")
@@ -769,7 +769,7 @@ struct SplitEditorSheet: View {
             summaryMetric(title: "Owed to me", value: formatMoney(calc.totalOthersShare), tint: Palette.yellow)
         }
         .padding(14)
-        .biloCard(cornerRadius: 18)
+        .biloCard(cornerRadius: 14)
     }
 
     private func summaryMetric(title: String, value: String, tint: Color) -> some View {
@@ -868,7 +868,7 @@ struct SplitEditorSheet: View {
                         .tint(Palette.accent)
                 }
                 .padding(14)
-                .biloCard(cornerRadius: 16)
+                .biloCard(cornerRadius: 14)
 
                 Text("Remaining balance will automatically split equally among unpinned people.")
                     .font(.cabin(size: 12, weight: .medium))
@@ -907,7 +907,7 @@ struct SplitEditorSheet: View {
             }
         }
         .presentationDetents([.height(270)])
-        .presentationDragIndicator(.visible)
+        .presentationDragIndicator(.hidden)
         .presentationBackground(Palette.paper)
     }
 

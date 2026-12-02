@@ -11,69 +11,67 @@ struct OwedToYouBentoCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Owed to you")
-                    .font(.cabin(size: 13, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
-                Spacer()
-                if unsettledSplitCount > 0 {
-                    Text("\(unsettledSplitCount) \(unsettledSplitCount == 1 ? "split" : "splits")")
-                        .font(.cabin(size: 12, weight: .semibold))
-                        .foregroundStyle(Palette.yellow)
-                }
-            }
-
-            HStack(alignment: .lastTextBaseline, spacing: 8) {
-                Text(MoneyFormatter.formatCurrency(totalOwed, code: currencyCode))
-                    .font(.cabin(size: 26, weight: .bold))
-                    .tracking(-0.5)
-                    .foregroundStyle(totalOwed > 0 ? Palette.ink : Palette.muted)
-                    .contentTransition(.numericText())
-                    .animation(.biloData, value: totalOwed)
-
-                if totalOwed == 0 {
+        VStack(alignment: .leading, spacing: 10) {
+            if totalOwed == 0 {
+                HStack(alignment: .center, spacing: 12) {
+                    Text("Owed to you")
+                        .font(.cabin(size: 14, weight: .semibold))
+                        .foregroundStyle(Palette.ink)
+                    Spacer()
                     Text("All settled")
                         .font(.cabin(size: 13, weight: .medium))
                         .foregroundStyle(Palette.green)
-                } else {
-                    Text("from \(activePeople.count) \(activePeople.count == 1 ? "person" : "people")")
-                        .font(.cabin(size: 13, weight: .medium))
-                        .foregroundStyle(Palette.muted)
                 }
-            }
+            } else {
+                HStack(alignment: .center, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Owed to you")
+                            .font(.cabin(size: 14, weight: .semibold))
+                            .foregroundStyle(Palette.ink)
 
-            if !activePeople.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(activePeople.prefix(5)) { person in
-                            HStack(spacing: 6) {
-                                Circle()
-                                    .fill(Palette.yellow.opacity(0.22))
-                                    .frame(width: 22, height: 22)
-                                    .overlay(
-                                        Text(String(person.name.prefix(1)).uppercased())
-                                            .font(.cabin(size: 11, weight: .bold))
-                                            .foregroundStyle(Palette.yellow)
-                                    )
-                                Text(person.name)
-                                    .font(.cabin(size: 13, weight: .semibold))
-                                    .foregroundStyle(Palette.ink)
-                                Text(MoneyFormatter.formatCompactCurrency(person.totalOwed, code: currencyCode))
-                                    .font(.cabin(size: 12, weight: .bold))
-                                    .foregroundStyle(Palette.yellow)
+                        Text("\(unsettledSplitCount) \(unsettledSplitCount == 1 ? "split" : "splits") · \(activePeople.count) \(activePeople.count == 1 ? "person" : "people")")
+                            .font(.cabin(size: 12, weight: .medium))
+                            .foregroundStyle(Palette.yellow)
+                    }
+
+                    Spacer(minLength: 8)
+
+                    Text(MoneyFormatter.formatCurrency(totalOwed, code: currencyCode))
+                        .font(.cabin(size: 16, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .contentTransition(.numericText())
+                        .animation(.biloData, value: totalOwed)
+                }
+
+                if !activePeople.isEmpty {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(activePeople.prefix(5)) { person in
+                                HStack(spacing: 6) {
+                                    Text(person.name)
+                                        .font(.cabin(size: 12, weight: .semibold))
+                                        .foregroundStyle(Palette.ink)
+                                    Text(MoneyFormatter.formatCompactCurrency(person.totalOwed, code: currencyCode))
+                                        .font(.cabin(size: 12, weight: .semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(Palette.yellow)
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 6)
+                                .background(Palette.paper, in: Capsule())
+                                .overlay(Capsule().strokeBorder(Palette.hairline, lineWidth: 1))
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
-                            .background(Palette.paper.opacity(0.6), in: Capsule())
-                            .overlay(Capsule().stroke(Palette.line.opacity(0.55), lineWidth: 1))
                         }
                     }
                 }
             }
         }
-        .padding(16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .biloCard(cornerRadius: 22)
+        .biloCard(cornerRadius: 14)
     }
 }

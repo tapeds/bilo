@@ -135,19 +135,20 @@ struct CoverOverspendSheet: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("COVERED BUDGET")
-                        .font(.cabin(size: 10, weight: .bold))
+                    Text("Covered budget")
+                        .font(.cabin(size: 12, weight: .semibold))
                         .foregroundStyle(Palette.muted)
-                        .tracking(0.6)
 
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
                         Text(formatCurrency(totalAllocated))
                             .font(.cabin(size: 22, weight: .bold))
+                            .monospacedDigit()
                             .foregroundStyle(isFullyCovered ? Palette.green : Palette.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                         Text("/ \(formatCompact(deficitAmount))")
                             .font(.cabin(size: 13, weight: .semibold))
+                            .monospacedDigit()
                             .foregroundStyle(Palette.muted)
                             .lineLimit(1)
                     }
@@ -182,16 +183,15 @@ struct CoverOverspendSheet: View {
             )
         }
         .padding(14)
-        .biloCard(cornerRadius: 16)
+        .biloCard(cornerRadius: 14)
     }
 
     private var categoriesAllocationSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("BORROW FROM CATEGORIES")
-                    .font(.cabin(size: 11, weight: .bold))
+                Text("Borrow from categories")
+                    .font(.cabin(size: 12, weight: .semibold))
                     .foregroundStyle(Palette.muted)
-                    .tracking(0.6)
 
                 Spacer()
 
@@ -203,6 +203,7 @@ struct CoverOverspendSheet: View {
                 .font(.cabin(size: 12, weight: .semibold))
                 .foregroundStyle(Palette.accent)
             }
+            .padding(.horizontal, 4)
 
             VStack(spacing: 10) {
                 ForEach(surplusCategories, id: \.category.name) { item in
@@ -219,21 +220,18 @@ struct CoverOverspendSheet: View {
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
-                Circle()
-                    .fill(catColor)
-                    .frame(width: 10, height: 10)
-
                 Image(systemName: cat.icon)
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Palette.ink)
-                    .frame(width: 20)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(catColor)
+                    .frame(width: 22)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(cat.name)
-                        .font(.cabin(size: 14, weight: .semibold))
+                        .font(.cabin(size: 14, weight: .medium))
                         .foregroundStyle(Palette.ink)
                     Text("Surplus: \(formatCurrency(availableSurplus))")
-                        .font(.cabin(size: 11, weight: .regular))
+                        .font(.cabin(size: 12, weight: .medium))
+                        .monospacedDigit()
                         .foregroundStyle(Palette.muted)
                 }
 
@@ -254,16 +252,17 @@ struct CoverOverspendSheet: View {
                         .font(.cabin(size: 12, weight: .semibold))
                         .foregroundStyle(isContributing ? Palette.muted : Palette.accent)
                         .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(isContributing ? Palette.line.opacity(0.3) : Palette.accent.opacity(0.12))
-                        .clipShape(Capsule())
+                        .padding(.vertical, 5)
+                        .background(Palette.paper, in: Capsule())
+                        .overlay(Capsule().strokeBorder(isContributing ? Palette.hairline : Palette.accent.opacity(0.45), lineWidth: 1))
                 }
                 .buttonStyle(.plain)
             }
 
             if isContributing {
-                Divider()
-                    .overlay(Palette.line.opacity(0.35))
+                Rectangle()
+                    .fill(Palette.hairline)
+                    .frame(height: 1)
 
                 HStack(spacing: 12) {
                     Button {
@@ -348,7 +347,7 @@ struct CoverOverspendSheet: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
         .padding(.horizontal, 16)
-        .biloCard(cornerRadius: 16)
+        .biloCard(cornerRadius: 14)
     }
 
     private var actionButtons: some View {

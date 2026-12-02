@@ -57,7 +57,7 @@ struct NotificationShortcutGuideView: View {
                 Spacer(minLength: 0)
             }
             .padding(14)
-            .biloCard(cornerRadius: 16)
+            .biloCard(cornerRadius: 14)
 
             HStack(spacing: 0) {
                 VStack(spacing: 0) {
@@ -90,7 +90,7 @@ struct NotificationShortcutGuideView: View {
                 Spacer(minLength: 0)
             }
             .padding(14)
-            .biloCard(cornerRadius: 16)
+            .biloCard(cornerRadius: 14)
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Shortcut flow: When I receive a notification from myBCA, run Create draft from Body")
@@ -177,8 +177,9 @@ struct NotificationShortcutGuideView: View {
 
     private var behaviorNote: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Divider()
-                .overlay(Palette.line.opacity(0.6))
+            Rectangle()
+                .fill(Palette.hairline)
+                .frame(height: 1)
 
             Text("Matching alerts land silently in Overview as drafts for review. OTPs and promos are ignored automatically.")
                 .font(.cabin(size: 13, weight: .medium))
