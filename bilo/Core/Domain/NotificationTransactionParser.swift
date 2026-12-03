@@ -47,16 +47,31 @@ enum NotificationTransactionParser {
         "receive",
         "terima",
         "diterima",
+        "pemasukan",
         "dana masuk",
         "uang masuk",
+        "mutasi masuk",
         "kredit",
         "credited",
         "incoming"
     ]
 
+    private static let explicitExpenseOverrideKeywords: [String] = [
+        "spent",
+        "paid",
+        "pengeluaran",
+        "dana keluar",
+        "uang keluar",
+        "mutasi keluar"
+    ]
+
     private static let expenseKeywords: [String] = [
         "spent",
         "spend",
+        "pengeluaran",
+        "dana keluar",
+        "uang keluar",
+        "mutasi keluar",
         "berhasil",
         "successful",
         "sukses",
@@ -137,7 +152,10 @@ enum NotificationTransactionParser {
         }
         guard isIncome || isExpense else { return nil }
 
-        let transactionType = isIncome && !containsKeyword("spent", in: lowercased) && !containsKeyword("paid", in: lowercased)
+        let hasExplicitExpenseOverride = explicitExpenseOverrideKeywords.contains { keyword in
+            containsKeyword(keyword, in: lowercased)
+        }
+        let transactionType = isIncome && !hasExplicitExpenseOverride
             ? "Income"
             : "Expense"
 

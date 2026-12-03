@@ -71,6 +71,29 @@ struct ShortcutsTests {
         #expect(english?.merchantName == "Starbucks")
     }
 
+    @Test func notificationParserParsesIndonesianMyBCANotifications() {
+        let incomeTransfer = NotificationTransactionParser.parse(
+            "Pemasukan sebesar IDR 100,000.00 dari YULI**US TAND***LO di kategori Transfer Rekening."
+        )
+        #expect(incomeTransfer != nil)
+        #expect(incomeTransfer?.amount == 100_000)
+        #expect(incomeTransfer?.type == "Income")
+
+        let expenseLainnya = NotificationTransactionParser.parse(
+            "Pengeluaran sebesar IDR 58,162.00 di kategori Lainnya."
+        )
+        #expect(expenseLainnya != nil)
+        #expect(expenseLainnya?.amount == 58_162)
+        #expect(expenseLainnya?.type == "Expense")
+
+        let expensePembayaran = NotificationTransactionParser.parse(
+            "Pengeluaran sebesar IDR 26,000.00 di kategori Pembayaran."
+        )
+        #expect(expensePembayaran != nil)
+        #expect(expensePembayaran?.amount == 26_000)
+        #expect(expensePembayaran?.type == "Expense")
+    }
+
     @Test func shortcutAlwaysCreatesDraftAndReviewConfirmsOneByOne() async throws {
         let store = DraftExpenseStore.shared
         store.clearAll()
