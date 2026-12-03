@@ -127,7 +127,7 @@ struct MainTabView: View {
                 )
             }
         )
-        .tint(Palette.accent)
+        .tint(Palette.ink)
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showingAdd) { AddTransactionSheet(workspaceId: activeWorkspace?.id) }
         .sheet(isPresented: $showingSettings) { SettingsSheet() }

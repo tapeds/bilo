@@ -94,8 +94,8 @@ struct SettleSplitSheet: View {
                                 amountText = String(target.maxAmount.roundedInt)
                             } label: {
                                 Text("Full: \(MoneyFormatter.formatCurrency(target.maxAmount, code: currencyCode))")
-                                    .font(.cabin(size: 12, weight: .bold))
-                                    .foregroundStyle(Palette.accent)
+                                    .font(.cabin(size: 12, weight: .semibold))
+                                    .foregroundStyle(Palette.ink)
                             }
                             .buttonStyle(.plain)
                         }

@@ -106,7 +106,7 @@ struct AdjustCycleDateSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { saveOverride() }
                         .font(.cabin(size: 16, weight: .semibold))
-                        .foregroundStyle(Palette.accent)
+                        .foregroundStyle(Palette.ink)
                         .accessibilityIdentifier("cycleOverride.saveButton")
                 }
             }

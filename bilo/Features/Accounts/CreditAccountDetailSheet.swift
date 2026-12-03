@@ -62,7 +62,7 @@ struct CreditAccountDetailSheet: View {
                             .foregroundStyle(Palette.paper)
                             .frame(maxWidth: .infinity)
                             .frame(height: 50)
-                            .background(Palette.accent, in: Capsule())
+                            .background(Palette.ink, in: Capsule())
                         }
                         .buttonStyle(.biloSpring(scale: 0.98))
                     }
@@ -87,7 +87,7 @@ struct CreditAccountDetailSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Edit") { showingEditSheet = true }
-                        .foregroundStyle(Palette.accent)
+                        .foregroundStyle(Palette.ink)
                 }
             }
         }

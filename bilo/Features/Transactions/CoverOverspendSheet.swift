@@ -201,7 +201,7 @@ struct CoverOverspendSheet: View {
                     }
                 }
                 .font(.cabin(size: 12, weight: .semibold))
-                .foregroundStyle(Palette.accent)
+                .foregroundStyle(Palette.ink)
             }
             .padding(.horizontal, 4)
 
@@ -368,7 +368,7 @@ struct CoverOverspendSheet: View {
                         .foregroundStyle(Palette.paper)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 14)
-                        .background(Palette.accent)
+                        .background(Palette.ink)
                         .clipShape(RoundedRectangle(cornerRadius: 14))
                 }
                 .buttonStyle(.biloSpring(scale: 0.98))

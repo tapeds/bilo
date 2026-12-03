@@ -224,7 +224,7 @@ struct SplitEditorSheet: View {
                         .background(
                             newPersonName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                                 ? Palette.muted.opacity(0.4)
-                                : Palette.accent,
+                                : Palette.ink,
                             in: RoundedRectangle(cornerRadius: 14, style: .continuous)
                         )
                 }
@@ -516,7 +516,7 @@ struct SplitEditorSheet: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 40)
                         .background(
-                            (parsedPrice > 0 && hasAssignees) ? Palette.accent : Palette.muted.opacity(0.35),
+                            (parsedPrice > 0 && hasAssignees) ? Palette.ink : Palette.muted.opacity(0.35),
                             in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                         )
                     }
@@ -902,7 +902,7 @@ struct SplitEditorSheet: View {
                         editingPinTarget = nil
                     }
                     .font(.cabin(size: 16, weight: .semibold))
-                    .foregroundStyle(Palette.accent)
+                    .foregroundStyle(Palette.ink)
                 }
             }
         }
