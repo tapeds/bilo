@@ -196,4 +196,132 @@ struct ExpenseSplitTests {
         #expect(text.contains("Tax (10%)"))
         #expect(text.contains("Alice"))
     }
+
+    @Test func recordSelectedSplitRepaymentsAllocatesOldestFirstAndRemovesDraft() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+
+        let bca = FinanceAccount(name: "BCA", kind: "Bank", balance: 500_000)
+        context.insert(bca)
+
+        let olderDate = Date(timeIntervalSince1970: 1_700_000_000)
+        let newerDate = Date(timeIntervalSince1970: 1_700_100_000)
+        let aliceOlder = SplitParticipant(name: "Alice", computedAmount: 60_000)
+        let aliceNewer = SplitParticipant(name: "Alice", computedAmount: 50_000)
+        let bobNewer = SplitParticipant(name: "Bob", computedAmount: 40_000)
+
+        let olderSplit = FinanceExpenseSplit(
+            transactionTitle: "Coffee",
+            totalAmount: 120_000,
+            myShare: 60_000,
+            date: olderDate,
+            accountName: "BCA",
+            categoryName: "Food & dining",
+            participants: [aliceOlder]
+        )
+        let newerSplit = FinanceExpenseSplit(
+            transactionTitle: "Lunch",
+            totalAmount: 150_000,
+            myShare: 60_000,
+            date: newerDate,
+            accountName: "BCA",
+            categoryName: "Food & dining",
+            participants: [aliceNewer, bobNewer]
+        )
+        context.insert(olderSplit)
+        context.insert(newerSplit)
+
+        let draftId = UUID()
+        var removedDraftIds: [UUID] = []
+        let ledger = FinanceLedger(
+            modelContext: context,
+            onRemoveDraft: { removedDraftIds.append($0) }
+        )
+
+        let selections: Set<SplitRepaymentSelection> = [
+            SplitRepaymentSelection(splitId: olderSplit.id, participantId: aliceOlder.id),
+            SplitRepaymentSelection(splitId: newerSplit.id, participantId: aliceNewer.id)
+        ]
+
+        ledger.recordSelectedSplitRepayments(
+            selections: selections,
+            splits: [newerSplit, olderSplit],
+            amount: 80_000,
+            receivingAccountName: "BCA",
+            date: newerDate,
+            accounts: [bca],
+            draftId: draftId
+        )
+
+        #expect(bca.balance == 580_000)
+        #expect(removedDraftIds == [draftId])
+        #expect(olderSplit.participants[0].isSettled)
+        #expect(Int(olderSplit.participants[0].paidAmount.rounded()) == 60_000)
+        #expect(Int(newerSplit.participants[0].paidAmount.rounded()) == 20_000)
+        #expect(!newerSplit.participants[0].isSettled)
+        #expect(Int(newerSplit.participants[1].paidAmount.rounded()) == 0)
+        #expect(olderSplit.repayments.count == 1)
+        #expect(newerSplit.repayments.count == 1)
+
+        let txs = try context.fetch(FetchDescriptor<FinanceTransaction>())
+        #expect(txs.count == 1)
+        let tx = try #require(txs.first)
+        #expect(tx.isReimbursement)
+        #expect(!tx.isRegularIncome)
+        #expect(tx.title == "Repayment from Alice")
+        #expect(tx.splitId == olderSplit.id)
+        #expect(Int(tx.amount.rounded()) == 80_000)
+    }
+
+    @Test func recordSelectedSplitRepaymentsKeepsFullAmountOnOverpaymentAndFormatsMultipleNames() throws {
+        let container = try makeContainer()
+        let context = container.mainContext
+
+        let gopay = FinanceAccount(name: "GoPay", kind: "E-Wallet", balance: 100_000)
+        context.insert(gopay)
+
+        let alice = SplitParticipant(name: "Alice", computedAmount: 50_000)
+        let bob = SplitParticipant(name: "Bob", computedAmount: 30_000)
+        let split = FinanceExpenseSplit(
+            transactionTitle: "Dinner",
+            totalAmount: 120_000,
+            myShare: 40_000,
+            accountName: "GoPay",
+            categoryName: "Food & dining",
+            participants: [alice, bob]
+        )
+        context.insert(split)
+
+        let ledger = FinanceLedger(modelContext: context)
+        let selections: Set<SplitRepaymentSelection> = [
+            SplitRepaymentSelection(splitId: split.id, participantId: alice.id),
+            SplitRepaymentSelection(splitId: split.id, participantId: bob.id)
+        ]
+
+        ledger.recordSelectedSplitRepayments(
+            selections: selections,
+            splits: [split],
+            amount: 100_000,
+            receivingAccountName: "GoPay",
+            accounts: [gopay]
+        )
+
+        #expect(gopay.balance == 200_000)
+        #expect(split.isFullySettled)
+        #expect(Int(split.totalRepaid.rounded()) == 80_000)
+
+        let txs = try context.fetch(FetchDescriptor<FinanceTransaction>())
+        #expect(txs.count == 1)
+        let tx = try #require(txs.first)
+        #expect(tx.isReimbursement)
+        #expect(tx.title == "Repayment from Alice, Bob")
+        #expect(Int(tx.amount.rounded()) == 100_000)
+    }
+
+    @Test func repaymentTitleFormatsDeduplicatedAndMultipleNames() {
+        #expect(FinanceLedger.repaymentTitle(for: []) == "Repayment")
+        #expect(FinanceLedger.repaymentTitle(for: ["Alice", "alice"]) == "Repayment from Alice")
+        #expect(FinanceLedger.repaymentTitle(for: ["Alice", "Bob"]) == "Repayment from Alice, Bob")
+        #expect(FinanceLedger.repaymentTitle(for: ["Alice", "Bob", "Cara"]) == "Repayment from Alice + 2 others")
+    }
 }

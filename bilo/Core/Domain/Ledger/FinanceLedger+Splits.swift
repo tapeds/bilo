@@ -1,7 +1,35 @@
 import Foundation
 import SwiftData
 
+struct SplitRepaymentSelection: Hashable, Sendable {
+    let splitId: UUID
+    let participantId: UUID
+}
+
 extension FinanceLedger {
+    static func repaymentTitle(for participantNames: [String]) -> String {
+        var uniqueNames: [String] = []
+        var seen = Set<String>()
+        for raw in participantNames {
+            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            let key = trimmed.lowercased()
+            if seen.insert(key).inserted {
+                uniqueNames.append(trimmed)
+            }
+        }
+        switch uniqueNames.count {
+        case 0:
+            return "Repayment"
+        case 1:
+            return "Repayment from \(uniqueNames[0])"
+        case 2:
+            return "Repayment from \(uniqueNames[0]), \(uniqueNames[1])"
+        default:
+            return "Repayment from \(uniqueNames[0]) + \(uniqueNames.count - 1) others"
+        }
+    }
+
     func fetchSplit(id: UUID?) -> FinanceExpenseSplit? {
         guard let id else { return nil }
         let descriptor = FetchDescriptor<FinanceExpenseSplit>(predicate: #Predicate { $0.id == id })
@@ -168,6 +196,78 @@ extension FinanceLedger {
         )
     }
 
+    func recordSelectedSplitRepayments(
+        selections: Set<SplitRepaymentSelection>,
+        splits: [FinanceExpenseSplit],
+        amount: Double,
+        receivingAccountName: String,
+        date: Date = .now,
+        accounts: [FinanceAccount]? = nil,
+        draftId: UUID? = nil
+    ) {
+        guard amount > 0, !selections.isEmpty else { return }
+        let sortedSplits = splits
+            .filter { split in selections.contains { $0.splitId == split.id } }
+            .sorted { lhs, rhs in
+                if lhs.date != rhs.date {
+                    return lhs.date < rhs.date
+                }
+                return lhs.id.uuidString < rhs.id.uuidString
+            }
+
+        var remainingToApply = amount
+        var firstSplitId: UUID? = nil
+        var firstWorkspaceId: UUID? = nil
+        var matchedNames: [String] = []
+
+        for split in sortedSplits {
+            var participants = split.participants
+            var modified = false
+            for idx in participants.indices {
+                let selection = SplitRepaymentSelection(splitId: split.id, participantId: participants[idx].id)
+                guard selections.contains(selection) else { continue }
+                let owed = participants[idx].remainingAmount
+                guard owed > 0.01, remainingToApply > 0.01 else { continue }
+
+                let applied = min(remainingToApply, owed)
+                participants[idx].paidAmount += applied
+                remainingToApply -= applied
+                modified = true
+                if firstSplitId == nil {
+                    firstSplitId = split.id
+                    firstWorkspaceId = split.workspaceId
+                }
+                matchedNames.append(participants[idx].name)
+                appendRepaymentEntry(
+                    to: split,
+                    participant: participants[idx],
+                    amount: applied,
+                    accountName: receivingAccountName,
+                    date: date
+                )
+            }
+            if modified {
+                split.participants = participants
+            }
+        }
+
+        guard let primarySplitId = firstSplitId else { return }
+        insertReimbursementTransaction(
+            fromName: matchedNames.first ?? "",
+            title: Self.repaymentTitle(for: matchedNames),
+            amount: amount,
+            accountName: receivingAccountName,
+            date: date,
+            workspaceId: firstWorkspaceId,
+            splitId: primarySplitId,
+            accounts: accounts
+        )
+
+        if let draftId {
+            onRemoveDraft(draftId)
+        }
+    }
+
     private func appendRepaymentEntry(
         to split: FinanceExpenseSplit,
         participant: SplitParticipant,
@@ -190,6 +290,7 @@ extension FinanceLedger {
 
     private func insertReimbursementTransaction(
         fromName: String,
+        title: String? = nil,
         amount: Double,
         accountName: String,
         date: Date,
@@ -200,7 +301,7 @@ extension FinanceLedger {
         let resolvedAccounts = accounts ?? (try? modelContext.fetch(FetchDescriptor<FinanceAccount>())) ?? []
         let receivingAccount = Self.matchingAccount(id: nil, named: accountName, workspaceId: workspaceId, in: resolvedAccounts)
         let reimbursementTx = FinanceTransaction(
-            title: "Repayment from \(fromName)",
+            title: title ?? Self.repaymentTitle(for: [fromName]),
             amount: amount,
             type: "Reimbursement",
             accountName: receivingAccount?.name ?? accountName,

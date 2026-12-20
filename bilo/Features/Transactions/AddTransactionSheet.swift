@@ -9,12 +9,18 @@ private struct OverspendPromptPayload: Identifiable {
     let cycleStartDate: Date
 }
 
+private enum SplitLinkTab: String, CaseIterable, Hashable {
+    case byPerson = "By Person"
+    case byExpense = "By Expense"
+}
+
 struct AddTransactionSheet: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query private var savedFinanceCategories: [FinanceCategory]
     @Query(sort: \FinanceAccount.name) private var savedAccounts: [FinanceAccount]
     @Query(sort: \FinanceTransaction.date, order: .reverse) private var savedTransactions: [FinanceTransaction]
+    @Query(sort: \FinanceExpenseSplit.date, order: .reverse) private var savedSplits: [FinanceExpenseSplit]
     @Query private var preferences: [FinancePreferences]
     @Query private var workspaces: [FinanceWorkspace]
     @AppStorage(WorkspaceManager.activeWorkspaceKey) private var activeWorkspaceIdString: String = ""
@@ -31,6 +37,9 @@ struct AddTransactionSheet: View {
     @State private var splitDraft = ExpenseSplitDraft()
     @State private var showingSplitSheet = false
     @State private var showingDiscardDraftConfirmation = false
+    @State private var selectedSplitTargets: Set<SplitRepaymentSelection> = []
+    @State private var showingSplitLinkPicker = false
+    @State private var splitLinkTab: SplitLinkTab = .byPerson
     @Namespace private var pickerNamespace
 
     init(workspaceId: UUID? = nil, draft: DraftExpense? = nil) {
@@ -46,6 +55,38 @@ struct AddTransactionSheet: View {
 
     private var scopedFinanceCategories: [FinanceCategory] { savedFinanceCategories.scoped(to: targetWorkspace) }
     private var scopedAccounts: [FinanceAccount] { savedAccounts.scoped(to: targetWorkspace) }
+    private var unsettledSplits: [FinanceExpenseSplit] {
+        savedSplits.scoped(to: targetWorkspace).filter { !$0.isFullySettled }
+    }
+    private var unsettledSplitEntries: [(split: FinanceExpenseSplit, participant: SplitParticipant)] {
+        unsettledSplits.flatMap { split in
+            split.participants
+                .filter { !$0.isSettled }
+                .map { (split: split, participant: $0) }
+        }
+    }
+    private var canLinkDraftToSplit: Bool {
+        draft != nil && form.type == .income && !unsettledSplits.isEmpty
+    }
+    private var selectedUnsettledEntries: [(split: FinanceExpenseSplit, participant: SplitParticipant)] {
+        unsettledSplitEntries.filter { entry in
+            selectedSplitTargets.contains(
+                SplitRepaymentSelection(splitId: entry.split.id, participantId: entry.participant.id)
+            )
+        }
+    }
+    private var isLinkedToSplit: Bool {
+        canLinkDraftToSplit && !selectedUnsettledEntries.isEmpty
+    }
+    private var selectedSplitOwedTotal: Double {
+        selectedUnsettledEntries.reduce(0.0) { $0 + $1.participant.remainingAmount }
+    }
+    private var selectedUniqueSplitCount: Int {
+        Set(selectedUnsettledEntries.map { $0.split.id }).count
+    }
+    private var splitLinkPeople: [SplitPersonSummary] {
+        ExpenseSplitCalculator.personSummaries(from: unsettledSplits).filter { $0.totalOwed >= 0.5 }
+    }
 
     private var categories: [(name: String, icon: String, color: Color)] {
         if form.type == .income {
@@ -273,6 +314,10 @@ struct AddTransactionSheet: View {
             },
             onSelect: { opt in
                 form.selectType(opt, fallbackExpenseCategory: scopedFinanceCategories.first?.name)
+                if opt != .income {
+                    selectedSplitTargets.removeAll()
+                    showingSplitLinkPicker = false
+                }
             }
         )
     }
@@ -376,8 +421,13 @@ struct AddTransactionSheet: View {
                         transferAccountsCard
                         dateField
                     } else if form.type == .income {
-                        categoryPicker
-                        labeledField("From where", icon: "arrow.down.left.circle", placeholder: "e.g. Salary, Client, Freelance", text: $form.title)
+                        if canLinkDraftToSplit {
+                            draftSplitLinkSection
+                        }
+                        if !isLinkedToSplit {
+                            categoryPicker
+                            labeledField("From where", icon: "arrow.down.left.circle", placeholder: "e.g. Salary, Client, Freelance", text: $form.title)
+                        }
                         depositAccountCard
                         dateField
                     } else {
@@ -408,7 +458,9 @@ struct AddTransactionSheet: View {
             }
             .biloScrollEdgeFade()
 
-            let canSave = form.isAmountValid && (form.type != .transfer || !form.targetAccountName.isEmpty)
+            let canSave = form.isAmountValid
+                && (form.type != .transfer || !form.targetAccountName.isEmpty)
+                && (!isLinkedToSplit || !form.accountName.isEmpty)
             Button { saveTransaction() } label: {
                 Text("Save").font(.cabin(size: 18, weight: .semibold)).foregroundStyle(Palette.paper)
                     .frame(maxWidth: .infinity).frame(height: 58)
@@ -421,6 +473,236 @@ struct AddTransactionSheet: View {
             .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 18)
             .background(Palette.paper)
         }
+    }
+
+    private var draftSplitLinkSection: some View {
+        let headerTitle: String = {
+            guard isLinkedToSplit else { return "Link to split" }
+            let uniqueNames = Set(selectedUnsettledEntries.map { $0.participant.name.lowercased() })
+            let splitLabel = "\(selectedUniqueSplitCount) \(selectedUniqueSplitCount == 1 ? "split" : "splits")"
+            if uniqueNames.count == 1, let singleName = selectedUnsettledEntries.first?.participant.name {
+                return "\(singleName) · \(splitLabel)"
+            }
+            return splitLabel
+        }()
+
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("Settle split")
+                .font(.cabin(size: 13, weight: .semibold))
+                .foregroundStyle(Palette.muted)
+
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    Button {
+                        withAnimation(.biloStep) {
+                            showingSplitLinkPicker.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "person.2.fill")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(isLinkedToSplit ? Palette.yellow : Palette.muted)
+                                .frame(width: 22)
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(headerTitle)
+                                    .font(.cabin(size: 15, weight: .medium))
+                                    .foregroundStyle(Palette.ink)
+                                    .lineLimit(1)
+                                if isLinkedToSplit {
+                                    Text("\(MoneyFormatter.formatCurrency(selectedSplitOwedTotal, code: currencyCode)) owed")
+                                        .font(.cabin(size: 12, weight: .semibold))
+                                        .monospacedDigit()
+                                        .foregroundStyle(Palette.yellow)
+                                        .lineLimit(1)
+                                }
+                            }
+
+                            Spacer(minLength: 6)
+
+                            if !isLinkedToSplit {
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(Palette.muted)
+                                    .rotationEffect(.degrees(showingSplitLinkPicker ? 180 : 0))
+                            }
+                        }
+                        .padding(.vertical, 13)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    if isLinkedToSplit {
+                        Button("Clear") {
+                            withAnimation(.biloSelection) {
+                                selectedSplitTargets.removeAll()
+                            }
+                        }
+                        .font(.cabin(size: 13, weight: .semibold))
+                        .foregroundStyle(Palette.muted)
+                        .buttonStyle(.plain)
+
+                        Button {
+                            withAnimation(.biloStep) {
+                                showingSplitLinkPicker.toggle()
+                            }
+                        } label: {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Palette.muted)
+                                .rotationEffect(.degrees(showingSplitLinkPicker ? 180 : 0))
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 14)
+
+                if showingSplitLinkPicker {
+                    Rectangle()
+                        .fill(Palette.hairline)
+                        .frame(height: 1)
+
+                    SegmentedPillPicker(
+                        options: SplitLinkTab.allCases,
+                        selection: splitLinkTab,
+                        namespace: pickerNamespace,
+                        pillId: "draftSplitLinkTab",
+                        height: 32,
+                        label: { $0.rawValue },
+                        activeTint: { _ in Palette.accent },
+                        onSelect: { splitLinkTab = $0 }
+                    )
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+
+                    Rectangle()
+                        .fill(Palette.hairline)
+                        .frame(height: 1)
+
+                    if splitLinkTab == .byPerson {
+                        ForEach(Array(splitLinkPeople.enumerated()), id: \.element.id) { index, person in
+                            if index > 0 {
+                                Rectangle()
+                                    .fill(Palette.hairline)
+                                    .frame(height: 1)
+                                    .padding(.horizontal, 14)
+                            }
+                            splitPersonRow(person)
+                        }
+                    } else {
+                        ForEach(Array(unsettledSplitEntries.enumerated()), id: \.offset) { index, entry in
+                            if index > 0 {
+                                Rectangle()
+                                    .fill(Palette.hairline)
+                                    .frame(height: 1)
+                                    .padding(.horizontal, 14)
+                            }
+                            splitExpenseRow(split: entry.split, participant: entry.participant)
+                        }
+                    }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .biloCard(cornerRadius: 14)
+        }
+    }
+
+    private func splitPersonRow(_ person: SplitPersonSummary) -> some View {
+        let personTargets = selections(for: person.name)
+        let isSelected = !personTargets.isEmpty && personTargets.isSubset(of: selectedSplitTargets)
+
+        return Button {
+            withAnimation(.biloSelection) {
+                if isSelected {
+                    selectedSplitTargets.subtract(personTargets)
+                } else {
+                    selectedSplitTargets.formUnion(personTargets)
+                }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(isSelected ? Palette.accent : Palette.muted.opacity(0.45))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(person.name)
+                        .font(.cabin(size: 14, weight: .semibold))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                    Text("\(person.unsettledCount) open \(person.unsettledCount == 1 ? "split" : "splits")")
+                        .font(.cabin(size: 12, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 6)
+
+                Text(MoneyFormatter.formatCurrency(person.totalOwed, code: currencyCode))
+                    .font(.cabin(size: 13, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.yellow)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.biloRow)
+    }
+
+    private func splitExpenseRow(split: FinanceExpenseSplit, participant: SplitParticipant) -> some View {
+        let target = SplitRepaymentSelection(splitId: split.id, participantId: participant.id)
+        let isSelected = selectedSplitTargets.contains(target)
+
+        return Button {
+            withAnimation(.biloSelection) {
+                if isSelected {
+                    selectedSplitTargets.remove(target)
+                } else {
+                    selectedSplitTargets.insert(target)
+                }
+            }
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(isSelected ? Palette.accent : Palette.muted.opacity(0.45))
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(participant.name)
+                        .font(.cabin(size: 14, weight: .semibold))
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                    Text("\(split.transactionTitle) · \(split.date.formatted(.dateTime.month(.abbreviated).day()))")
+                        .font(.cabin(size: 12, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 6)
+
+                Text(MoneyFormatter.formatCurrency(participant.remainingAmount, code: currencyCode))
+                    .font(.cabin(size: 13, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.yellow)
+                    .lineLimit(1)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.biloRow)
+    }
+
+    private func selections(for personName: String) -> Set<SplitRepaymentSelection> {
+        Set(
+            unsettledSplitEntries
+                .filter { $0.participant.name.localizedCaseInsensitiveCompare(personName) == .orderedSame }
+                .map { SplitRepaymentSelection(splitId: $0.split.id, participantId: $0.participant.id) }
+        )
     }
 
     private var depositAccountCard: some View {
@@ -563,6 +845,22 @@ struct AddTransactionSheet: View {
     private func saveTransaction() {
         guard form.isAmountValid else { return }
 
+        if isLinkedToSplit {
+            let ledger = FinanceLedger(modelContext: modelContext)
+            ledger.recordSelectedSplitRepayments(
+                selections: selectedSplitTargets,
+                splits: unsettledSplits,
+                amount: form.principalAmountValue,
+                receivingAccountName: form.accountName,
+                date: form.date,
+                accounts: scopedAccounts,
+                draftId: draft?.id
+            )
+            saveLastUsedAccountName(form.accountName)
+            dismiss()
+            return
+        }
+
         if form.type == .expense {
             let ledger = FinanceLedger(modelContext: modelContext)
             if let evaluation = ledger.evaluateOverspend(
@@ -655,4 +953,50 @@ struct AddTransactionSheet: View {
             .biloCard(cornerRadius: 14)
         }
     }
+}
+
+#Preview("Income Draft — Link Split") {
+    let schema = FinanceSchema.schema
+    let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true)
+    let container = try! ModelContainer(for: schema, configurations: [config])
+    let context = container.mainContext
+
+    context.insert(FinancePreferences(cycleStartDay: 1, currencyCode: "IDR"))
+    context.insert(FinanceAccount(name: "BCA", kind: "Bank", balance: 2_500_000))
+    context.insert(FinanceAccount(name: "GoPay", kind: "E-Wallet", balance: 350_000))
+
+    let coffeeSplit = FinanceExpenseSplit(
+        transactionTitle: "Coffee Run",
+        totalAmount: 100_000,
+        myShare: 50_000,
+        date: Calendar.current.date(byAdding: .day, value: -3, to: .now) ?? .now,
+        accountName: "BCA",
+        categoryName: "Food & dining",
+        participants: [SplitParticipant(name: "Alice", computedAmount: 50_000)]
+    )
+    let dinnerSplit = FinanceExpenseSplit(
+        transactionTitle: "Ramen Dinner",
+        totalAmount: 240_000,
+        myShare: 90_000,
+        date: Calendar.current.date(byAdding: .day, value: -1, to: .now) ?? .now,
+        accountName: "BCA",
+        categoryName: "Food & dining",
+        participants: [
+            SplitParticipant(name: "Alice", computedAmount: 75_000),
+            SplitParticipant(name: "Bob", computedAmount: 75_000)
+        ]
+    )
+    context.insert(coffeeSplit)
+    context.insert(dinnerSplit)
+
+    let draft = DraftExpense(
+        amount: 125_000,
+        type: "Income",
+        accountName: "BCA",
+        date: .now
+    )
+
+    return AddTransactionSheet(draft: draft)
+        .modelContainer(container)
+        .preferredColorScheme(.dark)
 }
